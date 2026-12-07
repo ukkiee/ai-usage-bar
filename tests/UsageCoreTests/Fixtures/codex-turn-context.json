@@ -1,0 +1,82 @@
+{
+  "timestamp": "2026-11-30T13:13:07.967Z",
+  "ordinal": 373,
+  "type": "turn_context",
+  "payload": {
+    "turn_id": "<str 36>",
+    "root_turn_id": "<str 36>",
+    "disabled_plugin_ids": [],
+    "cwd": "<str 71>",
+    "approval_policy": "<str 10>",
+    "approvals_reviewer": "auto_review",
+    "permission_profile": {
+      "type": "managed",
+      "file_system": {
+        "type": "restricted",
+        "entries": [
+          {
+            "path": {
+              "type": "special",
+              "value": {
+                "kind": "root"
+              }
+            },
+            "access": "read"
+          },
+          {
+            "path": {
+              "type": "path",
+              "path": "<str 71>"
+            },
+            "access": "write"
+          },
+          "…(+6)"
+        ]
+      },
+      "network": "enabled"
+    },
+    "model": "gpt-6.2-astra",
+    "comp_hash": "<str 4>",
+    "collaboration_mode": {
+      "mode": "default",
+      "settings": {
+        "model": "gpt-6.2-astra",
+        "reasoning_effort": "high",
+        "developer_instructions": "<str 1288>"
+      }
+    },
+    "multi_agent_version": "<str 2>",
+    "realtime_active": false,
+    "cyber_access_program": "standard",
+    "effort": "high",
+    "summary": "none",
+    "sandbox_policy": {
+      "type": "workspace-write",
+      "network_access": true,
+      "exclude_tmpdir_env_var": false,
+      "exclude_slash_tmp": false
+    },
+    "file_system_sandbox_policy": {
+      "kind": "restricted",
+      "entries": [
+        {
+          "path": {
+            "type": "special",
+            "value": {
+              "kind": "root"
+            }
+          },
+          "access": "read"
+        },
+        {
+          "path": {
+            "type": "path",
+            "path": "<str 71>"
+          },
+          "access": "write"
+        },
+        "…(+6)"
+      ]
+    }
+  }
+}

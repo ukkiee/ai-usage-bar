@@ -1,0 +1,203 @@
+import Foundation
+
+/// One screen of the Usage Panel (spec 4.15). The usage screen is the first;
+/// the others slide in from the right over it.
+public enum PanelScreen: Hashable, Sendable {
+    case usage
+    case settings
+    /// One Account's screen, by Account id.
+    case account(String)
+    /// 계정 추가: the service list, and adding a folder that already holds a login.
+    case addAccount
+    /// 계정 추가's name screen for one service.
+    case newAccountName(Provider)
+    /// A new Account's login screen, once its login started.
+    case newAccountLogin
+    /// "다시 로그인" of one Account, by id: a login screen too.
+    case relogin(String)
+
+    /// Login screens have no header, only an X that stops the login.
+    public var isLogin: Bool {
+        switch self {
+        case .newAccountLogin, .relogin: true
+        default: false
+        }
+    }
+
+    /// The screens of 계정 추가, which all go when its login is done.
+    var isAddingAccount: Bool {
+        switch self {
+        case .addAccount, .newAccountName, .newAccountLogin: true
+        default: false
+        }
+    }
+}
+
+/// A login the panel's screens started. Its owner keeps it running while the
+/// panel is closed, so the screens only learn whether one runs.
+public enum PanelLogin: Hashable, Sendable {
+    case newAccount
+    case relogin(String)
+
+    /// The screen that shows this login.
+    public var screen: PanelScreen {
+        switch self {
+        case .newAccount: .newAccountLogin
+        case .relogin(let id): .relogin(id)
+        }
+    }
+}
+
+/// Which screen the Usage Panel shows and the way back from it. The panel
+/// keeps one for as long as the app runs; `reopen` decides where a new
+/// opening starts.
+public struct PanelNavigation: Equatable, Sendable {
+    /// From the usage screen to the screen shown. Never empty.
+    public private(set) var path: [PanelScreen] = [.usage]
+    /// The last move went deeper: the new screen slides in from the right.
+    /// False after a move back, when the old screen leaves to the right.
+    public private(set) var isForward = true
+    /// Where a "다시 로그인" went back to: the way to the screen it was started
+    /// from, kept from its start to its end however its screen is reached
+    /// meanwhile. A new Account's login always goes back to settings.
+    private var reloginOrigin: ReloginOrigin?
+
+    private struct ReloginOrigin: Equatable, Sendable {
+        var id: String
+        var path: [PanelScreen]
+    }
+
+    public init() {}
+
+    public var screen: PanelScreen { path.last ?? .usage }
+
+    /// "‹ 뒤로" is there on every screen but the usage screen.
+    public var canGoBack: Bool { path.count > 1 }
+
+    /// Every opening starts on the usage screen, unless a login the screens
+    /// started still runs: then on that login's screen, its way back as if
+    /// the user had walked there.
+    public mutating func reopen(running login: PanelLogin?) {
+        isForward = true
+        switch login {
+        case nil: path = [.usage]
+        case .newAccount: path = [.usage, .settings, .newAccountLogin]
+        case .relogin(let id): path = origin(of: id) + [.relogin(id)]
+        }
+    }
+
+    private func origin(of id: String) -> [PanelScreen] {
+        guard let reloginOrigin, reloginOrigin.id == id, !reloginOrigin.path.isEmpty else { return [.usage] }
+        return reloginOrigin.path
+    }
+
+    /// The gear, ⌘, and "설정 열기": the settings screen, from wherever the
+    /// panel is.
+    public mutating func openSettings() {
+        guard screen != .settings else { return }
+        isForward = !path.contains(.settings)
+        path = [.usage, .settings]
+    }
+
+    /// A deeper screen. One already on the way back is gone back to instead.
+    public mutating func show(_ next: PanelScreen) {
+        if let index = path.firstIndex(of: next) {
+            isForward = false
+            path = Array(path.prefix(through: index))
+        } else {
+            isForward = true
+            path.append(next)
+        }
+    }
+
+    public mutating func back() {
+        guard canGoBack else { return }
+        isForward = false
+        path.removeLast()
+    }
+
+    /// Asks to show `wanted`'s screen while `running` may hold the one login
+    /// the app runs at a time. Returns whether to start a fresh form or login
+    /// for `wanted`: false when a login runs, whose screen is shown instead.
+    public mutating func startLogin(_ wanted: PanelLogin, running: PanelLogin?) -> Bool {
+        if running == nil, case .relogin(let id) = wanted {
+            reloginOrigin = ReloginOrigin(id: id, path: Array(path.prefix { $0 != wanted.screen }))
+        }
+        show(running?.screen ?? wanted.screen)
+        return running == nil
+    }
+
+    /// "계정 추가": its service list, or the screen of the login that runs.
+    /// Returns whether to start afresh: false when a login runs.
+    public mutating func openAddAccount(running: PanelLogin?) -> Bool {
+        show(running?.screen ?? .addAccount)
+        return running == nil
+    }
+
+    /// A login's CLI started: its login screen, unless already there.
+    public mutating func loginStarted(_ login: PanelLogin) {
+        guard screen != login.screen else { return }
+        show(login.screen)
+    }
+
+    /// A login's screen has nothing more to show once its login is done and
+    /// its owner dropped it: the panel goes back from it. A new Account's
+    /// takes 계정 추가's other screens with it, back to the settings screen.
+    /// The login's screen, when shown, goes back to where its login began: the
+    /// settings screen for a new Account, the screen "다시 로그인" was pressed
+    /// on for that. Shown elsewhere, the panel stays where it is.
+    public mutating func loginClosed(_ login: PanelLogin) {
+        var origin: [PanelScreen]?
+        switch login {
+        case .newAccount:
+            origin = [.usage, .settings]
+        case .relogin(let id):
+            if let kept = reloginOrigin, kept.id == id {
+                origin = kept.path
+                reloginOrigin = nil
+            }
+        }
+        let gone: (PanelScreen) -> Bool = { login == .newAccount ? $0.isAddingAccount : $0 == login.screen }
+        guard path.contains(where: gone) else { return }
+        if gone(screen) {
+            isForward = false
+            if let origin { path = origin }
+        }
+        path.removeAll(where: gone)
+        if path.isEmpty { path = [.usage] }
+    }
+
+    /// What a snapshot leaves of the screens: an Account screen (or a
+    /// "다시 로그인" screen with no login running) whose Account the list no
+    /// longer holds goes, back to the screen before it, the settings screen.
+    /// Nothing goes while the first discovery runs: the list is not known yet.
+    public mutating func follow(_ snapshot: Snapshot, running: PanelLogin?) {
+        guard !snapshot.isFindingAccounts else { return }
+        keepAccounts(Set(snapshot.accounts.map(\.id)), running: running)
+    }
+
+    /// An Account screen whose Account left the list (taken off it, or its
+    /// folder gone) goes. The screen of the login `running` stays until that
+    /// login ends, so its progress and 취소 stay in reach; the gone screens on
+    /// its way back go.
+    public mutating func keepAccounts(_ ids: Set<String>, running: PanelLogin?) {
+        let gone: (PanelScreen) -> Bool = { screen in
+            guard screen != running?.screen else { return false }
+            switch screen {
+            case .account(let id), .relogin(let id): return !ids.contains(id)
+            default: return false
+            }
+        }
+        if var kept = reloginOrigin {
+            kept.path = Array(kept.path.prefix { !gone($0) })
+            reloginOrigin = kept
+        }
+        guard path.contains(where: gone) else { return }
+        isForward = false
+        if let login = running?.screen, path.contains(login) {
+            path.removeAll(where: gone)
+        } else {
+            path = Array(path.prefix { !gone($0) })
+        }
+    }
+}

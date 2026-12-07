@@ -1,0 +1,75 @@
+{
+  "capturedAt": "2026-12-01T09:25:26.812Z",
+  "status": 200,
+  "body": {
+    "user_id": "<str 29>",
+    "account_id": "<str 36>",
+    "email": "<str 17>",
+    "plan_type": "prolite",
+    "rate_limit": {
+      "allowed": false,
+      "limit_reached": true,
+      "primary_window": {
+        "used_percent": 100,
+        "limit_window_seconds": 604800,
+        "reset_after_seconds": 71266,
+        "reset_at": 1796188392
+      },
+      "secondary_window": null
+    },
+    "code_review_rate_limit": null,
+    "additional_rate_limits": null,
+    "model_usage": {
+      "gpt-6-astra": {
+        "available": false,
+        "available_at": "2026-12-02T05:13:12.670323Z",
+        "credits_would_enable": true
+      }
+    },
+    "credits": {
+      "has_credits": false,
+      "unlimited": false,
+      "overage_limit_reached": false,
+      "balance": "<str 1>",
+      "approx_local_messages": [
+        0,
+        0
+      ],
+      "approx_cloud_messages": [
+        0,
+        0
+      ]
+    },
+    "spend_control": {
+      "reached": false,
+      "individual_limit": null
+    },
+    "rate_limit_reached_type": {
+      "type": "rate_limit_reached",
+      "details": "default"
+    },
+    "rate_limit_upsell": {
+      "banner_type": "prolite_rate_limit_reached",
+      "title": "<str 28>",
+      "description": "<str 83>",
+      "ctas": [
+        {
+          "action": "open_pricing_dialog",
+          "label": "<str 7>"
+        },
+        {
+          "action": "reset_usage",
+          "label": "<str 11>"
+        }
+      ],
+      "reset_at": 1796188392,
+      "referral": null,
+      "request_url": null
+    },
+    "promo": null,
+    "rate_limit_reset_credits": {
+      "available_count": 1,
+      "applicable_available_count": 1
+    }
+  }
+}

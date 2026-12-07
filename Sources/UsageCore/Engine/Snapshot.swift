@@ -1,0 +1,106 @@
+import Foundation
+
+/// What the engine knows at one moment: everything the menu bar and panel
+/// models are built from.
+public struct Snapshot: Equatable, Sendable {
+    public var accounts: [AccountSnapshot]
+    public var isRefreshing: Bool
+    public var lastRefreshAt: Date?
+    /// Tokens by Account, date and model; nil until the first read of the logs ends.
+    public var tokenLedger: TokenLedger?
+    /// The first read of the logs is still running in the background.
+    public var isReadingTokenLedger: Bool
+    /// The prices costs are worked out with; nil when there is no table at all.
+    public var priceTable: PriceTable?
+    /// Where that table came from and how the latest download went.
+    public var priceTableStatus: PriceTableStatus
+    /// The first search for Accounts has not ended, so no Accounts does not
+    /// yet mean none were found.
+    public var isFindingAccounts: Bool
+
+    public init(accounts: [AccountSnapshot] = [], isRefreshing: Bool = false, lastRefreshAt: Date? = nil, tokenLedger: TokenLedger? = nil, isReadingTokenLedger: Bool = false, priceTable: PriceTable? = nil, priceTableStatus: PriceTableStatus = PriceTableStatus(), isFindingAccounts: Bool = false) {
+        self.accounts = accounts
+        self.isRefreshing = isRefreshing
+        self.lastRefreshAt = lastRefreshAt
+        self.tokenLedger = tokenLedger
+        self.isReadingTokenLedger = isReadingTokenLedger
+        self.priceTable = priceTable
+        self.priceTableStatus = priceTableStatus
+        self.isFindingAccounts = isFindingAccounts
+    }
+}
+
+public struct AccountSnapshot: Equatable, Sendable, Identifiable {
+    /// The home folder as written (not resolved), which also names the Account.
+    public var id: String { home }
+    public var provider: Provider
+    public var home: String
+    public var name: String
+    public var isDefault: Bool
+    /// The last reading we trust, as captured (not decayed).
+    public var reading: UsageReading?
+    /// What went wrong on the latest attempt, if anything.
+    public var problem: AccountProblem?
+    /// One capital letter on the logo, or nil for none.
+    public var badge: String?
+    /// Left out of the Menu-Bar Item and the Usage Panel by the user's choice.
+    public var isHidden = false
+    /// The login's email: Claude's from `.claude.json`, Codex's from its usage answer.
+    public var email: String?
+    /// Holds the same login as another Account (equal refresh-token fingerprints).
+    /// A copy's login is never refreshed: refreshing it would rotate the real one.
+    public var isCopy = false
+    /// Reset Credits left: Codex's from its usage answer, Claude's from its
+    /// grants. nil when the count is not known, and then no line is drawn.
+    public var resetCredits: Int?
+    /// The Reset Credit rows and the state of a claim (spec 4.15).
+    public var resetCreditList = ResetCreditList()
+
+    /// A reading older than this is a Stale Reading.
+    public static let staleAfter: TimeInterval = 15 * 60
+
+    public func isStale(at now: Date) -> Bool {
+        guard let reading else { return false }
+        return now.timeIntervalSince(reading.capturedAt) > Self.staleAfter
+    }
+
+    /// The state the warning lines are drawn from. An expired login shows at once,
+    /// and so does a failed connection or an unreadable answer with no value yet;
+    /// with a value they wait until it is stale, as one miss is not worth a warning.
+    public func health(at now: Date) -> AccountHealth {
+        if problem == .loginExpired { return .loginExpired }
+        if reading != nil, !isStale(at: now) { return .normal }
+        switch problem {
+        case .connectionFailed: return .connectionFailed
+        case .unreadableResponse: return .unreadableResponse
+        case .loginExpired, nil: return reading == nil ? .loading : .stale
+        }
+    }
+
+    public init(provider: Provider, home: String, name: String, isDefault: Bool, reading: UsageReading? = nil, problem: AccountProblem? = nil) {
+        self.provider = provider
+        self.home = home
+        self.name = name
+        self.isDefault = isDefault
+        self.reading = reading
+        self.problem = problem
+    }
+}
+
+public enum AccountHealth: Equatable, Sendable {
+    /// No reading yet and nothing has failed.
+    case loading
+    case normal
+    case stale
+    case loginExpired
+    case connectionFailed
+    case unreadableResponse
+}
+
+public enum AccountProblem: Equatable, Sendable {
+    /// Expired token, or the usage endpoint answered 401.
+    case loginExpired
+    case connectionFailed
+    /// The answer arrived but its shape is not one we can read.
+    case unreadableResponse
+}

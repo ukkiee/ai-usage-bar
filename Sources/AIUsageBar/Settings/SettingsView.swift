@@ -1,0 +1,768 @@
+import AppKit
+import SwiftUI
+import UsageCore
+
+/// What the settings screens do when the user acts. The app sends every change
+/// through its one settings writer and moves the panel between screens.
+struct SettingsActions {
+    var setLaunchAtLogin: (Bool) -> Void = { _ in }
+    /// The ids as listed, then the dragged rows and where they were dropped.
+    var move: ([String], IndexSet, Int) -> Void = { _, _, _ in }
+    var setShown: (String, Bool) -> Void = { _, _ in }
+    var setName: (String, String) -> Void = { _, _ in }
+    var setBadge: (String, String) -> Void = { _, _ in }
+    var setDisplay: (WritableKeyPath<PanelDisplay, Bool>, Bool) -> Void = { _, _ in }
+    /// "사용량 표시" and "재설정 시각".
+    var setUsageShown: (UsageShown) -> Void = { _ in }
+    var setResetTimes: (ResetTimes) -> Void = { _ in }
+    /// Account id, window id, on.
+    var setModelLimit: (String, String, Bool) -> Void = { _, _, _ in }
+    /// A row of the Account list: that Account's screen.
+    var openAccount: (String) -> Void = { _ in }
+    /// "계정 추가": the add-account screen.
+    var addAccount: () -> Void = {}
+    /// "다시 로그인" of an Account, by id.
+    var relogin: (String) -> Void = { _ in }
+    /// "계정 제거": what the confirmation of an Account shows, by id.
+    var removalConfirmation: (String) -> RemovalConfirmation? = { _ in nil }
+    /// False for a Default Account's folder under another name: no button.
+    var offersRemoval: (String) -> Bool = { _ in true }
+    /// False while a login works in the Account's folder: the button is off.
+    var mayRemove: (String) -> Bool = { _ in true }
+    /// Takes the Account off; true moves its folder to the Trash first. The
+    /// failure to show, or nil once it is off.
+    var remove: (String, Bool) -> String? = { _, _ in nil }
+}
+
+/// The settings screen (spec 4.15): the Account list, the display menus and
+/// switches, and the general lines, drawn from `SettingsModel` alone.
+struct SettingsScreenView: View {
+    let model: SettingsModel
+    /// The logo with its Account Badge, as the menu bar draws it.
+    let logo: (Provider, String?) -> NSImage?
+    /// What the list says with no row (`SettingsModel.emptyListText`).
+    var accountsEmptyText: String? = SettingsModel.noAccounts
+    var actions = SettingsActions()
+    /// A drag to draw as it stands, for a still picture of the screen.
+    var drag: AccountDrag?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SettingsSection(title: SettingsModel.sectionTitles.accounts) {
+                AccountListView(rows: model.accounts, emptyText: accountsEmptyText, logo: logo, actions: actions, drag: drag)
+                Divider().opacity(0.5)
+                Button(action: actions.addAccount) {
+                    Label(SettingsModel.addAccountTitle, systemImage: "plus")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, 2)
+            }
+            SettingsSection(title: SettingsModel.sectionTitles.display) {
+                MenuRow(title: PanelDisplay.usageShownTitle, options: UsageShown.allCases, label: \.menuName, selection: model.display.usageShown, set: actions.setUsageShown)
+                MenuRow(title: PanelDisplay.resetTimesTitle, options: ResetTimes.allCases, label: \.label, selection: model.display.resetTimes, set: actions.setResetTimes)
+                ForEach(PanelDisplay.items) { item in
+                    SwitchRow(title: item.title, isOn: model.display[keyPath: item.keyPath]) { actions.setDisplay(item.keyPath, $0) }
+                }
+                Text(SettingsModel.displayNote).font(.caption).foregroundStyle(.secondary)
+            }
+            SettingsSection(title: SettingsModel.sectionTitles.general) {
+                SwitchRow(title: model.general.launchAtLoginTitle, isOn: model.general.launchAtLogin, set: actions.setLaunchAtLogin)
+                ValueRow(title: model.general.refreshTitle, value: model.general.refreshText)
+                ValueRow(title: model.general.versionTitle, value: model.general.versionText)
+            }
+        }
+    }
+}
+
+/// A titled group on a faint card, the settings screens' one grouping.
+struct SettingsSection<Content: View>: View {
+    /// Nil where the screen's own title already names the group.
+    let title: String?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let title {
+                Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            VStack(alignment: .leading, spacing: 8) { content }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .font(.system(size: 12.5))
+    }
+}
+
+/// A title and a pop-up menu of its values; the menu carries the title as its name.
+private struct MenuRow<Value: Hashable & Identifiable>: View {
+    let title: String
+    let options: [Value]
+    let label: (Value) -> String
+    let selection: Value
+    let set: (Value) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title)
+            Spacer(minLength: 8)
+            Picker(title, selection: Binding(get: { selection }, set: { set($0) })) {
+                ForEach(options) { Text(label($0)).tag($0) }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .controlSize(.small)
+            .fixedSize()
+            .accessibilityLabel(title)
+        }
+    }
+}
+
+/// A title and a switch; the switch carries the title as its name.
+struct SwitchRow: View {
+    let title: String
+    let isOn: Bool
+    var name: String?
+    let set: (Bool) -> Void
+
+    init(title: String, isOn: Bool, name: String? = nil, set: @escaping (Bool) -> Void) {
+        self.title = title
+        self.isOn = isOn
+        self.name = name
+        self.set = set
+    }
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { isOn }, set: { set($0) })) {
+            Text(title).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .toggleStyle(.switch)
+        .controlSize(.mini)
+        .accessibilityLabel(name ?? title)
+    }
+}
+
+private struct ValueRow: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(value).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The Account rows in the user's order. Only a row's ≡ handle starts a
+/// drag; the rest of the row is a button to the Account's screen.
+/// `List.onMove` is not used: it lets a drag start anywhere in the row.
+///
+/// The drag is a gesture inside the panel, not a system drag, so nothing
+/// leaves the panel and no other app is handed text. While it runs the row
+/// is drawn as a card lifted over the list that follows the pointer, and the
+/// other rows are drawn in `AccountDrag.shown`, stepping aside around the
+/// row's gap. Letting go on the list saves once and the card settles into
+/// the gap; letting go off the list, or a gesture cut short, puts the rows
+/// back unsaved.
+private struct AccountListView: View {
+    static let spacing: CGFloat = 2
+    /// Room above the first row and below the last that still counts as the list.
+    static let margin: CGFloat = 8
+    static let layout = AccountDrag.Layout(rowHeight: Double(AccountRowView.height), spacing: Double(spacing))
+    static let space = "accountList"
+
+    let rows: [SettingsAccountRow]
+    /// Nil while the first search for Accounts runs: the space stays blank.
+    let emptyText: String?
+    let logo: (Provider, String?) -> NSImage?
+    let actions: SettingsActions
+    @State private var dragging: HandleDrag?
+    @State private var width: CGFloat = 0
+    /// Watches for Esc while a row is lifted.
+    @State private var escapeMonitor: Any?
+    /// Esc put the row back while the button is still down: the rest of
+    /// that gesture moves nothing.
+    @State private var ignoresGesture = false
+    @SwiftUI.Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @SwiftUI.Environment(\.panelPageLeaving) private var pageLeaving
+    /// `pageLeaving` kept in state, which the settle task reads as it is
+    /// when the task wakes, not as the view was when the task began.
+    @State private var leaving = false
+
+    init(rows: [SettingsAccountRow], emptyText: String?, logo: @escaping (Provider, String?) -> NSImage?, actions: SettingsActions, drag: AccountDrag? = nil) {
+        self.rows = rows
+        self.emptyText = emptyText
+        self.logo = logo
+        self.actions = actions
+        _dragging = State(initialValue: drag.map { HandleDrag(state: $0) })
+    }
+
+    private var stepAside: Animation? { reduceMotion ? nil : .easeOut(duration: 0.16) }
+
+    var body: some View {
+        list.onChange(of: rows.map(\.id)) { _, ids in rowsChanged(ids) }
+            .onChange(of: pageLeaving, initial: true) { was, now in
+                leaving = now
+                // Back on the window before the slide ended: a settled card goes now.
+                if was, !now, dragging?.state.isReleased == true {
+                    dragging = nil
+                    stopWatchingEscape()
+                }
+            }
+    }
+
+    @ViewBuilder private var list: some View {
+        if rows.isEmpty {
+            Text(emptyText ?? "")
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, minHeight: 40)
+        } else {
+            let ids = rows.map(\.id)
+            let drag = current(ids)
+            let byID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let shown = drag.map { $0.state.shown.compactMap { byID[$0] } } ?? rows
+            let gap = drag?.state.gapIndex
+            VStack(spacing: Self.spacing) {
+                ForEach(Array(shown.enumerated()), id: \.element.id) { index, row in
+                    AccountRowView(
+                        row: row, logo: logo(row.provider, row.badge), actions: actions, isGap: index == gap,
+                        onDrag: { value in follow(row.id, value) },
+                        onRelease: { value in release(at: value.location) },
+                        onCut: { cutShort() },
+                        move: { by in move(row.id, by: by) }
+                    )
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if let drag, let row = byID[drag.state.dragged] {
+                    AccountRowCard(row: row, logo: logo(row.provider, row.badge))
+                        .offset(y: CGFloat(drag.state.cardTop(layout: Self.layout, margin: Double(Self.margin))))
+                        // The card stays under the pointer while rows step aside;
+                        // only its settling into the gap is animated.
+                        .transaction { if !drag.state.isReleased { $0.animation = nil } }
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .coordinateSpace(.named(Self.space))
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onDisappear { stopWatchingEscape() }
+        }
+    }
+
+    private func isOnList(_ point: CGPoint) -> Bool {
+        Self.layout.contains(x: Double(point.x), y: Double(point.y), width: Double(width), rows: rows.count, margin: Double(Self.margin))
+    }
+
+    /// The handle moved with the button down: lifts the row on the first
+    /// move, then moves the card and lets the rows step aside.
+    private func follow(_ id: String, _ value: DragGesture.Value) {
+        guard !ignoresGesture else { return }
+        let ids = rows.map(\.id)
+        if let held = current(ids), held.state.dragged == id, !held.state.isReleased {
+            dragging = held
+        } else {
+            guard let lifted = AccountDrag(ids: ids, dragging: id, liftedAt: Double(value.startLocation.y), layout: Self.layout) else { return }
+            dragging = HandleDrag(state: lifted)
+            watchEscape()
+        }
+        guard var next = dragging else { return }
+        next.state.move(to: Double(value.location.y), onList: isOnList(value.location), layout: Self.layout)
+        if next.state.shown != dragging?.state.shown {
+            withAnimation(stepAside) { dragging = next }
+        } else {
+            dragging = next
+        }
+    }
+
+    private func release(at point: CGPoint) {
+        guard var landing = current(rows.map(\.id)), !landing.state.isReleased else { return }
+        let onList = isOnList(point)
+        landing.state.move(to: Double(point.y), onList: onList, layout: Self.layout)
+        landing.state.release(onList: onList, save: actions.move)
+        settle(landing)
+    }
+
+    /// The gesture ended without a release (the window lost the mouse): the
+    /// first order, nothing saved. Checked a turn later, since a release that
+    /// ends the gesture the usual way arrives with its state reset.
+    private func cutShort() {
+        DispatchQueue.main.async {
+            ignoresGesture = false
+            guard var cut = dragging, !cut.state.isReleased else { return }
+            cut.state.cancel()
+            settle(cut)
+        }
+    }
+
+    /// `dragging` over the rows as listed now (`AccountDrag.relist`), so the
+    /// card, the gap and a drop's save all go by one order of the current
+    /// rows. Nil when there is nothing to draw: no drag, or a finished one
+    /// whose rows are no longer listed.
+    private func current(_ ids: [String]) -> HandleDrag? {
+        guard var drag = dragging else { return nil }
+        drag.state.relist(ids, layout: Self.layout)
+        guard !drag.state.isReleased || drag.state.original == ids || drag.state.shown == ids else { return nil }
+        return drag
+    }
+
+    /// A refresh changed the rows while a row is lifted: the drag goes on
+    /// over them, or ends unsaved when its own row is gone. Kept in
+    /// `dragging` so a later refresh that lists the row again does not pick
+    /// a cancelled drag back up.
+    private func rowsChanged(_ ids: [String]) {
+        guard var drag = dragging, !drag.state.isReleased else { return }
+        drag.state.relist(ids, layout: Self.layout)
+        if drag.state.isReleased {
+            settle(drag)
+        } else {
+            withAnimation(stepAside) { dragging = drag }
+        }
+    }
+
+    /// Lets the card glide into its gap, then draws the rows plainly again.
+    private func settle(_ drag: HandleDrag) {
+        withAnimation(stepAside) { dragging = drag }
+        let token = drag.token
+        let reduceMotion = reduceMotion
+        Task { @MainActor in
+            if !reduceMotion { try? await Task.sleep(for: .milliseconds(180)) }
+            // A page sliding out shows the card as it was let go.
+            if dragging?.token == token, !leaving {
+                dragging = nil
+                stopWatchingEscape()
+            }
+        }
+    }
+
+    /// Esc while a row is lifted puts it back unsaved and is kept from the
+    /// panel, which would otherwise close on it.
+    private func watchEscape() {
+        guard escapeMonitor == nil else { return }
+        escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.keyCode == 53 else { return event }
+            let handled = MainActor.assumeIsolated { () -> Bool in
+                guard var put = dragging, !put.state.isReleased else { return false }
+                put.state.cancel()
+                ignoresGesture = true
+                settle(put)
+                return true
+            }
+            return handled ? nil : event
+        }
+    }
+
+    private func stopWatchingEscape() {
+        if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
+        escapeMonitor = nil
+    }
+
+    /// The handle's accessibility actions move a row one place up or down.
+    private func move(_ id: String, by step: Int) {
+        guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
+        let target = index + step
+        guard rows.indices.contains(target) else { return }
+        actions.move(rows.map(\.id), IndexSet(integer: index), step > 0 ? target + 1 : target)
+    }
+}
+
+/// One drag started on a ≡ handle, told apart from the next one by its token.
+private struct HandleDrag: Equatable {
+    var state: AccountDrag
+    let token = UUID()
+}
+
+private struct AccountRowView: View {
+    static let height: CGFloat = 40
+
+    let row: SettingsAccountRow
+    let logo: NSImage?
+    let actions: SettingsActions
+    /// The dragged row's place while its card is lifted: drawn empty.
+    var isGap = false
+    let onDrag: (DragGesture.Value) -> Void
+    let onRelease: (DragGesture.Value) -> Void
+    let onCut: () -> Void
+    let move: (Int) -> Void
+    @GestureState private var held = false
+
+    var body: some View {
+        // No gap between the handle and the button: the button's own leading
+        // padding takes the space, so a click right of the handle opens the screen.
+        HStack(spacing: 0) {
+            AccountRowHandle(isClear: isGap)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 2, coordinateSpace: .named(AccountListView.space))
+                        .updating($held) { _, held, _ in held = true }
+                        .onChanged(onDrag)
+                        .onEnded(onRelease)
+                )
+                .onChange(of: held) { _, isHeld in if !isHeld { onCut() } }
+                .accessibilityElement()
+                .accessibilityLabel(row.handleName)
+                .accessibilityAction(named: "위로 옮기기") { move(-1) }
+                .accessibilityAction(named: "아래로 옮기기") { move(1) }
+            Button { actions.openAccount(row.id) } label: {
+                AccountRowContent(row: row, logo: logo)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(row.openName)
+            .opacity(isGap ? 0 : 1)
+        }
+    }
+}
+
+/// The ≡ glyph at a row's left. Cleared rather than faded out in the gap:
+/// a view at opacity 0 stops taking the mouse, and the row's handle carries
+/// the drag.
+private struct AccountRowHandle: View {
+    var isClear = false
+
+    var body: some View {
+        Image(systemName: "line.3.horizontal")
+            .foregroundStyle(isClear ? AnyShapeStyle(.clear) : AnyShapeStyle(.tertiary))
+            .frame(width: 18, height: AccountRowView.height)
+    }
+}
+
+/// What a row shows right of its handle: logo, name and tags, the email line,
+/// the status and the chevron. The row and its lifted card both draw this, so
+/// the card is the row as listed and its text does not jump as it settles.
+private struct AccountRowContent: View {
+    let row: SettingsAccountRow
+    let logo: NSImage?
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let logo {
+                Image(nsImage: logo).resizable().renderingMode(.template).frame(width: 18, height: 18)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Text(row.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                    ForEach([row.addedTag, row.copyTag, row.hiddenTag].compactMap { $0 }, id: \.self) { Tag(text: $0) }
+                }
+                Text(row.subtitle).font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            }
+            Spacer(minLength: 6)
+            if let status = row.status { WarningText(text: status) .fixedSize() }
+            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+        }
+        .padding(.leading, 8)
+        .frame(height: AccountRowView.height)
+        .opacity(row.isShown ? 1 : 0.55)
+    }
+}
+
+/// The dragged row lifted over the list: the row as listed, at the row's
+/// width and height, on the floating card's surface, so it reads as above the
+/// rows it passes.
+private struct AccountRowCard: View {
+    static let cornerRadius: CGFloat = 8
+    /// How far the card's surface reaches past the row on each side, so the
+    /// handle and the chevron do not touch its edge while the text stays
+    /// where the row has it.
+    static let outset: CGFloat = 6
+
+    let row: SettingsAccountRow
+    let logo: NSImage?
+
+    var body: some View {
+        HStack(spacing: 0) {
+            AccountRowHandle()
+            AccountRowContent(row: row, logo: logo)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Self.outset)
+        .modifier(FloatingCardSurface(cornerRadius: Self.cornerRadius))
+        .padding(.horizontal, -Self.outset)
+    }
+}
+
+private struct Tag: View {
+    let text: String
+
+    var body: some View {
+        Text(text).font(.system(size: 10)).lineLimit(1).fixedSize()
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(.primary.opacity(0.10), in: Capsule())
+    }
+}
+
+/// An orange triangle and a caption, the panel's warning colour.
+struct WarningText: View {
+    let text: String
+    @SwiftUI.Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Image(systemName: "exclamationmark.triangle.fill").accessibilityHidden(true)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.caption)
+        .foregroundStyle(Color(rgb: Palette.warning(scheme.appearance)))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// One Account's screen (spec 4.15): name, badge, folder, the show switch,
+/// the "모델별 한도" switches, its warnings and actions. Each keystroke is
+/// saved, so leaving the screen needs no confirming.
+struct AccountScreenView: View {
+    let row: SettingsAccountRow
+    let actions: SettingsActions
+    @State private var name: String
+    @State private var badge: String
+    /// The "계정 제거" confirmation while it is up.
+    @State private var confirming: RemovalConfirmation?
+    @State private var trashTicked: Bool
+    @State private var removalFailure: String?
+    /// Where the keys go on the screen: the card takes them while it is up,
+    /// and gives them back to "계정 제거" when it is cancelled.
+    @FocusState private var focus: Field?
+    /// The card was cancelled: "계정 제거" takes the focus back once the
+    /// screen under the card is on again (`subscreenCardUp`).
+    @State private var refocusRemove = false
+    @SwiftUI.Environment(\.subscreenCardUp) private var underCard
+
+    private enum Field: Hashable {
+        case name, badge, remove
+    }
+
+    /// `confirming`, `trashTicked` and `removalFailure` draw a confirmation
+    /// as it stands, for a still picture of the screen.
+    init(row: SettingsAccountRow, actions: SettingsActions, confirming: RemovalConfirmation? = nil, trashTicked: Bool = false, removalFailure: String? = nil) {
+        self.row = row
+        self.actions = actions
+        _name = State(initialValue: row.info.name)
+        _badge = State(initialValue: row.info.badge)
+        _confirming = State(initialValue: confirming)
+        _trashTicked = State(initialValue: trashTicked)
+        _removalFailure = State(initialValue: removalFailure)
+    }
+
+    private var info: SettingsAccountInfo { row.info }
+    private var offersRemoval: Bool { info.canRemove && actions.offersRemoval(row.id) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SettingsSection(title: nil) {
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 10) {
+                    GridRow {
+                        Text(SettingsAccountInfo.nameTitle).foregroundStyle(.secondary)
+                        TextField(SettingsAccountInfo.nameTitle, text: $name, prompt: Text(info.namePlaceholder))
+                            .labelsHidden()
+                            .focused($focus, equals: .name)
+                            .accessibilityLabel(row.spokenName + " " + SettingsAccountInfo.nameTitle)
+                            .onChange(of: name) { _, typed in actions.setName(row.id, typed) }
+                    }
+                    GridRow {
+                        Text(SettingsAccountInfo.badgeTitle).foregroundStyle(.secondary)
+                        HStack(spacing: 8) {
+                            TextField(SettingsAccountInfo.badgeTitle, text: $badge)
+                                .labelsHidden()
+                                .focused($focus, equals: .badge)
+                                .frame(width: 36)
+                                .multilineTextAlignment(.center)
+                                .accessibilityLabel(row.spokenName + " " + SettingsAccountInfo.badgeTitle)
+                                .onChange(of: badge) { _, typed in
+                                    // One letter: a new keystroke replaces the old one.
+                                    let letter = typed.last.map { String($0).uppercased() } ?? ""
+                                    if letter != typed { badge = letter } else { actions.setBadge(row.id, letter) }
+                                }
+                            Text(SettingsAccountInfo.badgeHelp).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    if let warning = info.badgeWarning {
+                        GridRow {
+                            Color.clear.frame(width: 1, height: 1)
+                            // One line at its own width: the grid measures a
+                            // wrapping text at a narrow width first and keeps
+                            // the height of those lines as a blank above it.
+                            WarningText(text: warning).fixedSize()
+                        }
+                    }
+                    GridRow {
+                        Text(SettingsAccountInfo.folderTitle).foregroundStyle(.secondary)
+                        Text(info.folder).font(.callout.monospaced()).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
+                    }
+                }
+                Divider().opacity(0.5)
+                SwitchRow(title: SettingsAccountRow.showTitle, isOn: row.isShown, name: row.showSwitchName) { actions.setShown(row.id, $0) }
+            }
+            if !row.modelLimits.isEmpty {
+                SettingsSection(title: SettingsAccountRow.modelLimitsTitle) {
+                    ForEach(row.modelLimits) { limit in
+                        SwitchRow(title: limit.title, isOn: limit.isOn, name: limit.switchName) { actions.setModelLimit(row.id, limit.id, $0) }
+                    }
+                }
+            }
+            if row.copyWarning != nil || row.offersRelogin || offersRemoval {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let warning = row.copyWarning { WarningText(text: warning) }
+                    if let status = row.status {
+                        HStack(spacing: 8) {
+                            WarningText(text: status)
+                            Spacer()
+                            Button(SettingsAccountRow.reloginTitle) { actions.relogin(row.id) }
+                                .controlSize(.small)
+                                .accessibilityLabel(row.reloginName)
+                        }
+                    }
+                    if offersRemoval {
+                        Button(RemovalConfirmation.openTitle) {
+                            trashTicked = false
+                            removalFailure = nil
+                            // A field still editing under the card would go on taking keys.
+                            focus = nil
+                            confirming = actions.removalConfirmation(row.id)
+                        }
+                        .controlSize(.small)
+                        .focused($focus, equals: .remove)
+                        .disabled(!actions.mayRemove(row.id))
+                        .accessibilityLabel(RemovalConfirmation.openName(row.spokenName))
+                    }
+                }
+            }
+        }
+        .subscreenCard(offersRemoval ? confirming.map { SubscreenCard(view: AnyView(removalCard($0)), cancel: cancelRemoval) } : nil)
+        .onChange(of: underCard) { _, up in
+            guard !up, refocusRemove else { return }
+            refocusRemove = false
+            // Next turn: the controls turn on with this update. Where the
+            // button takes no focus, SwiftUI hands it to the first field
+            // instead, and `focus` does not say so yet; the window's own
+            // responder does. Nothing is focused then, so the next keystroke
+            // edits nothing.
+            DispatchQueue.main.async {
+                focus = .remove
+                DispatchQueue.main.async {
+                    if let window = NSApp.keyWindow, window.firstResponder is NSText {
+                        window.makeFirstResponder(nil)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Floated over the middle of the panel (`SubscreenOverlay`), not drawn
+    /// in the scrolling screen, so it is in sight and clickable however tall
+    /// the screen is; not a window or sheet, so the panel stays open while it
+    /// is up. Return and Esc cancel, as for a default "취소" button, through
+    /// the card layer (`SubscreenCard.cancel`) rather than a key shortcut on
+    /// the button: no key takes an Account off, only pressing "제거" itself
+    /// does. The two buttons are the login screens' grey buttons side by side
+    /// at one width, "제거" in red.
+    private func removalCard(_ confirmation: RemovalConfirmation) -> some View {
+        let locked = confirmation.trashLock != nil
+        return VStack(alignment: .leading, spacing: 8) {
+                Text(confirmation.title).font(.headline)
+                    .lineLimit(2).truncationMode(.middle)
+                    .accessibilityAddTraits(.isHeader)
+                Toggle(RemovalConfirmation.trashTitle, isOn: locked ? .constant(false) : $trashTicked)
+                    .toggleStyle(CardCheckboxStyle())
+                    .disabled(locked)
+                if let lock = confirmation.trashLock {
+                    Text(lock).font(.caption).foregroundStyle(CardStyle.note).fixedSize(horizontal: false, vertical: true)
+                }
+                if let note = confirmation.keychainNote {
+                    Text(note).font(.caption).foregroundStyle(CardStyle.note).fixedSize(horizontal: false, vertical: true)
+                }
+                if let failure = removalFailure { CardFailureText(text: failure) }
+                HStack(spacing: 8) {
+                    Button(RemovalConfirmation.cancelTitle, action: cancelRemoval)
+                        .buttonStyle(SheetButtonStyle())
+                    Button(RemovalConfirmation.removeTitle, role: .destructive) {
+                        if let failure = actions.remove(row.id, trashTicked && !locked) {
+                            removalFailure = failure
+                        } else {
+                            confirming = nil
+                        }
+                    }
+                    .buttonStyle(SheetButtonStyle())
+                    .disabled(!actions.mayRemove(row.id))
+                    .accessibilityLabel(RemovalConfirmation.removeName(row.spokenName))
+                }
+                .padding(.top, 4)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(confirmation.title)
+    }
+
+    private func cancelRemoval() {
+        confirming = nil
+        removalFailure = nil
+        refocusRemove = true
+    }
+}
+
+/// A failure on the "계정 제거" card: the warning triangle in the panel's
+/// warning colour, the words in `CardStyle.note`, as the warning colour
+/// itself falls under 4.5:1 on the light card.
+private struct CardFailureText: View {
+    let text: String
+    @SwiftUI.Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(Color(rgb: Palette.warning(scheme.appearance)))
+                .accessibilityHidden(true)
+            Text(text).foregroundStyle(CardStyle.note).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.caption)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The "계정 제거" card sits on glass over a dimmed screen, where the system's
+/// secondary text and control edges fall under 4.5:1 and 3:1. The checkbox
+/// takes the plan chip's tokens (fill primary 0.10, edge 1pt primary 0.6).
+private enum CardStyle {
+    static let fill = Color.primary.opacity(0.10)
+    static let edge = Color.primary.opacity(0.6)
+    /// Small notes under the checkbox: still below the title by size, but
+    /// darker than `.secondary` so they hold 4.5:1 on the light card.
+    static let note = Color.primary.opacity(0.78)
+}
+
+/// A checkbox whose box edge holds 3:1 on the card. VoiceOver still meets a
+/// checkbox.
+private struct CardCheckboxStyle: ToggleStyle {
+    @SwiftUI.Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let box = RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+        Button { configuration.isOn.toggle() } label: {
+            HStack(spacing: 6) {
+                box.fill(configuration.isOn ? Color.accentColor : CardStyle.fill)
+                    // The edge stays on when ticked: the accent fill alone falls under
+                    // 3:1 on the light card.
+                    .overlay(box.strokeBorder(CardStyle.edge, lineWidth: 1))
+                    .overlay {
+                        if configuration.isOn {
+                            Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                        }
+                    }
+                    .frame(width: 14, height: 14)
+                configuration.label
+            }
+            .contentShape(Rectangle())
+            .opacity(isEnabled ? 1 : 0.45)
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.checkbox)
+        }
+    }
+}

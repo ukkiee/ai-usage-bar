@@ -1,0 +1,16 @@
+{
+  "auth_mode": "chatgpt",
+  "OPENAI_API_KEY": null,
+  "tokens": {
+    "id_token": "<str 1968>",
+    "access_token": "<str 1949>",
+    "refresh_token": "<str 211>",
+    "oauth_provenance": {
+      "issuer": "<str 23>",
+      "client_id": "<str 28>"
+    },
+    "login_owner_id": "<str 43>",
+    "account_id": "<str 36>"
+  },
+  "last_refresh": "2026-11-30T04:18:57.883318Z"
+}

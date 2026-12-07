@@ -1,0 +1,49 @@
+import Testing
+@testable import UsageCore
+
+/// The colour constants and their contrast (AC-13). Values come from spec 4.7/4.8.
+@Suite struct PaletteTests {
+    @Test func contrastMatchesKnownWCAGPairs() {
+        #expect(RGB(hex: "000000").contrast(with: RGB(hex: "FFFFFF")) == 21)
+        // #777777 on white is the textbook 4.48:1 just under AA.
+        #expect((RGB(hex: "777777").contrast(with: RGB(hex: "FFFFFF")) * 100).rounded() == 448)
+    }
+
+    @Test func theTextColoursAreTheOnesTheSpecFixed() {
+        #expect(UsageLevel.allCases.map { Palette.text($0, .dark) } == ["7BD99A", "F0D66B", "F5A97A", "F08585"].map(RGB.init(hex:)))
+        #expect(UsageLevel.allCases.map { Palette.text($0, .light) } == ["217644", "866100", "A74D19", "BA3942"].map(RGB.init(hex:)))
+    }
+
+    @Test func theBarColoursAreTheOnesTheSpecFixed() {
+        #expect(UsageLevel.allCases.map { Palette.bar($0, .light) } == ["5CC47F", "E0BE3A", "EE9157", "E86A6A"].map(RGB.init(hex:)))
+        #expect(UsageLevel.allCases.map { Palette.bar($0, .dark) } == UsageLevel.allCases.map { Palette.text($0, .dark) })
+        #expect(Palette.chart(.dark) == RGB(hex: "9DB8F0"))
+        #expect(Palette.chart(.light) == RGB(hex: "5B7FD1"))
+        #expect(Palette.warning(.dark) == RGB(hex: "F5A97A"))
+        #expect(Palette.warning(.light) == RGB(hex: "A74D19"))
+    }
+
+    @Test(arguments: ["E8E8E8", "F4F4F4"])
+    func lightTextReadsAtFourPointFiveOnTheLightMenuBarAndPanel(background: String) {
+        for level in UsageLevel.allCases {
+            #expect(Palette.text(level, .light).contrast(with: RGB(hex: background)) >= 4.5, "\(level)")
+        }
+        #expect(Palette.staleText(.light).contrast(with: RGB(hex: background)) >= 4.5)
+    }
+
+    @Test func darkTextReadsAtFourPointFiveOnTheDarkPanel() {
+        for level in UsageLevel.allCases {
+            #expect(Palette.text(level, .dark).contrast(with: RGB(hex: "292929")) >= 4.5, "\(level)")
+        }
+        #expect(Palette.staleText(.dark).contrast(with: RGB(hex: "292929")) >= 4.5)
+    }
+
+    @Test func theLightChartColourReadsAtThreeOnThePanel() {
+        #expect(Palette.chart(.light).contrast(with: RGB(hex: "F4F4F4")) >= 3)
+    }
+
+    @Test(arguments: [(50, UsageLevel.green), (49, .yellow), (25, .yellow), (24, .orange), (10, .orange), (9, .red)])
+    func theStepBoundariesAreFiftyTwentyFiveAndTen(left: Int, level: UsageLevel) {
+        #expect(UsageLevel(left: left) == level)
+    }
+}
