@@ -45,6 +45,123 @@ import Testing
         #expect(store.load().order.contains(id))
     }
 
+    // MARK: a sign-out that failed, then "로그아웃 없이 제거"
+
+    @Test func everyFailedSignOutOffersRemovalWithoutSignOutAndChangesNothing() async throws {
+        let engine = UsageEngine(environment: machine.environment)
+        let sub = try account(await engine.refresh(), "claude-sub")
+        try setEverything(for: sub.id)
+        let before = store.load()
+        let trash = FakeTrash()
+        let behaviors: [FakeSignOutCLI.Behavior] = [.leavesLogin, .exits(1), .timesOut, .cannotStart]
+
+        for behavior in behaviors {
+            cli.behavior = behavior
+            let result = await removal.remove(sub, trasher: trash)
+
+            #expect(result.failureText == "로그아웃하지 못했어요")
+            #expect(result.offersRemovalWithoutSignOut)
+        }
+
+        #expect(trash.trashed.isEmpty)
+        #expect(store.load() == before)
+        #expect(FileManager.default.fileExists(atPath: sub.home + "/.credentials.json"))
+    }
+
+    @Test func onlyAFailedSignOutOffersRemovalWithoutSignOut() {
+        let failed: [RemovalResult] = [.signOutFailed(.noCommand), .signOutFailed(.unconfirmed("keychain blocked"))]
+        #expect(failed.allSatisfy { $0.offersRemovalWithoutSignOut && $0.failureText == "로그아웃하지 못했어요" })
+        let others: [RemovalResult] = [.removed, .signedOutNotMoved, .trashFailed, .saveFailed, .notRemovable, .loggingIn]
+        #expect(others.allSatisfy { !$0.offersRemovalWithoutSignOut })
+    }
+
+    @Test func removalWithoutSignOutMovesTheFolderRunsNoCLIAndForgetsTheAccount() async throws {
+        let engine = UsageEngine(environment: machine.environment)
+        let snapshot = await engine.refresh()
+        let sub = try account(snapshot, "claude-sub")
+        let work = try account(snapshot, "codex-work")
+        for target in [sub, work] { try setEverything(for: target.id) }
+        cli.behavior = .exits(1)
+        for target in [sub, work] { _ = await removal.remove(target, trasher: FakeTrash()) }
+        let trash = FakeTrash(bin: machine.root + "/Trash")
+
+        for target in [sub, work] {
+            #expect(removal.removeWithoutSignOut(target, trasher: trash) == .removed)
+        }
+
+        // Only the two failed sign-outs ran: none for the removal itself.
+        #expect(cli.signOuts.count == 2)
+        #expect(trash.trashed == [sub.home, work.home])
+        // The login goes with the folder, untouched.
+        #expect(FileManager.default.fileExists(atPath: machine.root + "/Trash/.claude-sub/.credentials.json"))
+        #expect(FileManager.default.fileExists(atPath: machine.root + "/Trash/.codex-work/auth.json"))
+        let settings = store.load()
+        for target in [sub, work] {
+            #expect(settings.accounts[target.id] == nil)
+            #expect(!settings.order.contains(target.id))
+            #expect(!FileManager.default.fileExists(atPath: target.home))
+        }
+        #expect(settings.removedFolders.isEmpty)
+        #expect(await engine.rediscover().accounts.map(\.name) == ["claude", "codex"])
+    }
+
+    @Test func removalWithoutSignOutLeavesAKeychainLoginAsItIs() async throws {
+        machine.makeKeychainClaudeAccount(".claude-key", token: "key")
+        machine.http.reply(to: Claude.usageURL, bearer: "key", body: MultiAccountTests.claudeWeekly(40))
+        let key = try account(await UsageEngine(environment: machine.environment).refresh(), "claude-key")
+        let item = ClaudeKeychainService.name(home: key.home, homeDirectory: machine.home)
+        let trash = FakeTrash(bin: machine.root + "/Trash")
+
+        #expect(removal.removeWithoutSignOut(key, trasher: trash) == .removed)
+
+        #expect(cli.signOuts.isEmpty)
+        #expect(machine.keychain.items[item] != nil)
+        #expect(trash.trashed == [key.home])
+        #expect(store.load().accounts[key.id] == nil)
+        #expect(machine.writesUnderHome.isEmpty)
+    }
+
+    @Test func removalWithoutSignOutWhoseTrashFailsChangesNothing() async throws {
+        let engine = UsageEngine(environment: machine.environment)
+        let sub = try account(await engine.refresh(), "claude-sub")
+        try setEverything(for: sub.id)
+        let before = store.load()
+        let trash = FakeTrash(failing: true)
+
+        let result = removal.removeWithoutSignOut(sub, trasher: trash)
+
+        #expect(result == .trashFailed)
+        #expect(result.failureText == "휴지통으로 옮기지 못했어요")
+        #expect(cli.signOuts.isEmpty)
+        #expect(trash.trashed == [sub.home])
+        #expect(store.load() == before)
+        #expect(FileManager.default.fileExists(atPath: sub.home + "/.credentials.json"))
+        #expect(await engine.rediscover().accounts.map(\.name).contains("spare"))
+    }
+
+    @Test func removalWithoutSignOutOfAFolderThatStaysOnlyForgetsIt() async throws {
+        machine.makeCodexAccount("Backups/linked", token: "work")
+        machine.symlink(".codex-linked", to: machine.path("Backups/linked"))
+        let engine = UsageEngine(environment: machine.environment)
+        let linked = try account(await engine.refresh(), "codex-linked")
+        let trash = FakeTrash()
+
+        #expect(removal.removeWithoutSignOut(linked, trasher: trash) == .removed)
+
+        #expect(cli.signOuts.isEmpty)
+        #expect(trash.trashed.isEmpty)
+        #expect(store.load().removedFolders == [machine.files.resolvingSymlinks(inPath: linked.home)])
+        #expect(!(await engine.rediscover().accounts.map(\.name)).contains("codex-linked"))
+    }
+
+    @Test func aDefaultAccountIsNeverTakenOffWithoutASignOutEither() async throws {
+        let main = try account(await UsageEngine(environment: machine.environment).refresh(), "claude")
+        let trash = FakeTrash()
+
+        #expect(removal.removeWithoutSignOut(main, trasher: trash) == .notRemovable)
+        #expect(trash.trashed.isEmpty)
+    }
+
     // MARK: signed out, not moved
 
     @Test func aSignOutThatWorkedThenATrashThatFailedForgetsTheAccountAndKeepsTheFolder() async throws {
