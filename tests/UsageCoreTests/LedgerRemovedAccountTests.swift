@@ -155,4 +155,20 @@ import Testing
         #expect(tokens(after, codex) == 1200)
         #expect(tokens(after, other) == 0)
     }
+
+    @Test func theEngineTakesARemovedAccountOutOfTheLedgerAsTheRemovalEnds() async throws {
+        let cli = FakeSignOutCLI(machine)
+        cli.install()
+        let engine = UsageEngine(environment: machine.environment)
+        #expect(tokens(await machine.readLedger(engine), sub) == 10)
+        let account = try #require(await engine.snapshot.accounts.first { $0.id == sub })
+        let result = await AccountRemoval(environment: machine.environment).remove(account, trasher: FakeTrash(bin: machine.root + "/Trash"))
+        #expect(result == .removed)
+
+        let after = try #require(await engine.accountRemoved(sub).tokenLedger)
+
+        #expect(after == (await machine.readLedger(UsageEngine(environment: machine.environment))))
+        #expect(tokens(after, claude) == 11)
+        #expect(tokens(after, sub) == 0)
+    }
 }

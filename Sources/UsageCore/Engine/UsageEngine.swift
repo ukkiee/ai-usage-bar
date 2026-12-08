@@ -218,6 +218,23 @@ public actor UsageEngine {
         return snapshot
     }
 
+    /// Finds the Accounts again after `id` was removed and takes its share out
+    /// of the token ledger at once (app-login spec 4.9), so the ledger is the
+    /// one read afresh with the Accounts left. A first read of the logs still
+    /// running is waited for: it was given the Accounts from before the removal.
+    public func accountRemoved(_ id: String) async -> Snapshot {
+        while job != nil { await waitUntilIdle() }
+        begin(.other)
+        _ = await discoverAccounts()
+        publish()
+        if let firstLedgerRead { await firstLedgerRead.value }
+        await ledgerReader.forget(id)
+        if tokenLedger != nil { await updateTokenLedger(logins) }
+        await readShownAgain()
+        end()
+        return snapshot
+    }
+
     /// The id discovery listed the folder `path` under: `path` itself, or
     /// the one name it kept for the same real folder.
     private func listedID(_ path: String) -> String? {
