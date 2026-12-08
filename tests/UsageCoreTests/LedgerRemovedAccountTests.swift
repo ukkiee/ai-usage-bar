@@ -58,4 +58,56 @@ import Testing
         #expect(tokens(after, sub) == 0)
         #expect(tokens(after, work) == 100)
     }
+
+    /// The Trash stand-in: the folder leaves the home, as a removal moves it.
+    func trash(_ folder: String) throws {
+        let bin = machine.root + "/Trash"
+        try FileManager.default.createDirectory(atPath: bin, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(atPath: machine.path(folder), toPath: bin + "/" + folder)
+    }
+
+    @Test func aRemovedAccountsOwnTranscriptsLeaveAndOneMadeAgainAtItsHomeStartsFromZero() async throws {
+        let reader = TokenLedgerReader()
+        _ = await reader.update(everyone, environment: machine.environment)
+
+        try trash(".claude-work")
+        await reader.forget(work)
+        let after = await reader.update(without(work), environment: machine.environment)
+        #expect(after == (await afresh(without(work))))
+        #expect(tokens(after, work) == 0)
+        #expect(tokens(after, claude) == 1)
+
+        // Made again under the same name: its transcripts are its own, none of the old ones.
+        machine.makeClaudeAccount(".claude-work")
+        machine.writeLog([LedgerLog.prompt(session: "w2", at: "2026-11-30T01:59:00Z")], to: ".claude-work/history.jsonl")
+        machine.writeLog([LedgerLog.claude(id: "w2", request: "r4", session: "w2", at: "2026-11-30T02:00:00Z", input: 5)], to: ".claude-work/projects/-w/again.jsonl")
+        let again = await reader.update(everyone, environment: machine.environment)
+        #expect(again == (await afresh(everyone)))
+        #expect(tokens(again, work) == 5)
+    }
+
+    @Test func anAccountMadeAgainOnASharedFolderGetsOnlyTheSessionsItsNewHistoryHolds() async throws {
+        let reader = TokenLedgerReader()
+        _ = await reader.update(everyone, environment: machine.environment)
+
+        try trash(".claude-sub")
+        await reader.forget(sub)
+        _ = await reader.update(without(sub), environment: machine.environment)
+
+        // Its new history is longer than the old one, and its first prompt is
+        // for the new session: read from where the old one stopped, it would be missed.
+        machine.makeClaudeAccount(".claude-sub")
+        machine.symlink(".claude-sub/projects", to: machine.path(".claude/projects"))
+        machine.writeLog([
+            LedgerLog.prompt(session: "s2", at: "2026-11-30T01:59:00Z"),
+            LedgerLog.prompt(session: "s3", at: "2026-11-30T02:59:00Z"),
+        ], to: ".claude-sub/history.jsonl")
+        machine.writeLog([LedgerLog.claude(id: "s2", request: "r5", session: "s2", at: "2026-11-30T02:00:00Z", input: 20)], to: ".claude/projects/-w/again.jsonl")
+        let again = await reader.update(everyone, environment: machine.environment)
+
+        #expect(again == (await afresh(everyone)))
+        // The old session "s" is in no history now, so it stays with the folder's owner.
+        #expect(tokens(again, sub) == 20)
+        #expect(tokens(again, claude) == 11)
+    }
 }

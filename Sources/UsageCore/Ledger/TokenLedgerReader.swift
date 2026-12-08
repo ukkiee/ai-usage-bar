@@ -105,14 +105,19 @@ actor TokenLedgerReader {
             logs: LogFiles(files: environment.files), timeZone: timeZone, firstDay: firstDay,
             firstMoment: LedgerDay.calendar(timeZone).date(from: DateComponents(year: firstDay.year, month: firstDay.month, day: firstDay.day))!
         )
+        let removed = self.removed
+        self.removed = []
+        for account in removed {
+            // An Account made again at the same home starts its history afresh.
+            prompts.forget(account)
+            historyOffsets[account] = nil
+        }
         let claude = sources.filter { $0.provider == .claude }
         pass.historyCutShort = Set(claude.filter { !readHistory($0, pass: pass) }.map(\.id))
         let found = findClaude(claude, pass: pass) + findCodex(sources.filter { $0.provider == .codex }, pass: pass)
         // A pool per file: the bytes read and the JSON parser's objects are
         // autoreleased, and this whole update is one job that may read
         // gigabytes, so without it every file read stays in memory until the end.
-        let removed = self.removed
-        self.removed = []
         for file in settle(found, rezoned: rezoned, removed: removed, pass: pass) {
             autoreleasepool { readNewLines(file, pass: pass) }
         }
