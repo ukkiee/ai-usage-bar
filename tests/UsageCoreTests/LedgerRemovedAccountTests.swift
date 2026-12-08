@@ -103,12 +103,14 @@ import Testing
             LedgerLog.prompt(session: "s3", at: "2026-11-30T02:59:00Z"),
         ], to: ".claude-sub/history.jsonl")
         machine.writeLog([LedgerLog.claude(id: "s2", request: "r5", session: "s2", at: "2026-11-30T02:00:00Z", input: 20)], to: ".claude/projects/-w/again.jsonl")
+        // The old session goes on from `.claude`: no history holds it now, the old one's prompts included.
+        machine.appendLog(LedgerLog.claude(id: "s4", request: "r6", session: "s", at: "2026-11-30T03:00:00Z", input: 300) + "\n", to: ".claude/projects/-w/sub.jsonl")
         let again = await reader.update(everyone, environment: machine.environment)
 
         #expect(again == (await afresh(everyone)))
         // The old session "s" is in no history now, so it stays with the folder's owner.
         #expect(tokens(again, sub) == 20)
-        #expect(tokens(again, claude) == 11)
+        #expect(tokens(again, claude) == 311)
     }
 
     @Test func anAccountLeftOutForAWhileKeepsItsShare() async {
