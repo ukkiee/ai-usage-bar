@@ -331,6 +331,7 @@ MainActor.assumeIsolated {
     checkCardEscape()
     checkCardReturn()
     checkRemovingCardKeys()
+    checkClearingSheetKeys()
     checkSignOutFailedCardKeys()
     checkRemoveWithoutSignOutLabel()
     checkKeyLoss()

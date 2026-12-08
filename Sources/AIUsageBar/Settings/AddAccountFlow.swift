@@ -100,7 +100,11 @@ final class AddAccountFlow {
         loginScreen = LoginScreen(provider: account.provider, title: sheet.title)
     }
 
-    func setName(_ name: String) { check(provider: sheet?.provider ?? .claude, name: name) }
+    func setName(_ name: String) {
+        // The name a left login is being signed out for stays until that ends.
+        guard sheet?.phase != .clearingLeftoverLogin else { return }
+        check(provider: sheet?.provider ?? .claude, name: name)
+    }
 
     /// Off the name screen, whichever way (`PanelNavigation.leavesNameInput`):
     /// a press waiting or checking is let go and starts no CLI, and the
@@ -129,6 +133,12 @@ final class AddAccountFlow {
                 _ = await NewAccountFolder.endWithoutLogin(folder, creation: creation, maker: maker, accounts: listed)
             }
         }
+    }
+
+    /// A folder a sign-out made for a press that then made nothing in it is
+    /// judged as a flow's end judges the folder it made.
+    private func judgeSignedOut(_ folder: NewAccountFolder) {
+        if let made = folder.madeFolder { judge([made]) }
     }
 
     /// Makes the new Account's folder and links, and moves a folder the flow
@@ -187,7 +197,7 @@ final class AddAccountFlow {
                 run(account.provider, home: account.home, method: method)
             }
         case .new(let form):
-            guard let pressed = form.submission else { return }
+            guard form.sheet.phase != .clearingLeftoverLogin, let pressed = form.submission else { return }
             let creation = AccountCreation(environment: environment)
             let accounts = state.snapshot.accounts
             checking?.cancel()
@@ -207,15 +217,40 @@ final class AddAccountFlow {
                     mode = .new(form)
                 }
                 let fresh = await creation.sheet(provider: pressed.provider, name: pressed.name, accounts: accounts)
-                guard !Task.isCancelled, login == nil, case .new(var form) = mode else { return }
+                guard !Task.isCancelled, login == nil, case .new(let checked) = mode else { return }
+                let folder = NewAccountFolder(creation: creation, maker: Self.maker)
+                // A login left at the path is signed out before anything is
+                // made (spec 4.8); the sheet shows it only while the CLI runs.
+                if fresh.canLogIn, let next = fresh.plan, checked.loginPlan != nil {
+                    let shown = checked.sheet.phase
+                    let cleared = await folder.clearLeftoverLogin(before: next, clearing: { [weak self] in
+                        await self?.setPhase(.clearingLeftoverLogin)
+                    })
+                    guard !Task.isCancelled, login == nil, case .new(var form) = mode else {
+                        judgeSignedOut(folder)
+                        return
+                    }
+                    if case .notCleared = cleared {
+                        form.loginFailed(AddAccountSheet.leftoverNotCleared)
+                        mode = .new(form)
+                        recheck(keeping: form.sheet.phase)
+                        return
+                    }
+                    if form.sheet.phase == .clearingLeftoverLogin {
+                        form.setPhase(shown)
+                        mode = .new(form)
+                    }
+                }
+                guard case .new(var form) = mode else { return }
                 do {
                     // The Accounts listed by now: one listed while the check waited counts.
-                    let folder = NewAccountFolder(creation: creation, maker: Self.maker)
                     let plan = try form.startLogin(after: fresh, for: pressed, accounts: state.snapshot.accounts, creation: creation, maker: folder)
                     mode = .new(form)
                     if let plan, let first = folder.beginRun() {
                         newFolder = folder
                         run(plan.provider, home: plan.folder, method: method, folder: (folder, first))
+                    } else {
+                        judgeSignedOut(folder)
                     }
                 } catch {
                     NSLog("add account: could not make \(fresh.plan?.folder ?? ""): \(error)")
