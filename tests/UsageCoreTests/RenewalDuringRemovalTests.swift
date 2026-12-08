@@ -79,4 +79,186 @@ import Testing
 
         #expect(sentRefreshTokens.filter { $0 == ".codex-a-refresh" }.count == 1)
     }
+
+    // MARK: a sign-out waits for a renewal already running
+
+    /// The engine's environment with Claude Code held running until `release`.
+    func heldRefresh() -> (Environment, HeldTerminal) {
+        let held = HeldTerminal()
+        var environment = machine.environment
+        environment.terminals = held
+        return (environment, held)
+    }
+
+    func account(_ folder: String) async throws -> AccountSnapshot {
+        let home = machine.path(folder)
+        return try #require(await UsageEngine(environment: machine.environment).restore().accounts.first { $0.home == home })
+    }
+
+    /// Records, at each sign-out, whether Claude Code was still running then.
+    func noteSignOuts(against held: HeldTerminal) -> Recorded<Bool> {
+        let seen = Recorded<Bool>()
+        let signOut = machine.processes.handler
+        machine.processes.handler = { request in
+            if request.arguments == ["auth", "logout"] { seen.append(held.isRunning) }
+            return try signOut(request)
+        }
+        return seen
+    }
+
+    func until(_ condition: () -> Bool) async throws {
+        for _ in 0..<500 where !condition() { try await Task.sleep(nanoseconds: 10_000_000) }
+        try #require(condition())
+    }
+
+    @Test func theSignOutWaitsForADelegatedRefreshAlreadyRunning() async throws {
+        makeExpiredClaude(".claude-a")
+        let account = try await account(".claude-a")
+        let (environment, held) = heldRefresh()
+        let seen = noteSignOuts(against: held)
+
+        let refreshing = Task { await refresh(environment) }
+        try await until { held.starts == 1 }
+        let removal = AccountRemoval(environment: machine.environment)
+        let removing = Task { await removal.remove(account, trasher: FakeTrash()) }
+        try await Task.sleep(nanoseconds: 300_000_000)
+
+        #expect(cli.signOuts.isEmpty)
+
+        held.release()
+        let result = await removing.value
+        _ = await refreshing.value
+
+        #expect(result == .removed)
+        #expect(seen.values == [false])
+    }
+
+    @Test func aRenewalStillRunningFortyTwoSecondsOnFailsTheSignOutAndChangesNothing() async throws {
+        makeExpiredClaude(".claude-a")
+        let account = try await account(".claude-a")
+        let (environment, held) = heldRefresh()
+        let ended = Recorded<RemovalResult>()
+
+        let refreshing = Task { await refresh(environment) }
+        try await until { held.starts == 1 }
+        let removal = AccountRemoval(environment: machine.environment)
+        let removing = Task { ended.append(await removal.remove(account, trasher: FakeTrash())) }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        machine.clock.advance(by: 41)
+        try await Task.sleep(nanoseconds: 300_000_000)
+
+        #expect(ended.values.isEmpty)
+
+        machine.clock.advance(by: 1)
+        await removing.value
+
+        #expect(ended.values.first?.offersRemovalWithoutSignOut == true)
+        #expect(cli.signOuts.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: account.home + "/.credentials.json"))
+        held.release()
+        _ = await refreshing.value
+    }
+
+    // MARK: the home is let go however the removal ends
+
+    @Test func aFailedSignOutLetsTheNextRefreshStart() async throws {
+        makeExpiredClaude(".claude-a")
+        let a = machine.path(".claude-a")
+        let account = try await account(".claude-a")
+        cli.behavior = .exits(1)
+        let closedDuringSignOut = Recorded<Bool>()
+        let signOut = machine.processes.handler
+        machine.processes.handler = { request in
+            if request.arguments == ["auth", "logout"] { closedDuringSignOut.append(RenewalGate.shared.isClosed(a)) }
+            return try signOut(request)
+        }
+
+        let result = await AccountRemoval(environment: machine.environment).remove(account, trasher: FakeTrash())
+        _ = await refresh()
+
+        #expect(result.offersRemovalWithoutSignOut)
+        #expect(closedDuringSignOut.values == [true])
+        #expect(refreshedHomes == [a])
+    }
+
+    @Test func aRemovalWithoutSignOutClosesTheHomeOnlyWhileItRuns() async throws {
+        makeExpiringCodex(".codex-a")
+        let a = machine.path(".codex-a")
+        let account = try await account(".codex-a")
+        let trash = ProbingTrash { RenewalGate.shared.isClosed(a) }
+
+        let result = AccountRemoval(environment: machine.environment).removeWithoutSignOut(account, trasher: trash)
+
+        #expect(result == .removed)
+        #expect(trash.seen.values == [true])
+        #expect(!RenewalGate.shared.isClosed(a))
+    }
+}
+
+/// Plays a Claude Code that keeps running, drawing nothing, until `release`.
+final class HeldTerminal: TerminalLauncher, @unchecked Sendable {
+    private let lock = NSLock()
+    private var started = 0
+    private var live = 0
+    private var released = false
+
+    var starts: Int { lock.withLock { started } }
+    var isRunning: Bool { lock.withLock { live > 0 } }
+    var isReleased: Bool { lock.withLock { released } }
+
+    func release() { lock.withLock { released = true } }
+
+    func start(_ request: TerminalRequest) throws -> any TerminalSession {
+        lock.withLock {
+            started += 1
+            live += 1
+        }
+        return Session(owner: self)
+    }
+
+    fileprivate func stopped() { lock.withLock { live -= 1 } }
+
+    final class Session: TerminalSession, @unchecked Sendable {
+        let owner: HeldTerminal
+        private let lock = NSLock()
+        private var stopped = false
+
+        init(owner: HeldTerminal) { self.owner = owner }
+
+        func read(waiting seconds: Double) async -> TerminalRead {
+            while !owner.isReleased { try? await Task.sleep(nanoseconds: 5_000_000) }
+            return .exited
+        }
+
+        func write(_ data: Data) async {}
+
+        func stop(grace: Double) async -> Bool {
+            let first = lock.withLock { () -> Bool in
+                defer { stopped = true }
+                return !stopped
+            }
+            if first { owner.stopped() }
+            return true
+        }
+
+        func groupHasEnded() async -> Bool { true }
+    }
+}
+
+/// A Trash that moves nothing and asks `probe` as each folder would go.
+final class ProbingTrash: FolderTrash, @unchecked Sendable {
+    let probe: @Sendable () -> Bool
+    let seen = Recorded<Bool>()
+
+    init(probe: @escaping @Sendable () -> Bool) { self.probe = probe }
+
+    func trashItem(atPath path: String) throws { seen.append(probe()) }
+}
+
+final class Recorded<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var all: [Value] = []
+
+    var values: [Value] { lock.withLock { all } }
+    func append(_ value: Value) { lock.withLock { all.append(value) } }
 }

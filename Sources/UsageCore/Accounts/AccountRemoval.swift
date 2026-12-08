@@ -129,6 +129,11 @@ public struct AccountRemoval: Sendable {
 
     private var files: any FileSystem { environment.files }
 
+    /// How long a sign-out waits for a login renewal of the home already
+    /// running: a Delegated Refresh's own deadline plus two seconds. One still
+    /// running then fails the sign-out, so nothing changes.
+    static let renewalWait = DelegatedRefreshTiming().deadline + 2
+
     /// Asked by the Account screen's button and again by `remove`: never a
     /// Default Account under any name, nor an Account whose folder holds a
     /// folder a login works in, by real path, the folder itself or one inside
@@ -223,7 +228,11 @@ public struct AccountRemoval: Sendable {
     /// discovery would find it in the home again it is remembered by real path
     /// in `removedFolders`. A copy (`treatsAsCopy`) is never signed out: its
     /// folder goes to the Trash, or stays when it may not, and it is forgotten.
+    /// No login renewal starts for the home while this runs (`RenewalGate`),
+    /// and the sign-out waits for one already running (app-login spec 4.10).
     public func remove(_ account: AccountSnapshot, trasher: any FolderTrash, loginFolder: String? = nil) async -> RemovalResult {
+        RenewalGate.shared.close(account.home)
+        defer { RenewalGate.shared.open(account.home) }
         guard !account.isDefault, !isDefaultHome(account.home) else { return .notRemovable }
         guard mayRemove(account, loginFolder: loginFolder) else { return .loggingIn }
         // Before the Trash: a path that is gone resolves to itself.
@@ -239,6 +248,10 @@ public struct AccountRemoval: Sendable {
         guard files.isDirectory(atPath: account.home) else {
             environment.log.log("removal: \(account.home) not removed: no folder there")
             return .trashFailed
+        }
+        guard await RenewalGate.shared.waitForRenewals(account.home, clock: environment.clock, limit: Self.renewalWait) else {
+            environment.log.log("removal: \(account.home) kept: a login renewal was still running after \(Self.renewalWait) s")
+            return .signOutFailed(.couldNotStart("a login renewal was still running"))
         }
         if case .failed(let failure) = await CLISignOut(environment: environment).run(account.provider, home: account.home) {
             environment.log.log("removal: \(account.home) kept: the sign-out failed (\(failure))")
@@ -257,6 +270,8 @@ public struct AccountRemoval: Sendable {
     /// forgotten; a Trash that fails changes nothing. A folder that may not go
     /// to the Trash is only forgotten (app-login spec 4.5).
     public func removeWithoutSignOut(_ account: AccountSnapshot, trasher: any FolderTrash, loginFolder: String? = nil) -> RemovalResult {
+        RenewalGate.shared.close(account.home)
+        defer { RenewalGate.shared.open(account.home) }
         guard !account.isDefault, !isDefaultHome(account.home) else { return .notRemovable }
         guard mayRemove(account, loginFolder: loginFolder) else { return .loggingIn }
         let real = files.resolvingSymlinks(inPath: account.home)
