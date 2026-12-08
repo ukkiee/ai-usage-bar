@@ -52,6 +52,7 @@ import Testing
         ]
         for (way, leave) in ways {
             var navigation = onAccountScreen(gone)
+            navigation.removalStarted(gone)
             leave(&navigation)
             navigation.show(.account(gone))
 
