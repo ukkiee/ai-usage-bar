@@ -283,4 +283,92 @@ import Testing
         #expect(tokens(after, claude) == 11)
         #expect(tokens(after, sub) == 0)
     }
+
+    /// Measured on 2026-12-08: an Account removed while the first read of the
+    /// logs still ran (about 45 seconds after the app started), then made again
+    /// under the same name. Its login ended 21 seconds later, and the new
+    /// Account showed only once the read ended. It is found as its login ends,
+    /// and once the read ends the ledger is the one read afresh. The Account
+    /// here shares `.claude/projects`, so its old share would stay with it if
+    /// the removal were not taken out after the read.
+    @Test func aRemovalDuringTheFirstReadLetsTheAccountMadeAgainBeFoundAtOnce() async throws {
+        let cli = FakeSignOutCLI(machine)
+        cli.install()
+        let hold = FirstReadHold()
+        let files = HookedLogFiles(base: machine.files)
+        // The hold comes once the first read has counted the old session "s"
+        // for the Account: every history is read before any transcript.
+        files.afterRead = { path, _ in if path.hasSuffix("/-w/sub.jsonl") { hold.pass() } }
+        var environment = machine.environment
+        environment.files = files
+        defer { hold.release() }
+        let engine = UsageEngine(environment: environment)
+        await engine.refresh()
+        try await machine.waitUntil("the first read counted the Account's shared transcript") { hold.isHolding }
+
+        let account = try #require(await engine.snapshot.accounts.first { $0.id == sub })
+        #expect(await AccountRemoval(environment: environment).remove(account, trasher: FakeTrash(bin: machine.root + "/Trash")) == .removed)
+        let removal = Task { await engine.accountRemoved(sub) }
+        let listed = Box<Bool>()
+        Task {
+            for _ in 0..<2000 {
+                if await !engine.snapshot.accounts.contains(where: { $0.id == sub }) { return listed.set(true) }
+                try? await Task.sleep(nanoseconds: 1_000_000)
+            }
+        }
+        try await machine.waitUntil("the removal's discovery left the Account out") { listed.value == true }
+        machine.makeClaudeAccount(".claude-sub")
+        machine.symlink(".claude-sub/projects", to: machine.path(".claude/projects"))
+        machine.writeLog([LedgerLog.prompt(session: "s2", at: "2026-11-30T01:59:00Z")], to: ".claude-sub/history.jsonl")
+        machine.writeLog([LedgerLog.claude(id: "s2", request: "r5", session: "s2", at: "2026-11-30T02:00:00Z", input: 20)], to: ".claude/projects/-w/again.jsonl")
+
+        let found = Box<Snapshot>()
+        let rediscovery = Task { found.set(await engine.rediscover(reading: sub)) }
+        let foundWhileHeld = await within(seconds: 10) { found.value != nil }
+        hold.release()
+        await rediscovery.value
+        let after = try #require(await removal.value.tokenLedger)
+
+        #expect(foundWhileHeld)
+        #expect(found.value?.accounts.contains { $0.id == sub } == true)
+        #expect(after == (await machine.readLedger(UsageEngine(environment: machine.environment))))
+        // The old session "s" is in no history now, so it goes to the folder's owner.
+        #expect(tokens(after, sub) == 20)
+        #expect(tokens(after, claude) == 11)
+        #expect(tokens(after, work) == 100)
+    }
+
+    /// Up to `seconds` of real time for `condition`, without failing the test.
+    func within(seconds: Int, _ condition: () -> Bool) async -> Bool {
+        for _ in 0..<(seconds * 100) where !condition() { try? await Task.sleep(nanoseconds: 10_000_000) }
+        return condition()
+    }
+}
+
+/// Holds the first read of the logs until `release`, as a month of logs holds
+/// it for about a minute on a busy Mac.
+final class FirstReadHold: @unchecked Sendable {
+    private let lock = NSLock()
+    private let gate = DispatchSemaphore(value: 0)
+    private var held = false
+    private var reached = false
+
+    var isHolding: Bool { lock.withLock { held } }
+
+    /// The first call waits until `release`; later ones pass.
+    func pass() {
+        let first = lock.withLock { () -> Bool in
+            guard !reached else { return false }
+            reached = true
+            held = true
+            return true
+        }
+        guard first else { return }
+        gate.wait()
+    }
+
+    func release() {
+        lock.withLock { held = false }
+        gate.signal()
+    }
 }
