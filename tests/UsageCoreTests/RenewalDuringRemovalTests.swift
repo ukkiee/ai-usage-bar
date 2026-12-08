@@ -159,6 +159,35 @@ import Testing
         _ = await refreshing.value
     }
 
+    @Test func theSignOutWaitsForACodexTokenRefreshAlreadySent() async throws {
+        makeExpiringCodex(".codex-a")
+        let account = try await account(".codex-a")
+        let held = HeldTokenServer(machine.http, url: Self.tokenURL)
+        var environment = machine.environment
+        environment.http = held
+        let seen = Recorded<Bool>()
+        let signOut = machine.processes.handler
+        machine.processes.handler = { request in
+            if request.arguments == ["logout"] { seen.append(held.isOut) }
+            return try signOut(request)
+        }
+
+        let refreshing = Task { await refresh(environment) }
+        try await until { held.isOut }
+        let removal = AccountRemoval(environment: machine.environment)
+        let removing = Task { await removal.remove(account, trasher: FakeTrash()) }
+        try await Task.sleep(nanoseconds: 300_000_000)
+
+        #expect(cli.signOuts.isEmpty)
+
+        held.release()
+        let result = await removing.value
+        _ = await refreshing.value
+
+        #expect(result == .removed)
+        #expect(seen.values == [false])
+    }
+
     // MARK: the home is let go however the removal ends
 
     @Test func aFailedSignOutLetsTheNextRefreshStart() async throws {
@@ -242,6 +271,32 @@ final class HeldTerminal: TerminalLauncher, @unchecked Sendable {
         }
 
         func groupHasEnded() async -> Bool { true }
+    }
+}
+
+/// The fake token server's answer held back until `release`; every other
+/// request goes straight to `http`.
+final class HeldTokenServer: HTTPTransport, @unchecked Sendable {
+    let http: FakeHTTP
+    let url: String
+    private let lock = NSLock()
+    private var out = 0
+    private var released = false
+
+    init(_ http: FakeHTTP, url: String) {
+        self.http = http
+        self.url = url
+    }
+
+    var isOut: Bool { lock.withLock { out > 0 } }
+    func release() { lock.withLock { released = true } }
+
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        guard request.url.absoluteString == url else { return try await http.send(request) }
+        lock.withLock { out += 1 }
+        defer { lock.withLock { out -= 1 } }
+        while !lock.withLock({ released }) { try? await Task.sleep(nanoseconds: 5_000_000) }
+        return try await http.send(request)
     }
 }
 

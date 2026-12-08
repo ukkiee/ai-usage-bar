@@ -157,11 +157,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// discovery runs again without it. The removal runs in a task of its own,
     /// so the panel closing does not stop it; a failure nobody sees then is in
     /// the log. `signsOut` false: "로그아웃 없이 제거", offered once a
-    /// sign-out failed.
+    /// sign-out failed. The home stays closed to login renewals until the
+    /// Accounts are found again without it: a refresh round that found it
+    /// before the removal would otherwise renew its login afterwards.
     private func removeAccount(_ id: String, signsOut: Bool = true) async -> RemovalResult? {
         guard let environment, let account = account(id), !removing.contains(id) else { return nil }
         removing.insert(id)
         defer { removing.remove(id) }
+        RenewalGate.shared.close(account.home)
         let removal = AccountRemoval(environment: environment)
         let loginFolder = loginFolder
         let result = await Task {
@@ -170,7 +173,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 : removal.removeWithoutSignOut(account, trasher: SystemFolderTrash(), loginFolder: loginFolder)
         }.value
         if result != .removed { environment.log.log("removal: \(account.home): \(result)") }
-        if result.forgetsAccount { forgetRemovedAccount(account) }
+        let rediscovery = result.forgetsAccount ? forgetRemovedAccount(account) : nil
+        Task {
+            await rediscovery?.value
+            RenewalGate.shared.open(account.home)
+        }
         return result
     }
 
@@ -178,10 +185,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// again, the Accounts found again without it, and its share out of the
     /// token ledger (app-login spec 4.9). An Account merely missing from a
     /// discovery never comes here, so the ledger keeps its share.
-    private func forgetRemovedAccount(_ account: AccountSnapshot) {
-        guard let settings, let engine else { return }
+    @discardableResult
+    private func forgetRemovedAccount(_ account: AccountSnapshot) -> Task<Void, Never>? {
+        guard let settings, let engine else { return nil }
         state.settings = settings.load()
-        Task { _ = await engine.accountRemoved(account.id) }
+        return Task { _ = await engine.accountRemoved(account.id) }
     }
 
     private func settingsActions() -> SettingsActions {
