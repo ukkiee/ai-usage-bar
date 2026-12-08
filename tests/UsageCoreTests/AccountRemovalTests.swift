@@ -330,25 +330,6 @@ import Testing
         #expect(store.load() == before)
     }
 
-    // MARK: the Trash after the sign-out
-
-    @Test func aTrashThatFailsLeavesTheSettings() async throws {
-        let engine = UsageEngine(environment: machine.environment)
-        let sub = try account(await engine.refresh(), "claude-sub")
-        try store.update { $0.setShown(false, for: sub.id) }
-        let before = store.load()
-        let trash = FakeTrash(failing: true)
-
-        let result = await removal.remove(sub, trasher: trash)
-
-        #expect(result == .trashFailed)
-        #expect(result.failureText == "휴지통으로 옮기지 못했어요")
-        #expect(cli.signOuts.count == 1)
-        #expect(trash.trashed == [sub.id])
-        #expect(store.load() == before)
-        #expect(FileManager.default.fileExists(atPath: sub.id))
-    }
-
     // MARK: forgotten, folder kept
 
     @Test func aLinkedFolderIsForgottenNotSignedOutNotMovedAndRememberedByRealPath() async throws {

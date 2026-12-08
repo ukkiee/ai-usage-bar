@@ -150,10 +150,29 @@ public struct FoundationProcessRunner: ProcessRunner {
             DispatchQueue.global().asyncAfter(deadline: .now() + request.timeout) {
                 let first = finished.withLock { done -> Bool in defer { done = true }; return !done }
                 if first {
-                    process.terminate()
+                    Self.stop(process)
                     continuation.resume(throwing: ProcessError.timedOut)
                 }
             }
+        }
+    }
+
+    /// Seconds a stopped process group gets to end before it is killed.
+    static let killGrace: Double = 2
+
+    /// Foundation starts the child as the leader of its own process group, and
+    /// what it starts itself joins that group: the whole group is asked to
+    /// stop, then killed if any of it is left after `killGrace` (a hung CLI
+    /// may ignore SIGTERM). A child that leads no group of its own gets the
+    /// signals alone, so the app's own group is never signalled.
+    private static func stop(_ process: Process) {
+        guard process.isRunning else { return }
+        let pid = process.processIdentifier
+        let target = getpgid(pid) == pid ? -pid : pid
+        kill(target, SIGTERM)
+        DispatchQueue.global().asyncAfter(deadline: .now() + killGrace) {
+            // A pid is not handed out again while a group of that id has members.
+            if kill(target, 0) == 0 { kill(target, SIGKILL) }
         }
     }
 }

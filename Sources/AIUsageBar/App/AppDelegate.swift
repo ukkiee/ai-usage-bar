@@ -156,20 +156,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Account goes from the list, the menu bar, the totals and the chart once
     /// discovery runs again without it. The removal runs in a task of its own,
     /// so the panel closing does not stop it; a failure nobody sees then is in
-    /// the log.
-    private func removeAccount(_ id: String) async -> String? {
+    /// the log. `signsOut` false: "로그아웃 없이 제거", offered once a
+    /// sign-out failed.
+    private func removeAccount(_ id: String, signsOut: Bool = true) async -> RemovalResult? {
         guard let environment, let account = account(id), !removing.contains(id) else { return nil }
         removing.insert(id)
         defer { removing.remove(id) }
         let removal = AccountRemoval(environment: environment)
         let loginFolder = loginFolder
-        let result = await Task { await removal.remove(account, trasher: SystemFolderTrash(), loginFolder: loginFolder) }.value
-        guard result == .removed else {
-            environment.log.log("removal: \(account.home): \(result)")
-            return result.failureText
-        }
-        forgetRemovedAccount(account)
-        return nil
+        let result = await Task {
+            signsOut
+                ? await removal.remove(account, trasher: SystemFolderTrash(), loginFolder: loginFolder)
+                : removal.removeWithoutSignOut(account, trasher: SystemFolderTrash(), loginFolder: loginFolder)
+        }.value
+        if result != .removed { environment.log.log("removal: \(account.home): \(result)") }
+        if result.forgetsAccount { forgetRemovedAccount(account) }
+        return result
     }
 
     /// Every removal that forgets an Account ends here: the settings read
@@ -216,7 +218,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self, let environment = self.environment, let account = self.account(id) else { return false }
                 return !self.removing.contains(id) && AccountRemoval(environment: environment).mayRemove(account, loginFolder: self.loginFolder)
             },
-            remove: { [weak self] id in await self?.removeAccount(id) }
+            remove: { [weak self] id in await self?.removeAccount(id) },
+            removeWithoutSignOut: { [weak self] id in await self?.removeAccount(id, signsOut: false) }
         )
     }
 }
