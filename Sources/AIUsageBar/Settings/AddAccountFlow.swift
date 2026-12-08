@@ -45,6 +45,8 @@ final class AddAccountFlow {
     /// Tells the end of the login now running from one the X already let go.
     @ObservationIgnored private var loginID = UUID()
     @ObservationIgnored private var checking: Task<Void, Never>?
+    /// The press whose sign-out of a left login the name screen may show.
+    @ObservationIgnored private var clearingScreen = LeftoverClearingScreen()
     /// The folder the last CLI ran in: a switch between the browser and the
     /// device code runs in the same one.
     @ObservationIgnored private var runningHome: String?
@@ -115,7 +117,7 @@ final class AddAccountFlow {
     }
 
     private func leaveForm() {
-        checking?.cancel()
+        letGoOfPress()
         checking = nil
         guard case .new(var form) = mode else { return }
         judge(form.leave())
@@ -152,7 +154,7 @@ final class AddAccountFlow {
     /// the failure kept on the screen.
     private func check(provider: Provider, name: String, keeping phase: AddAccountSheet.Phase = .editing) {
         guard case .new(var form) = mode else { return }
-        checking?.cancel()
+        letGoOfPress()
         let accounts = state.snapshot.accounts
         let edit = form.edit(provider: provider, name: name, accounts: accounts)
         mode = .new(form)
@@ -200,7 +202,7 @@ final class AddAccountFlow {
             guard form.sheet.phase != .clearingLeftoverLogin, let pressed = form.submission else { return }
             let creation = AccountCreation(environment: environment)
             let accounts = state.snapshot.accounts
-            checking?.cancel()
+            letGoOfPress()
             // The folder is checked again on the press: a login may have
             // appeared in it, or the CLI gone, since the form was checked.
             let path = creation.folder(pressed.provider, name: pressed.name)
@@ -222,10 +224,11 @@ final class AddAccountFlow {
                 // A login left at the path is signed out before anything is
                 // made (spec 4.8); the sheet shows it only while the CLI runs.
                 if fresh.canLogIn, let next = fresh.plan, checked.loginPlan != nil {
-                    let shown = checked.sheet.phase
+                    let press = clearingScreen.begin()
                     let cleared = await folder.clearLeftoverLogin(before: next, clearing: { [weak self] in
-                        await self?.setPhase(.clearingLeftoverLogin)
+                        await self?.showClearing(press, started: true)
                     })
+                    showClearing(press, started: false)
                     guard !Task.isCancelled, login == nil, case .new(var form) = mode else {
                         judgeSignedOut(folder)
                         return
@@ -235,10 +238,6 @@ final class AddAccountFlow {
                         mode = .new(form)
                         recheck(keeping: form.sheet.phase)
                         return
-                    }
-                    if form.sheet.phase == .clearingLeftoverLogin {
-                        form.setPhase(shown)
-                        mode = .new(form)
                     }
                 }
                 guard case .new(var form) = mode else { return }
@@ -310,6 +309,22 @@ final class AddAccountFlow {
         case nil:
             break
         }
+    }
+
+    /// A press waiting or checking is let go: its task stops, and its sign-out
+    /// of a left login no longer reaches any sheet.
+    private func letGoOfPress() {
+        checking?.cancel()
+        clearingScreen.letGo()
+    }
+
+    /// The one place a sign-out of a left login reaches the name screen: only
+    /// for the press it still keeps, and only on a new-account form.
+    private func showClearing(_ press: UUID, started: Bool) {
+        guard case .new(let form) = mode else { return }
+        var next = form
+        if started { clearingScreen.started(press, on: &next) } else { clearingScreen.ended(press, on: &next) }
+        if next != form { mode = .new(next) }
     }
 
     /// The Accounts listed now, for the look just before a new Account's CLI.
@@ -436,7 +451,7 @@ final class AddAccountFlow {
     }
 
     private func close() {
-        checking?.cancel()
+        letGoOfPress()
         // A folder a try made but could not finish is judged as the flow leaves.
         if case .new(var form) = mode { judge(form.leave()) }
         let closed = current
