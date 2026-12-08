@@ -54,6 +54,29 @@ import Testing
         #expect(gone, "the shell's own sleep \(child) outlived the time limit")
     }
 
+    /// The time-limit failure comes only once nothing of the group is left:
+    /// a caller that changes nothing on that failure (a removal whose sign-out
+    /// timed out) must not see the CLI act afterwards. The shell ignores the
+    /// polite stop, so only the kill ends it.
+    @Test func theTimeLimitFailureComesOnlyOnceTheGroupHasEnded() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("process-group-" + UUID().uuidString).path
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        let groupFile = folder + "/group"
+        let request = ProcessRequest(executable: "/bin/sh", arguments: ["-c", "trap '' TERM; echo $$ > \"$1\"; sleep 60 & sleep 60", "sh", groupFile], timeout: 1)
+
+        await #expect(throws: ProcessError.timedOut) { try await FoundationProcessRunner().run(request) }
+
+        let ended = { (group: pid_t) in kill(-group, 0) != 0 && errno == ESRCH }
+        let text = String(decoding: FileManager.default.contents(atPath: groupFile) ?? Data(), as: UTF8.self)
+        let group = try #require(pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)))
+        try #require(group > 1 && group != getpgrp())
+        let endedAtFailure = ended(group)
+        // Not left running past the test when the runner leaves it.
+        if !endedAtFailure { kill(-group, SIGKILL) }
+        #expect(endedAtFailure, "group \(group) was still running when the time limit was reported")
+    }
+
     @Test func aCommandWithinItsTimeLimitStillReturnsItsExitCode() async throws {
         let request = ProcessRequest(executable: "/bin/sh", arguments: ["-c", "exit 3"], timeout: 10)
 
