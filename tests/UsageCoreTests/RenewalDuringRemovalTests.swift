@@ -202,6 +202,36 @@ import Testing
         #expect(seen.values == [true])
     }
 
+    /// Played at its slowest, a Delegated Refresh still lets its home go
+    /// within the sign-out's wait, two seconds to spare: the last credential
+    /// check before the deadline and the read after the stop each take the
+    /// Keychain read's whole limit, and the stop waits out both its signals
+    /// the way the live terminal does (`PTYLauncher.stopNow`).
+    @Test func aDelegatedRefreshAtItsSlowestEndsWithinTheWait() async throws {
+        makeExpiredClaude(".claude-a")
+        let account = try await account(".claude-a")
+        guard case .found(let stale) = await ClaudeCredentialStore(environment: machine.environment).lookup(home: account.home) else {
+            Issue.record("no stale login to refresh")
+            return
+        }
+        machine.terminal.play.refresh = .never
+        let timing = DelegatedRefreshTiming()
+        let started = Box<Double>()
+        let clock = machine.clock
+        machine.terminal.onStart = { _ in started.set(clock.uptime()) }
+        var environment = machine.environment
+        environment.terminals = SlowStopTerminal(machine.terminal, clock: clock)
+        environment.keychain = SlowKeychain(machine.keychain, clock: clock) { now in
+            started.value.map { now - $0 >= timing.deadline - timing.check } ?? false
+        }
+
+        _ = await DelegatedRefresh(environment: environment).run(account, replacing: stale, mayAsk: { true })
+
+        let held = clock.uptime() - (try #require(started.value))
+        #expect(held >= timing.deadline)
+        #expect(held + 2 <= AccountRemoval.renewalWait, "held \(held) s; waits \(AccountRemoval.renewalWait) s")
+    }
+
     // MARK: a login started during the wait
 
     @Test func aLoginStartedWhileTheSignOutWaitsStopsTheRemovalBeforeAnySignOut() async throws {
@@ -336,6 +366,54 @@ private final class HeldTokenServer: HTTPTransport, @unchecked Sendable {
         defer { lock.withLock { out -= 1 } }
         while !lock.withLock({ released }) { try? await Task.sleep(nanoseconds: 5_000_000) }
         return try await http.send(request)
+    }
+}
+
+/// Each stop takes as long as the live terminal's can: `grace` after the
+/// polite signal and again after the kill, each overrun by one 0.1 s read.
+private struct SlowStopTerminal: TerminalLauncher {
+    let inner: any TerminalLauncher
+    let clock: FakeClock
+
+    init(_ inner: any TerminalLauncher, clock: FakeClock) {
+        self.inner = inner
+        self.clock = clock
+    }
+
+    func start(_ request: TerminalRequest) throws -> any TerminalSession {
+        Session(inner: try inner.start(request), clock: clock)
+    }
+
+    struct Session: TerminalSession {
+        let inner: any TerminalSession
+        let clock: FakeClock
+
+        func read(waiting seconds: Double) async -> TerminalRead { await inner.read(waiting: seconds) }
+        func write(_ data: Data) async { await inner.write(data) }
+        func stop(grace: Double) async -> Bool {
+            clock.advance(by: 2 * (grace + 0.1))
+            return await inner.stop(grace: grace)
+        }
+        func groupHasEnded() async -> Bool { await inner.groupHasEnded() }
+    }
+}
+
+/// A read begun while `slow` holds for the clock's uptime takes the live
+/// read's whole limit, as one held by a Keychain prompt does.
+private struct SlowKeychain: KeychainReader {
+    let inner: any KeychainReader
+    let clock: FakeClock
+    let slow: @Sendable (Double) -> Bool
+
+    init(_ inner: any KeychainReader, clock: FakeClock, slow: @escaping @Sendable (Double) -> Bool) {
+        self.inner = inner
+        self.clock = clock
+        self.slow = slow
+    }
+
+    func readGenericPassword(service: String) async -> KeychainRead {
+        if slow(clock.uptime()) { clock.advance(by: SecurityCLIKeychain.readTimeout) }
+        return await inner.readGenericPassword(service: service)
     }
 }
 
