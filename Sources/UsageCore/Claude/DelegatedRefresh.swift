@@ -20,12 +20,20 @@ struct DelegatedRefresh {
     /// it did not (or may not run yet). Copies are never run. `mayAsk` is the
     /// engine's check that the Account is not hidden by now; it is asked last,
     /// right before Claude Code starts. An attempt it stops still counts toward
-    /// the cooldown, since its start is on record already.
+    /// the cooldown, since its start is on record already. A home being removed
+    /// (`RenewalGate`) starts none: asked before the attempt is claimed, so the
+    /// home refreshes as soon as a failed removal lets it go, and again with
+    /// `mayAsk`, where only a removal begun in between costs the cooldown.
     func run(_ account: AccountSnapshot, replacing stale: ClaudeOAuth, mayAsk: () async -> Bool) async -> ClaudeOAuth? {
         guard !account.isCopy else { return nil }
         // Claude Code would send the refresh token a copy may hold; the record of
         // copies is checked again here, where nothing else stands before it.
         guard LoginCopies(environment: environment).allowsRefreshing(stale.refreshToken) else { return nil }
+        let gate = RenewalGate.shared
+        guard !gate.isClosed(account.home) else {
+            environment.log.log("claude \(account.home): login expired; not refreshed while the Account is being removed")
+            return nil
+        }
         let attempts = DelegatedRefreshAttempts(environment: environment)
         // Claimed before Claude Code starts, so an attempt that never finishes still counts.
         guard let attempt = attempts.claim(home: account.home, cooldown: Self.cooldown) else { return nil }
@@ -55,6 +63,12 @@ struct DelegatedRefresh {
                 attempts.record(attempt, outcome: "hidden before start")
                 return nil
             }
+            guard gate.enter(account.home) else {
+                attempts.record(attempt, outcome: "removing before start")
+                return nil
+            }
+            // Left once Claude Code is stopped: nothing can write the login after that.
+            defer { gate.leave(account.home) }
             let session = try environment.terminals.start(request)
             outcome = await drive(session, renewed: { await renewed() != nil })
         } catch {

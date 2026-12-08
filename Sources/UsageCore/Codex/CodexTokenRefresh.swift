@@ -20,7 +20,8 @@ struct CodexTokenRefresh {
     /// refreshing a copy rotates the real login out from under it. `mayAsk` is
     /// the engine's check that the Account is not hidden by now; it is asked
     /// last, after the record is written, so nothing is awaited between it and
-    /// the request.
+    /// the request. A home being removed (`RenewalGate`) sends nothing; one
+    /// sent holds the removal's sign-out until its answer is saved or given up.
     ///
     /// A login whose rotation was lost comes back with an empty access token,
     /// which the limit read takes as an expired login without sending anything.
@@ -49,6 +50,13 @@ struct CodexTokenRefresh {
             lost.release(home: account.home, sent: refreshToken)
             return auth
         }
+        let gate = RenewalGate.shared
+        guard gate.enter(account.home) else {
+            lost.release(home: account.home, sent: refreshToken)
+            environment.log.log("codex \(account.home): token not refreshed while the Account is being removed")
+            return auth
+        }
+        defer { gate.leave(account.home) }
         guard let answer = await requestRefresh(account, refreshToken: refreshToken) else {
             lost.release(home: account.home, sent: refreshToken)
             return auth
