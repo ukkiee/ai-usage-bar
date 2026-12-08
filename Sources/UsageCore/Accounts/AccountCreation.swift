@@ -1134,3 +1134,45 @@ enum AccountLogins {
         return nil
     }
 }
+
+/// "이전 로그인을 정리하는 중…" on the name screen (app-login spec 4.8) belongs
+/// to the press that started that sign-out. The name screen keeps one press at
+/// a time: a press it let go (the screen left, a new form, "다시 로그인", an
+/// edit, another press) changes no sheet when its sign-out starts or ends, so
+/// a later screen never shows it with its name field and "계속" off.
+public struct LeftoverClearingScreen: Sendable {
+    private var press: UUID?
+    /// What the press's sheet showed before its sign-out started.
+    private var before: AddAccountSheet.Phase?
+
+    public init() {}
+
+    /// A press of "계속" on the form shown now. Any earlier press is let go.
+    public mutating func begin() -> UUID {
+        let id = UUID()
+        press = id
+        before = nil
+        return id
+    }
+
+    /// The press in hand is let go: its task stops and its form may be gone.
+    public mutating func letGo() {
+        press = nil
+        before = nil
+    }
+
+    /// The sign-out of `press` started. `form` is the name screen's form now.
+    public mutating func started(_ press: UUID, on form: inout NewAccountForm) {
+        guard press == self.press, form.sheet.phase != .clearingLeftoverLogin else { return }
+        before = form.sheet.phase
+        form.setPhase(.clearingLeftoverLogin)
+    }
+
+    /// The sign-out of `press` ended, whichever way: the sheet shows again what
+    /// it showed before, unless something else took its phase meanwhile.
+    public mutating func ended(_ press: UUID, on form: inout NewAccountForm) {
+        guard press == self.press, let shown = before else { return }
+        before = nil
+        if form.sheet.phase == .clearingLeftoverLogin { form.setPhase(shown) }
+    }
+}
