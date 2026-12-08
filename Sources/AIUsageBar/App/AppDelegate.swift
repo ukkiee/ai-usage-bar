@@ -158,7 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// so the panel closing does not stop it; a failure nobody sees then is in
     /// the log.
     private func removeAccount(_ id: String) async -> String? {
-        guard let environment, let settings, let engine, let account = account(id), !removing.contains(id) else { return nil }
+        guard let environment, let account = account(id), !removing.contains(id) else { return nil }
         removing.insert(id)
         defer { removing.remove(id) }
         let removal = AccountRemoval(environment: environment)
@@ -168,9 +168,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             environment.log.log("removal: \(account.home): \(result)")
             return result.failureText
         }
-        state.settings = settings.load()
-        Task { _ = await engine.rediscover() }
+        forgetRemovedAccount(account)
         return nil
+    }
+
+    /// Every removal that forgets an Account ends here: the settings read
+    /// again, the Accounts found again without it, and its share out of the
+    /// token ledger (app-login spec 4.9). An Account merely missing from a
+    /// discovery never comes here, so the ledger keeps its share.
+    private func forgetRemovedAccount(_ account: AccountSnapshot) {
+        guard let settings, let engine else { return }
+        state.settings = settings.load()
+        Task { _ = await engine.accountRemoved(account.id) }
     }
 
     private func settingsActions() -> SettingsActions {
