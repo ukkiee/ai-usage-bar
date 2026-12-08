@@ -156,10 +156,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Account goes from the list, the menu bar, the totals and the chart once
     /// discovery runs again without it. The removal runs in a task of its own,
     /// so the panel closing does not stop it; a failure nobody sees then is in
-    /// the log.
-    /// `signsOut` false: "로그아웃 없이 제거", offered once a sign-out failed.
+    /// the log. `signsOut` false: "로그아웃 없이 제거", offered once a
+    /// sign-out failed.
     private func removeAccount(_ id: String, signsOut: Bool = true) async -> RemovalResult? {
-        guard let environment, settings != nil, engine != nil, let account = account(id), !removing.contains(id) else { return nil }
+        guard let environment, let account = account(id), !removing.contains(id) else { return nil }
         removing.insert(id)
         defer { removing.remove(id) }
         let removal = AccountRemoval(environment: environment)
@@ -174,12 +174,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return result
     }
 
-    /// Every removal that leaves the settings without the Account ends here:
-    /// the settings read again and discovery run without it.
+    /// Every removal that forgets an Account ends here: the settings read
+    /// again, the Accounts found again without it, and its share out of the
+    /// token ledger (app-login spec 4.9). An Account merely missing from a
+    /// discovery never comes here, so the ledger keeps its share.
     private func forgetRemovedAccount(_ account: AccountSnapshot) {
         guard let settings, let engine else { return }
         state.settings = settings.load()
-        Task { _ = await engine.rediscover() }
+        Task { _ = await engine.accountRemoved(account.id) }
     }
 
     private func settingsActions() -> SettingsActions {

@@ -82,6 +82,16 @@ actor TokenLedgerReader {
     /// The zone `rows` hold dates in, and their first kept date.
     private var timeZone: TimeZone?
     private var firstKeptDay: LedgerDay?
+    /// Accounts removed since the last update, by id (app-login spec 4.9).
+    private var removed: Set<String> = []
+
+    /// Takes a removed Account out of the ledger on the next update: every file
+    /// it holds a share of is read again with the Accounts left, so the
+    /// ledger is the one read afresh without it. An Account merely left out of
+    /// an update (a folder it could not read) is not removed: its share stays.
+    func forget(_ account: String) {
+        removed.insert(account)
+    }
 
     func update(_ sources: [LedgerSource], environment: Environment) -> TokenLedger {
         let timeZone = environment.timeZone
@@ -95,13 +105,20 @@ actor TokenLedgerReader {
             logs: LogFiles(files: environment.files), timeZone: timeZone, firstDay: firstDay,
             firstMoment: LedgerDay.calendar(timeZone).date(from: DateComponents(year: firstDay.year, month: firstDay.month, day: firstDay.day))!
         )
+        let removed = self.removed
+        self.removed = []
+        for account in removed {
+            // An Account made again at the same home starts its history afresh.
+            prompts.forget(account)
+            historyOffsets[account] = nil
+        }
         let claude = sources.filter { $0.provider == .claude }
         pass.historyCutShort = Set(claude.filter { !readHistory($0, pass: pass) }.map(\.id))
         let found = findClaude(claude, pass: pass) + findCodex(sources.filter { $0.provider == .codex }, pass: pass)
         // A pool per file: the bytes read and the JSON parser's objects are
         // autoreleased, and this whole update is one job that may read
         // gigabytes, so without it every file read stays in memory until the end.
-        for file in settle(found, rezoned: rezoned, pass: pass) {
+        for file in settle(found, rezoned: rezoned, removed: removed, pass: pass) {
             autoreleasepool { readNewLines(file, pass: pass) }
         }
         forgetFilesNotFound(Set(found.map(\.path)))
@@ -309,12 +326,15 @@ actor TokenLedgerReader {
     ///   since the copy counts its own, whether read before or now;
     /// - a state no found file takes is a deleted file, or one out of reach for
     ///   a while (an Account left out, a folder unreadable): its share stays, so
-    ///   it is not counted again on return.
+    ///   it is not counted again on return;
+    /// - a state holding a removed Account's share, or a rollout its login
+    ///   started, comes out, found or not, and a found file is read again with
+    ///   the Accounts left.
     /// Shares come out before anything is read. A duplicate key a removed share
     /// held is free again, and every found file that held it without counting
     /// it is read again from the start, so the first file to hold it in reading
     /// order counts it, as in a ledger read afresh.
-    private func settle(_ found: [FoundFile], rezoned: Bool, pass: Pass) -> [FoundFile] {
+    private func settle(_ found: [FoundFile], rezoned: Bool, removed: Set<String>, pass: Pass) -> [FoundFile] {
         var old = files
         var next: [String: FileState] = [:]
         var dropped: [FileState] = []
@@ -363,6 +383,11 @@ actor TokenLedgerReader {
             } else {
                 next[path] = state
             }
+        }
+
+        for (path, state) in next where state.share.keys.contains(where: { removed.contains($0.account) }) || state.rollout.account.map(removed.contains) == true {
+            dropped.append(state)
+            next[path] = nil
         }
 
         var freed = Set(dropped.flatMap(\.claimedKeys.keys))
