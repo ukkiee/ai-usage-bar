@@ -173,6 +173,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 : removal.removeWithoutSignOut(account, trasher: SystemFolderTrash(), loginFolder: loginFolder)
         }.value
         if result != .removed { environment.log.log("removal: \(account.home): \(result)") }
+        // Before the Account is forgotten: the discovery that drops it must
+        // find its screen held already.
+        panel?.removalEnded(id, result)
         let rediscovery = result.forgetsAccount ? forgetRemovedAccount(account) : nil
         Task {
             await rediscovery?.value

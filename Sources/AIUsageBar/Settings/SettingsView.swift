@@ -36,6 +36,10 @@ struct SettingsActions {
     /// "로그아웃 없이 제거" (`AccountRemoval.removeWithoutSignOut`), offered
     /// once a sign-out failed. How it ended, or nil when it did not run.
     var removeWithoutSignOut: (String) async -> RemovalResult? = { _ in nil }
+    /// "확인" (or Return, Esc) on the card a removal ended on with the
+    /// Account forgotten (`RemovalResult.holdsAccountScreen`): the panel
+    /// leaves the Account screen (`PanelNavigation.closeRemovalEnding`).
+    var closeRemovalEnding: (String) -> Void = { _ in }
 }
 
 /// The settings screen (spec 4.15): the Account list, the display menus and
@@ -534,6 +538,8 @@ struct AccountScreenView: View {
     @State private var removalFailure: String?
     /// The sign-out failed: the card offers "로그아웃 없이 제거".
     @State private var offersWithoutSignOut: Bool
+    /// How the last removal from this card ended, while its card is up.
+    @State private var ending: RemovalResult?
     /// Where the keys go on the screen: the card takes them while it is up,
     /// and gives them back to "계정 제거" when it is cancelled.
     @FocusState private var focus: Field?
@@ -559,7 +565,12 @@ struct AccountScreenView: View {
         _removing = State(initialValue: removing)
         _removalFailure = State(initialValue: removalEnding?.failureText ?? removalFailure)
         _offersWithoutSignOut = State(initialValue: removalEnding?.offersRemovalWithoutSignOut ?? false)
+        _ending = State(initialValue: removalEnding)
     }
+
+    /// The removal forgot the Account and the card says what went wrong: its
+    /// only way on is "확인", whatever the Account's buttons would offer now.
+    private var endsWithAcknowledgement: Bool { ending?.holdsAccountScreen == true }
 
     private var info: SettingsAccountInfo { row.info }
     private var offersRemoval: Bool { info.canRemove && actions.offersRemoval(row.id) }
@@ -633,6 +644,7 @@ struct AccountScreenView: View {
                         Button(RemovalConfirmation.openTitle) {
                             removalFailure = nil
                             offersWithoutSignOut = false
+                            ending = nil
                             // A field still editing under the card would go on taking keys.
                             focus = nil
                             confirming = actions.removalConfirmation(row.id)
@@ -645,7 +657,9 @@ struct AccountScreenView: View {
                 }
             }
         }
-        .subscreenCard(offersRemoval ? confirming.map { SubscreenCard(view: AnyView(removalCard($0)), cancel: cancelRemoval) } : nil)
+        // The Account is gone from the app once its removal forgot it, and
+        // with it the button: the card stays on its own say.
+        .subscreenCard(offersRemoval || endsWithAcknowledgement ? confirming.map { SubscreenCard(view: AnyView(removalCard($0)), cancel: cancelRemoval) } : nil)
         .onChange(of: underCard) { _, up in
             guard !up, refocusRemove else { return }
             refocusRemove = false
@@ -673,7 +687,9 @@ struct AccountScreenView: View {
     /// the button: no key takes an Account off, only pressing "제거" itself
     /// does. The two buttons are the login screens' grey buttons side by side
     /// at one width, "제거" in red. While the removal runs both are off and
-    /// Return and Esc do nothing (`cancelRemoval`).
+    /// Return and Esc do nothing (`cancelRemoval`). A removal that forgot
+    /// the Account yet ends with a line (`RemovalResult.holdsAccountScreen`)
+    /// leaves only "확인", which Return and Esc press too.
     private func removalCard(_ confirmation: RemovalConfirmation) -> some View {
         VStack(alignment: .leading, spacing: 8) {
                 Text(confirmation.title).font(.headline)
@@ -689,23 +705,31 @@ struct AccountScreenView: View {
                 } else if let failure = removalFailure {
                     CardFailureText(text: failure)
                 }
-                HStack(spacing: 8) {
-                    Button(RemovalConfirmation.cancelTitle, action: cancelRemoval)
+                if endsWithAcknowledgement {
+                    // Its own grey button, as wide as the two it stands in for.
+                    Button(RemovalConfirmation.acknowledgeTitle, action: cancelRemoval)
                         .buttonStyle(SheetButtonStyle())
-                        .disabled(removing)
-                    Button(RemovalConfirmation.removeTitle, role: .destructive, action: startRemoval)
-                        .buttonStyle(SheetButtonStyle())
-                        .disabled(removing || !actions.mayRemove(row.id))
-                        .accessibilityLabel(RemovalConfirmation.removeName(row.spokenName))
-                }
-                .padding(.top, 4)
-                if offersWithoutSignOut {
-                    // A grey button of its own row, not the default: no key
-                    // presses it, as no key presses "제거".
-                    Button(RemovalConfirmation.removeWithoutSignOutTitle, action: startRemovalWithoutSignOut)
-                        .buttonStyle(SheetButtonStyle())
-                        .disabled(removing || !actions.mayRemove(row.id))
-                        .accessibilityLabel(RemovalConfirmation.removeWithoutSignOutName(row.spokenName))
+                        .accessibilityLabel(RemovalConfirmation.acknowledgeTitle)
+                        .padding(.top, 4)
+                } else {
+                    HStack(spacing: 8) {
+                        Button(RemovalConfirmation.cancelTitle, action: cancelRemoval)
+                            .buttonStyle(SheetButtonStyle())
+                            .disabled(removing)
+                        Button(RemovalConfirmation.removeTitle, role: .destructive, action: startRemoval)
+                            .buttonStyle(SheetButtonStyle())
+                            .disabled(removing || !actions.mayRemove(row.id))
+                            .accessibilityLabel(RemovalConfirmation.removeName(row.spokenName))
+                    }
+                    .padding(.top, 4)
+                    if offersWithoutSignOut {
+                        // A grey button of its own row, not the default: no key
+                        // presses it, as no key presses "제거".
+                        Button(RemovalConfirmation.removeWithoutSignOutTitle, action: startRemovalWithoutSignOut)
+                            .buttonStyle(SheetButtonStyle())
+                            .disabled(removing || !actions.mayRemove(row.id))
+                            .accessibilityLabel(RemovalConfirmation.removeWithoutSignOutName(row.spokenName))
+                    }
                 }
             }
             .accessibilityElement(children: .contain)
@@ -718,6 +742,7 @@ struct AccountScreenView: View {
         guard !removing else { return }
         removalFailure = nil
         offersWithoutSignOut = false
+        ending = nil
         run(actions.remove)
     }
 
@@ -733,11 +758,12 @@ struct AccountScreenView: View {
         removing = true
         let id = row.id
         Task { @MainActor in
-            let ending = await removal(id)
+            let result = await removal(id)
             removing = false
-            if let text = ending?.failureText {
+            if let text = result?.failureText {
                 removalFailure = text
-                offersWithoutSignOut = ending?.offersRemovalWithoutSignOut ?? false
+                offersWithoutSignOut = result?.offersRemovalWithoutSignOut ?? false
+                ending = result
             } else {
                 confirming = nil
             }
@@ -745,9 +771,12 @@ struct AccountScreenView: View {
     }
 
     /// Also what Return and Esc do on the card. Nothing while the removal runs:
-    /// the card stays until it ends, and the key goes nowhere else.
+    /// the card stays until it ends, and the key goes nowhere else. On a card
+    /// that ends with "확인" the Account is already forgotten: the panel
+    /// leaves its screen, card and all, so the card is not taken down first.
     private func cancelRemoval() {
         guard !removing else { return }
+        if endsWithAcknowledgement { return actions.closeRemovalEnding(row.id) }
         confirming = nil
         removalFailure = nil
         offersWithoutSignOut = false
