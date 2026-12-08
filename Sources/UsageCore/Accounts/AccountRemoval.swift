@@ -130,9 +130,10 @@ public struct AccountRemoval: Sendable {
     private var files: any FileSystem { environment.files }
 
     /// How long a sign-out waits for a login renewal of the home already
-    /// running: a Delegated Refresh's own deadline plus two seconds. One still
-    /// running then fails the sign-out, so nothing changes.
-    static let renewalWait = DelegatedRefreshTiming().deadline + 2
+    /// running: the latest either kind of renewal can end, plus two seconds
+    /// (app-login spec 4.10). One still running then fails the sign-out, so
+    /// nothing changes.
+    static let renewalWait = max(DelegatedRefreshTiming().latestEnd, CodexTokenRefresh.latestEnd) + 2
 
     /// Asked by the Account screen's button and again by `remove`: never a
     /// Default Account under any name, nor an Account whose folder holds a
@@ -249,9 +250,18 @@ public struct AccountRemoval: Sendable {
             environment.log.log("removal: \(account.home) not removed: no folder there")
             return .trashFailed
         }
-        guard await RenewalGate.shared.waitForRenewals(account.home, clock: environment.clock, limit: Self.renewalWait) else {
+        let waited = await RenewalGate.shared.waitForRenewals(account.home, clock: environment.clock, limit: Self.renewalWait) {
+            environment.log.log("removal: \(account.home) waiting for a login renewal to end")
+        }
+        guard waited else {
             environment.log.log("removal: \(account.home) kept: a login renewal was still running after \(Self.renewalWait) s")
             return .signOutFailed(.couldNotStart("a login renewal was still running"))
+        }
+        // Asked again: a login may have started in the folder during the wait,
+        // and the sign-out would end it.
+        guard mayRemove(account, loginFolder: loginFolder) else {
+            environment.log.log("removal: \(account.home) kept: a login started in it before the sign-out")
+            return .loggingIn
         }
         if case .failed(let failure) = await CLISignOut(environment: environment).run(account.provider, home: account.home) {
             environment.log.log("removal: \(account.home) kept: the sign-out failed (\(failure))")

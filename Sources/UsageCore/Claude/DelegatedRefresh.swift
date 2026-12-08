@@ -180,6 +180,17 @@ struct DelegatedRefreshTiming {
     var deadline: Double = 40
     var stop: Double = 3
     var poll: Double = 0.2
+
+    /// The latest a run lets its home go (`RenewalGate.leave`), counted from
+    /// when it entered: the drive's last turn starts before `deadline`, then
+    /// waits up to `poll` for output and a credential read; `stop` waits
+    /// `stop` after the polite signal and again after the kill, in steps no
+    /// longer than `poll`; one more credential read follows. A credential
+    /// read is bounded by the Keychain read's own limit.
+    var latestEnd: Double {
+        let read = SecurityCLIKeychain.readTimeout
+        return deadline + (poll + read) + 2 * (stop + poll) + read
+    }
 }
 
 /// What to type at the screen Claude Code shows.

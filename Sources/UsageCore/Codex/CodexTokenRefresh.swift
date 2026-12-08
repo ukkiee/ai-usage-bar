@@ -10,11 +10,18 @@ struct CodexTokenRefresh {
     static let clientID = "app_EMoamEEZ73f0CkXaXp7hrann"
     /// Refresh when the token has this long or less left.
     static let margin: TimeInterval = 5 * 60
-
-    let environment: Environment
+    /// The token request's whole time limit, not only between packets.
+    static let requestTimeout: TimeInterval = 15
     /// How long to wait for Codex to let go of `auth.lock`. Codex holds it only
     /// to re-read, compare and write, never across a request.
-    var lockWait: TimeInterval = 2
+    static let defaultLockWait: TimeInterval = 2
+    /// The latest a refresh lets its home go (`RenewalGate.leave`), counted
+    /// from when it entered: the request, then the wait for `auth.lock`
+    /// before the save. The save itself is one local file write.
+    static let latestEnd = requestTimeout + defaultLockWait
+
+    let environment: Environment
+    var lockWait: TimeInterval = Self.defaultLockWait
 
     /// The login the limit read should use. A copy is never refreshed:
     /// refreshing a copy rotates the real login out from under it. `mayAsk` is
@@ -157,7 +164,7 @@ struct CodexTokenRefresh {
             url: Self.url,
             headers: ["Content-Type": "application/x-www-form-urlencoded"],
             body: Data(body.utf8),
-            timeout: 15
+            timeout: Self.requestTimeout
         )
         let response: HTTPResponse
         do {

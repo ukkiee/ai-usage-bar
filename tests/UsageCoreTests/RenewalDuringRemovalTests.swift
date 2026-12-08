@@ -133,7 +133,13 @@ import Testing
         #expect(seen.values == [false])
     }
 
-    @Test func aRenewalStillRunningFortyTwoSecondsOnFailsTheSignOutAndChangesNothing() async throws {
+    /// Waits until the removal has taken the start of its wait, so the clock
+    /// moved after it counts toward the wait.
+    func untilTheRemovalWaits() async throws {
+        try await until { machine.log.text.contains("waiting for a login renewal") }
+    }
+
+    @Test func aRenewalStillRunningPastTheWaitFailsTheSignOutAndChangesNothing() async throws {
         makeExpiredClaude(".claude-a")
         let account = try await account(".claude-a")
         let (environment, held) = heldRefresh()
@@ -143,8 +149,11 @@ import Testing
         try await until { held.starts == 1 }
         let removal = AccountRemoval(environment: machine.environment)
         let removing = Task { ended.append(await removal.remove(account, trasher: FakeTrash())) }
-        try await Task.sleep(nanoseconds: 100_000_000)
-        machine.clock.advance(by: 41)
+        try await untilTheRemovalWaits()
+        // Half a second either side: the fake clock's seconds since 1970 round
+        // a sum landing exactly on the limit.
+        machine.clock.advance(by: AccountRemoval.renewalWait - 0.5)
+        // Only lets a wrong early end show; the wait does not rest on it.
         try await Task.sleep(nanoseconds: 300_000_000)
 
         #expect(ended.values.isEmpty)
@@ -159,16 +168,21 @@ import Testing
         _ = await refreshing.value
     }
 
-    @Test func theSignOutWaitsForACodexTokenRefreshAlreadySent() async throws {
+    /// The refresh ends with its save into `auth.json`, so the sign-out must
+    /// find the rotated login already there.
+    @Test func theSignOutWaitsForACodexTokenRefreshAlreadySentUntilItIsSaved() async throws {
         makeExpiringCodex(".codex-a")
         let account = try await account(".codex-a")
+        let rotated = Codex.jwt(exp: now + 3600, tag: "rotated")
+        machine.http.reply(to: Self.tokenURL, body: Fixture.body(["access_token": rotated, "refresh_token": ".codex-a-rotated"]))
         let held = HeldTokenServer(machine.http, url: Self.tokenURL)
         var environment = machine.environment
         environment.http = held
         let seen = Recorded<Bool>()
         let signOut = machine.processes.handler
+        let files = machine.files
         machine.processes.handler = { request in
-            if request.arguments == ["logout"] { seen.append(held.isOut) }
+            if request.arguments == ["logout"] { seen.append(CodexAuth.read(home: account.home, files: files)?.accessToken == rotated) }
             return try signOut(request)
         }
 
@@ -185,7 +199,32 @@ import Testing
         _ = await refreshing.value
 
         #expect(result == .removed)
-        #expect(seen.values == [false])
+        #expect(seen.values == [true])
+    }
+
+    // MARK: a login started during the wait
+
+    @Test func aLoginStartedWhileTheSignOutWaitsStopsTheRemovalBeforeAnySignOut() async throws {
+        makeExpiringCodex(".codex-a")
+        let account = try await account(".codex-a")
+        let home = account.home
+        // A renewal of the home already running holds the sign-out back.
+        try #require(RenewalGate.shared.enter(home))
+        var renewing = true
+        defer { if renewing { RenewalGate.shared.leave(home) } }
+        let removing = Task { await AccountRemoval(environment: machine.environment).remove(account, trasher: FakeTrash()) }
+        try await untilTheRemovalWaits()
+
+        // A CLI login takes the folder, as `CLILogin` does before it starts.
+        try #require(await FolderLogins.shared.enter(home, real: machine.files.resolvingSymlinks(inPath: home)))
+        defer { FolderLogins.shared.leave(home) }
+        RenewalGate.shared.leave(home)
+        renewing = false
+        let result = await removing.value
+
+        #expect(result == .loggingIn)
+        #expect(cli.signOuts.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: home + "/auth.json"))
     }
 
     // MARK: the home is let go however the removal ends

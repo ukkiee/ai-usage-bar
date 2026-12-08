@@ -56,10 +56,17 @@ public final class RenewalGate: @unchecked Sendable {
 
     /// Waits until no renewal of `home` runs: true once none does, false
     /// when one still runs after `limit` seconds of `clock`'s uptime.
-    func waitForRenewals(_ home: String, clock: any WallClock, limit: TimeInterval) async -> Bool {
+    /// `whileWaiting` runs once, after the wait's start is taken, when a
+    /// renewal is found running.
+    func waitForRenewals(_ home: String, clock: any WallClock, limit: TimeInterval, whileWaiting: () -> Void = {}) async -> Bool {
         let start = clock.uptime()
+        var told = false
         while true {
             if lock.withLock({ running[home] == nil }) { return true }
+            if !told {
+                told = true
+                whileWaiting()
+            }
             if clock.uptime() - start >= limit { return false }
             // Polled rather than awaited on the clock: a fake clock moves only
             // when a test moves it, and the renewal may end before that.
