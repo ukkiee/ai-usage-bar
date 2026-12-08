@@ -97,10 +97,17 @@ func checkSignOutFailedCardKeys() {
     print("SIGN_OUT_FAILED_CARD_KEYS \(lines.joined(separator: "; "))")
 }
 
-/// "로그아웃 없이 제거" is a grey sheet button (`SheetButtonStyle`): its
-/// label is the primary text colour on the button's grey over the card, held
-/// to 4.5:1 as the card's other button labels are. The greys are those
-/// `checkDestructiveLabel` measures the red on.
+/// "로그아웃 없이 제거" on the failed card, held to 4.5:1 as the card's other
+/// button labels are. Measured in the pictures `render-states` saves for that
+/// card (the flat stand-in and the pre-26 material, dark and light): inside the
+/// button, the fill is the colour most pixels have and the label is the pixel
+/// furthest from it. Anti-aliased edges only lower the label's contrast, so a
+/// label fainter than 4.5:1 as drawn cannot pass.
+///
+/// The button is found by drawing the card once more with removal not allowed
+/// (`SettingsActions.mayRemove`), which dims the buttons it guards and moves
+/// nothing: the widest band of rows that changed is "로그아웃 없이 제거", the
+/// one full-width button among them.
 @MainActor
 func checkRemoveWithoutSignOutLabel() {
     func luminance(_ color: NSColor) -> Double {
@@ -111,22 +118,72 @@ func checkRemoveWithoutSignOutLabel() {
         }
         return 0.2126 * linear(rgb.redComponent) + 0.7152 * linear(rgb.greenComponent) + 0.0722 * linear(rgb.blueComponent)
     }
-    func grey(_ hex: Int) -> NSColor {
-        NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-    }
-    for (name, appearance, backs) in [("dark", NSAppearance.Name.darkAqua, [0x434244, 0x3B3B3B]), ("light", .aqua, [0xCFCECF, 0xD7D7D7])] {
-        var label = NSColor.labelColor
-        NSAppearance(named: appearance)?.performAsCurrentDrawingAppearance {
-            label = NSColor.labelColor.usingColorSpace(.sRGB) ?? NSColor.labelColor
+    func contrast(_ a: Double, _ b: Double) -> Double { (max(a, b) + 0.05) / (min(a, b) + 0.05) }
+    func pixels(_ bitmap: NSBitmapImageRep) -> (width: Int, height: Int, data: [[UInt8]]) {
+        let bytes = bitmap.bitsPerPixel / 8
+        var rows: [[UInt8]] = []
+        guard let base = bitmap.bitmapData else { return (0, 0, []) }
+        for y in 0..<bitmap.pixelsHigh {
+            rows.append(Array(UnsafeBufferPointer(start: base + y * bitmap.bytesPerRow, count: bitmap.pixelsWide * bytes)))
         }
-        for back in backs {
-            // The label colour carries an alpha: laid over the grey first.
-            let over = label.blended(withFraction: 1 - label.alphaComponent, of: grey(back)) ?? label
-            let solid = over.withAlphaComponent(1)
-            let (x, y) = (luminance(solid), luminance(grey(back)))
-            let ratio = (max(x, y) + 0.05) / (min(x, y) + 0.05)
-            print("REMOVE_WITHOUT_SIGN_OUT_LABEL \(name) on \(String(back, radix: 16)) \(String(format: "%.2f", ratio))")
-            if !(ratio >= 4.5) { measureFailures.append("remove-without-sign-out label \(name) on #\(String(back, radix: 16)): \(ratio):1") }
+        return (bitmap.pixelsWide, bitmap.pixelsHigh, rows)
+    }
+    var dimmed = SettingsActions()
+    dimmed.mayRemove = { _ in false }
+    for slug in ["account-remove-sign-out-failed", "account-remove-sign-out-failed-material"] {
+        guard let state = RenderState.all.first(where: { $0.slug == slug }) else {
+            measureFailures.append("remove-without-sign-out label: no \(slug) state")
+            continue
+        }
+        for (scheme, name) in [(ColorScheme.dark, "dark"), (.light, "light")] {
+            guard let shownView = windowPicture(state, scheme), let dimmedView = windowPicture(state, scheme, actions: dimmed),
+                  let other = try? drawWindow(dimmedView, scheme, { _, bitmap in pixels(bitmap) }) else { continue }
+            let measured: (ratio: Double, fill: String, text: String)? = try? drawWindow(shownView, scheme) { _, bitmap in
+                let shown = pixels(bitmap)
+                guard shown.width == other.width, shown.height == other.height, shown.height > 0 else { return nil }
+                let bytes = bitmap.bitsPerPixel / 8
+                // Bands of rows where the dimmed drawing differs, each with the columns that changed.
+                var bands: [(top: Int, bottom: Int, left: Int, right: Int)] = []
+                for y in 0..<shown.height {
+                    var left = Int.max, right = -1
+                    for x in 0..<shown.width where shown.data[y][x * bytes ..< (x + 1) * bytes] != other.data[y][x * bytes ..< (x + 1) * bytes] {
+                        left = min(left, x)
+                        right = max(right, x)
+                    }
+                    guard right >= 0 else { continue }
+                    if let last = bands.last, last.bottom == y - 1 {
+                        bands[bands.count - 1] = (last.top, y, min(last.left, left), max(last.right, right))
+                    } else {
+                        bands.append((y, y, left, right))
+                    }
+                }
+                guard let button = bands.max(by: { $0.right - $0.left < $1.right - $1.left }) else { return nil }
+                // Off the rounded corners and the edge pixels the fill shares with the card.
+                let inset = Int(bitmap.size.width > 0 ? 4 * CGFloat(shown.width) / bitmap.size.width : 8)
+                var counts: [Int: Int] = [:]
+                var colors: [Int: NSColor] = [:]
+                for y in (button.top + inset)..<max(button.top + inset, button.bottom - inset) {
+                    for x in (button.left + inset)..<max(button.left + inset, button.right - inset) {
+                        guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                        let key = Int((c.redComponent * 255).rounded()) << 16 | Int((c.greenComponent * 255).rounded()) << 8 | Int((c.blueComponent * 255).rounded())
+                        counts[key, default: 0] += 1
+                        colors[key] = c
+                    }
+                }
+                guard let fillKey = counts.max(by: { $0.value < $1.value })?.key, let fill = colors[fillKey] else { return nil }
+                let back = luminance(fill)
+                let ranked = colors.mapValues { contrast(luminance($0), back) }
+                guard let text = ranked.max(by: { $0.value < $1.value }) else { return nil }
+                return (text.value, String(format: "%06x", fillKey), String(format: "%06x", text.key))
+            } ?? nil
+            guard let measured else {
+                measureFailures.append("remove-without-sign-out label \(slug) \(name): the button was not found in the picture")
+                continue
+            }
+            print("REMOVE_WITHOUT_SIGN_OUT_LABEL \(slug) \(name) #\(measured.text) on #\(measured.fill) \(String(format: "%.2f", measured.ratio))")
+            if !(measured.ratio >= 4.5) {
+                measureFailures.append("remove-without-sign-out label \(slug) \(name): #\(measured.text) on #\(measured.fill) \(measured.ratio):1")
+            }
         }
     }
 }

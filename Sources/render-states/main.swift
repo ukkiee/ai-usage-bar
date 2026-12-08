@@ -132,7 +132,7 @@ func picture(_ state: RenderState, _ scheme: ColorScheme) -> AnyView {
 /// segmented picker), which ImageRenderer draws as placeholders. These are
 /// drawn by a hosting view in a window that is never shown.
 @MainActor
-func windowPicture(_ state: RenderState, _ scheme: ColorScheme) -> AnyView? {
+func windowPicture(_ state: RenderState, _ scheme: ColorScheme, actions: SettingsActions = SettingsActions()) -> AnyView? {
     guard case let .screen(screen) = state.content else { return nil }
     var background = PanelBackground.glassStandIn
     let logo: (Provider, String?) -> NSImage? = { BadgeIcon.image(for: $0, badge: $1) }
@@ -156,7 +156,7 @@ func windowPicture(_ state: RenderState, _ scheme: ColorScheme) -> AnyView? {
     case let .accountRemovalEnded(row, confirmation, ending, endedBackground):
         background = endedBackground
         title = row.name
-        content = AnyView(AccountScreenView(row: row, actions: SettingsActions(), confirming: confirmation, removalEnding: ending))
+        content = AnyView(AccountScreenView(row: row, actions: actions, confirming: confirmation, removalEnding: ending))
     case let .addAccountServices(folderRefusal):
         title = SettingsModel.addAccountTitle
         content = AnyView(AddAccountServiceView(folderRefusal: folderRefusal, logo: { BadgeIcon.image(for: $0, badge: nil) }))
@@ -184,7 +184,17 @@ func windowPicture(_ state: RenderState, _ scheme: ColorScheme) -> AnyView? {
 
 @MainActor
 func renderWindow(_ view: AnyView, _ scheme: ColorScheme, to path: String) throws {
-    let hosting = NSHostingView(rootView: view.environment(\.colorScheme, scheme))
+    try drawWindow(view, scheme) { _, bitmap in
+        guard let png = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
+        try png.write(to: URL(fileURLWithPath: path))
+    }
+}
+
+/// Draws `view` as `renderWindow` saves it and hands over the hosting view,
+/// still in its window, with the drawing, for checks that measure the picture.
+@MainActor
+func drawWindow<T>(_ view: AnyView, _ scheme: ColorScheme, _ body: (NSHostingView<AnyView>, NSBitmapImageRep) throws -> T) throws -> T {
+    let hosting = NSHostingView(rootView: AnyView(view.environment(\.colorScheme, scheme)))
     let window = NSWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
     window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
     window.backgroundColor = .windowBackgroundColor
@@ -200,8 +210,8 @@ func renderWindow(_ view: AnyView, _ scheme: ColorScheme, to path: String) throw
     guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { throw CocoaError(.fileWriteUnknown) }
     bitmap.size = size
     hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
-    guard let png = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
-    try png.write(to: URL(fileURLWithPath: path))
+    defer { window.contentView = nil }
+    return try body(hosting, bitmap)
 }
 
 /// Screens whose height `SubscreenView.fitted` gives otherwise than a window
