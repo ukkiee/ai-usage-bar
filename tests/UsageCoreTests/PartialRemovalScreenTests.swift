@@ -4,14 +4,19 @@ import Testing
 
 /// A removal that signed the Account out but could not move its folder to
 /// the Trash forgets the Account, so the next discovery no longer lists it;
-/// its screen and card stay until the user closes the card ("확인", Return,
-/// Esc, ‹), which goes back to the settings screen. A closed panel keeps
-/// nothing (app-login spec 4.5, 4.12-7, AC-5). Every other ending leaves the
-/// screens to the list as before (spec 4.15 removal line).
+/// the screen its card was started from, still shown with that card, stays
+/// until the user closes the card ("확인", Return, Esc), which goes back to
+/// the settings screen. Any other screen of that Account, such as one opened
+/// again while the removal ran, has no card and goes with the list, so its
+/// fields cannot write the forgotten Account's settings back. A closed panel
+/// keeps nothing (app-login spec 4.5, 4.12-7, AC-5). Every other ending
+/// leaves the screens to the list as before (spec 4.15 removal line).
 ///
-/// Not covered: the app target's wiring, that `AppDelegate` hands the result
-/// over before it forgets the Account and that the card's "확인", Return and
-/// Esc reach `closeRemovalEnding`; render-states checks the keys on the card.
+/// Not covered: the app target's wiring, that `PanelController` reports the
+/// card's "제거" and "로그아웃 없이 제거" through `removalStarted`, that
+/// `AppDelegate` hands the result over before it forgets the Account and that
+/// the card's "확인", Return and Esc reach `closeRemovalEnding`; render-states
+/// checks the keys on the card.
 @Suite struct PartialRemovalScreenTests {
     let gone = "/h/.claude-x"
     let kept = "/h/.claude"
