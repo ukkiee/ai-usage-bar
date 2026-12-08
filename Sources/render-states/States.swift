@@ -257,6 +257,8 @@ extension RenderState {
             RenderState(number: 15, slug: "add-account-name", content: .screen(.addAccountName(Fixed.addSheet(name: "2")))),
             RenderState(number: 15, slug: "add-account-name-error", content: .screen(.addAccountName(Fixed.addSheet(name: "work 2", problem: AddAccountSheet.nameRule)))),
             RenderState(number: 15, slug: "add-account-cli-missing", content: .screen(.addAccountName(Fixed.addSheet(.codex, name: "2", problem: AddAccountSheet.commandMissing(.codex))))),
+            RenderState(number: 15, slug: "add-account-name-clearing", content: .screen(.addAccountName(Fixed.addSheet(name: "2", phase: .clearingLeftoverLogin)))),
+            RenderState(number: 15, slug: "add-account-name-clearing-failed", content: .screen(.addAccountName(Fixed.addSheet(name: "2", phase: .failed(AddAccountSheet.leftoverNotCleared))))),
             RenderState(number: 15, slug: "login-claude-before-link", content: .screen(.login(LoginScreen(provider: .claude), Fixed.addSheet(name: "2", phase: .running)))),
             RenderState(number: 15, slug: "login-claude-link", content: .screen(.login(Fixed.loginScreen(.claude, code: "abc#xyz"), Fixed.addSheet(name: "2", phase: .running)))),
             RenderState(number: 15, slug: "login-claude-code-again", content: .screen(.login(Fixed.loginScreen(.claude, asksCodeAgain: true), Fixed.addSheet(name: "2", phase: .running)))),
