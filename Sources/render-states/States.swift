@@ -24,6 +24,9 @@ struct RenderState {
         /// `background`: the pre-26 material can be forced in place of the glass stand-in.
         /// `removing`: "제거" pressed, the sign-out under way.
         case accountRemoving(SettingsAccountRow, RemovalConfirmation, removing: Bool = false, failure: String? = nil, background: PanelBackground = .glassStandIn)
+        /// An Account screen whose removal ended as `RemovalResult` says: its
+        /// line, and "로그아웃 없이 제거" after a failed sign-out.
+        case accountRemovalEnded(SettingsAccountRow, RemovalConfirmation, RemovalResult, background: PanelBackground = .glassStandIn)
         /// 계정 추가's service list.
         case addAccountServices(folderRefusal: String? = nil)
         /// 계정 추가's name screen.
@@ -250,7 +253,10 @@ extension RenderState {
             RenderState(number: 15, slug: "account-remove-confirm-linked", content: .screen(.accountRemoving(Fixed.settings().accounts[3], Fixed.removal(Fixed.settings().accounts[3], lock: RemovalConfirmation.linkedNote)))),
             RenderState(number: 15, slug: "account-remove-confirm-material", content: .screen(.accountRemoving(Fixed.settings().accounts[1], Fixed.removal(Fixed.settings().accounts[1]), background: .material))),
             RenderState(number: 15, slug: "account-remove-signing-out", content: .screen(.accountRemoving(Fixed.settings().accounts[1], Fixed.removal(Fixed.settings().accounts[1]), removing: true))),
-            RenderState(number: 15, slug: "account-remove-sign-out-failed", content: .screen(.accountRemoving(Fixed.settings().accounts[1], Fixed.removal(Fixed.settings().accounts[1]), failure: RemovalConfirmation.signOutFailed))),
+            RenderState(number: 15, slug: "account-remove-sign-out-failed", content: .screen(.accountRemovalEnded(Fixed.settings().accounts[1], Fixed.removal(Fixed.settings().accounts[1]), .signOutFailed(.exitCode(1))))),
+            RenderState(number: 15, slug: "account-remove-sign-out-failed-material", content: .screen(.accountRemovalEnded(Fixed.settings().accounts[1], Fixed.removal(Fixed.settings().accounts[1]), .signOutFailed(.timedOut), background: .material))),
+            RenderState(number: 15, slug: "account-remove-signed-out-not-moved", content: .screen(.accountRemovalEnded(Fixed.settings().accounts[1], Fixed.removal(Fixed.settings().accounts[1]), .signedOutNotMoved))),
+            RenderState(number: 15, slug: "account-remove-signed-out-not-moved-material", content: .screen(.accountRemovalEnded(Fixed.settings().accounts[1], Fixed.removal(Fixed.settings().accounts[1]), .signedOutNotMoved, background: .material))),
             RenderState(number: 15, slug: "account-remove-trash-failed", content: .screen(.accountRemoving(Fixed.settings().accounts[1], Fixed.removal(Fixed.settings().accounts[1]), failure: RemovalConfirmation.trashFailed))),
             RenderState(number: 15, slug: "add-account", content: .screen(.addAccountServices())),
             RenderState(number: 15, slug: "add-account-folder-refused", content: .screen(.addAccountServices(folderRefusal: "이미 목록에 있는 폴더예요"))),

@@ -153,6 +153,10 @@ func windowPicture(_ state: RenderState, _ scheme: ColorScheme) -> AnyView? {
         background = removingBackground
         title = row.name
         content = AnyView(AccountScreenView(row: row, actions: SettingsActions(), confirming: confirmation, removing: removing, removalFailure: failure))
+    case let .accountRemovalEnded(row, confirmation, ending, endedBackground):
+        background = endedBackground
+        title = row.name
+        content = AnyView(AccountScreenView(row: row, actions: SettingsActions(), confirming: confirmation, removalEnding: ending))
     case let .addAccountServices(folderRefusal):
         title = SettingsModel.addAccountTitle
         content = AnyView(AddAccountServiceView(folderRefusal: folderRefusal, logo: { BadgeIcon.image(for: $0, badge: nil) }))
@@ -327,6 +331,8 @@ MainActor.assumeIsolated {
     checkCardEscape()
     checkCardReturn()
     checkRemovingCardKeys()
+    checkSignOutFailedCardKeys()
+    checkRemoveWithoutSignOutLabel()
     checkKeyLoss()
     checkKeyLossAroundPress()
     checkKeyLossPressWait()

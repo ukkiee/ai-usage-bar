@@ -30,9 +30,12 @@ struct SettingsActions {
     /// False while a login works in the Account's folder: the button is off.
     var mayRemove: (String) -> Bool = { _ in true }
     /// Takes the Account off (`AccountRemoval.remove`): signs its folder out,
-    /// moves it to the Trash and forgets it. The failure to show, or nil once
-    /// it is off.
-    var remove: (String) async -> String? = { _ in nil }
+    /// moves it to the Trash and forgets it. How it ended, or nil when it did
+    /// not run.
+    var remove: (String) async -> RemovalResult? = { _ in nil }
+    /// "로그아웃 없이 제거" (`AccountRemoval.removeWithoutSignOut`), offered
+    /// once a sign-out failed. How it ended, or nil when it did not run.
+    var removeWithoutSignOut: (String) async -> RemovalResult? = { _ in nil }
 }
 
 /// The settings screen (spec 4.15): the Account list, the display menus and
@@ -529,6 +532,8 @@ struct AccountScreenView: View {
     /// "제거" was pressed and the removal has not ended.
     @State private var removing: Bool
     @State private var removalFailure: String?
+    /// The sign-out failed: the card offers "로그아웃 없이 제거".
+    @State private var offersWithoutSignOut: Bool
     /// Where the keys go on the screen: the card takes them while it is up,
     /// and gives them back to "계정 제거" when it is cancelled.
     @FocusState private var focus: Field?
@@ -542,15 +547,18 @@ struct AccountScreenView: View {
     }
 
     /// `confirming`, `removing` and `removalFailure` draw a confirmation
-    /// as it stands, for a still picture of the screen.
-    init(row: SettingsAccountRow, actions: SettingsActions, confirming: RemovalConfirmation? = nil, removing: Bool = false, removalFailure: String? = nil) {
+    /// as it stands, for a still picture of the screen; `removalEnding`
+    /// draws the card a removal ended on, its line and buttons as it says.
+    init(row: SettingsAccountRow, actions: SettingsActions, confirming: RemovalConfirmation? = nil, removing: Bool = false,
+         removalFailure: String? = nil, removalEnding: RemovalResult? = nil) {
         self.row = row
         self.actions = actions
         _name = State(initialValue: row.info.name)
         _badge = State(initialValue: row.info.badge)
         _confirming = State(initialValue: confirming)
         _removing = State(initialValue: removing)
-        _removalFailure = State(initialValue: removalFailure)
+        _removalFailure = State(initialValue: removalEnding?.failureText ?? removalFailure)
+        _offersWithoutSignOut = State(initialValue: removalEnding?.offersRemovalWithoutSignOut ?? false)
     }
 
     private var info: SettingsAccountInfo { row.info }
@@ -624,6 +632,7 @@ struct AccountScreenView: View {
                     if offersRemoval {
                         Button(RemovalConfirmation.openTitle) {
                             removalFailure = nil
+                            offersWithoutSignOut = false
                             // A field still editing under the card would go on taking keys.
                             focus = nil
                             confirming = actions.removalConfirmation(row.id)
@@ -676,7 +685,7 @@ struct AccountScreenView: View {
                 if let lock = confirmation.trashLock {
                     Text(lock).font(.caption).foregroundStyle(CardStyle.note).fixedSize(horizontal: false, vertical: true)
                 }
-                if removing {
+                if removing && !offersWithoutSignOut {
                     HStack(spacing: 6) {
                         ActivitySpinner()
                         Text(RemovalConfirmation.signingOut).font(.caption).foregroundStyle(CardStyle.note)
@@ -695,6 +704,14 @@ struct AccountScreenView: View {
                         .accessibilityLabel(RemovalConfirmation.removeName(row.spokenName))
                 }
                 .padding(.top, 4)
+                if offersWithoutSignOut {
+                    // A grey button of its own row, not the default: no key
+                    // presses it, as no key presses "제거".
+                    Button(RemovalConfirmation.removeWithoutSignOutTitle, action: startRemovalWithoutSignOut)
+                        .buttonStyle(SheetButtonStyle())
+                        .disabled(removing || !actions.mayRemove(row.id))
+                        .accessibilityLabel(RemovalConfirmation.removeWithoutSignOutName(row.spokenName))
+                }
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(confirmation.title)
@@ -704,13 +721,31 @@ struct AccountScreenView: View {
     /// closing, and this screen with it, does not stop it halfway.
     private func startRemoval() {
         guard !removing else { return }
-        removing = true
         removalFailure = nil
-        let id = row.id, remove = actions.remove
+        offersWithoutSignOut = false
+        run(actions.remove)
+    }
+
+    /// No second confirmation (app-login spec 4.12-3). The failure line and
+    /// the buttons stay, all off, while the folder is moved; nothing is signed
+    /// out, so no "로그아웃하는 중…".
+    private func startRemovalWithoutSignOut() {
+        run(actions.removeWithoutSignOut)
+    }
+
+    private func run(_ removal: @escaping (String) async -> RemovalResult?) {
+        guard !removing else { return }
+        removing = true
+        let id = row.id
         Task { @MainActor in
-            let failure = await remove(id)
+            let ending = await removal(id)
             removing = false
-            if let failure { removalFailure = failure } else { confirming = nil }
+            if let text = ending?.failureText {
+                removalFailure = text
+                offersWithoutSignOut = ending?.offersRemovalWithoutSignOut ?? false
+            } else {
+                confirming = nil
+            }
         }
     }
 
@@ -720,6 +755,7 @@ struct AccountScreenView: View {
         guard !removing else { return }
         confirming = nil
         removalFailure = nil
+        offersWithoutSignOut = false
         refocusRemove = true
     }
 }

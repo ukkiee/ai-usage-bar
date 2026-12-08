@@ -68,6 +68,11 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: sub.home + "/.credentials.json"))
     }
 
+    @Test func theSecondButtonIsNamedByTheAccountsSpokenName() {
+        #expect(RemovalConfirmation.removeWithoutSignOutTitle == "로그아웃 없이 제거")
+        #expect(RemovalConfirmation.removeWithoutSignOutName("claude-sub") == "claude-sub 로그아웃 없이 제거")
+    }
+
     @Test func onlyAFailedSignOutOffersRemovalWithoutSignOut() {
         let failed: [RemovalResult] = [.signOutFailed(.noCommand), .signOutFailed(.unconfirmed("keychain blocked"))]
         #expect(failed.allSatisfy { $0.offersRemovalWithoutSignOut && $0.failureText == "로그아웃하지 못했어요" })
