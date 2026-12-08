@@ -319,8 +319,10 @@ final class AddAccountFlow {
                 switch step {
                 case .continues: return
                 case .loggedIn:
-                    // A switch's run may still wind down: it is let go.
-                    stopRunning()
+                    // A switch's run may still wind down: it is let go. This
+                    // run is never cancelled here, as the new Account's first
+                    // read below runs in it and would end as a cancelled request.
+                    if loginID != runID { stopRunning() }
                     newFolder = nil
                     outcome = .loggedIn
                 case .ended(let last, _):
