@@ -83,7 +83,7 @@ import Testing
     // MARK: a sign-out waits for a renewal already running
 
     /// The engine's environment with Claude Code held running until `release`.
-    func heldRefresh() -> (Environment, HeldTerminal) {
+    fileprivate func heldRefresh() -> (Environment, HeldTerminal) {
         let held = HeldTerminal()
         var environment = machine.environment
         environment.terminals = held
@@ -96,7 +96,7 @@ import Testing
     }
 
     /// Records, at each sign-out, whether Claude Code was still running then.
-    func noteSignOuts(against held: HeldTerminal) -> Recorded<Bool> {
+    fileprivate func noteSignOuts(against held: HeldTerminal) -> Recorded<Bool> {
         let seen = Recorded<Bool>()
         let signOut = machine.processes.handler
         machine.processes.handler = { request in
@@ -225,7 +225,7 @@ import Testing
 }
 
 /// Plays a Claude Code that keeps running, drawing nothing, until `release`.
-final class HeldTerminal: TerminalLauncher, @unchecked Sendable {
+private final class HeldTerminal: TerminalLauncher, @unchecked Sendable {
     private let lock = NSLock()
     private var started = 0
     private var live = 0
@@ -276,7 +276,7 @@ final class HeldTerminal: TerminalLauncher, @unchecked Sendable {
 
 /// The fake token server's answer held back until `release`; every other
 /// request goes straight to `http`.
-final class HeldTokenServer: HTTPTransport, @unchecked Sendable {
+private final class HeldTokenServer: HTTPTransport, @unchecked Sendable {
     let http: FakeHTTP
     let url: String
     private let lock = NSLock()
@@ -301,7 +301,7 @@ final class HeldTokenServer: HTTPTransport, @unchecked Sendable {
 }
 
 /// A Trash that moves nothing and asks `probe` as each folder would go.
-final class ProbingTrash: FolderTrash, @unchecked Sendable {
+private final class ProbingTrash: FolderTrash, @unchecked Sendable {
     let probe: @Sendable () -> Bool
     let seen = Recorded<Bool>()
 
@@ -310,7 +310,7 @@ final class ProbingTrash: FolderTrash, @unchecked Sendable {
     func trashItem(atPath path: String) throws { seen.append(probe()) }
 }
 
-final class Recorded<Value>: @unchecked Sendable {
+private final class Recorded<Value>: @unchecked Sendable {
     private let lock = NSLock()
     private var all: [Value] = []
 
