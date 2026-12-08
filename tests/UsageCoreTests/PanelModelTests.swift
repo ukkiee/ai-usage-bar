@@ -95,6 +95,23 @@ import Testing
         #expect(rows.map(\.tone) == [.stale, .stale])
     }
 
+    /// The warning line already says how old the value is, so the rows drop
+    /// the "~" and stay grey.
+    @Test(arguments: [
+        (AccountProblem.loginExpired, "16분 전 값 · 로그인 만료"),
+        (AccountProblem.connectionFailed, "16분 전 값 · 연결 안 됨"),
+        (AccountProblem.unreadableResponse, "16분 전 값 · 응답을 읽지 못함"),
+    ])
+    func aStaleReadingUnderAWarningLineIsGreyWithoutATilde(problem: AccountProblem, warning: String) {
+        let account = Self.account([UsageWindow(id: UsageWindow.sessionID, used: 58), UsageWindow(id: UsageWindow.weeklyID, used: 82)], capturedAt: Self.nine.addingTimeInterval(-16 * 60), problem: problem)
+
+        let block = Self.panel([account]).accounts[0]
+
+        #expect(block.warning?.text == warning)
+        #expect(block.windows.map(\.percentText) == ["42%", "18%"])
+        #expect(block.windows.map(\.tone) == [.stale, .stale])
+    }
+
     @Test func aFreshReadingTakesTheColourStepOfItsShareLeft() {
         let account = Self.account([UsageWindow(id: UsageWindow.sessionID, used: 50), UsageWindow(id: UsageWindow.weeklyID, used: 91)], capturedAt: Self.nine.addingTimeInterval(-14 * 60))
 

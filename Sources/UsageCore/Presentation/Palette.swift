@@ -76,7 +76,8 @@ public enum Palette {
         }
     }
 
-    /// The grey of a Stale Reading; always shown with "~", never by colour alone.
+    /// The grey of a Stale Reading; always shown with "~" or a warning line that
+    /// gives the value's age, never by colour alone.
     public static func staleText(_ appearance: Appearance) -> RGB {
         appearance == .dark ? RGB(hex: "9A9A9A") : RGB(hex: "666666")
     }

@@ -274,12 +274,14 @@ public struct PanelAccount: Equatable, Sendable, Identifiable {
         warning = PanelWarning(health: health, valueCapturedAt: account.reading?.capturedAt, now: now)
         if warning?.offersRelogin == true { warning?.reloginName = spokenName + " " + PanelWarning.reloginTitle }
         let stale = account.isStale(at: now)
+        // The warning line already says "17분 전 값", so a "~" on each row would repeat it.
+        let ageShownBelow = warning != nil && account.reading != nil
         let reading = account.reading.map { ReadingRules.decayed($0, at: now) }
         windows = (reading?.windows ?? [])
             .filter { Self.rank($0) != 2 || !offModelLimits.contains($0.id) }
             .enumerated()
             .sorted { (Self.rank($0.element), $0.offset) < (Self.rank($1.element), $1.offset) }
-            .map { PanelWindowRow(window: $0.element, isStale: stale, capturedAt: reading?.capturedAt ?? now, now: now, timeZone: timeZone, display: display) }
+            .map { PanelWindowRow(window: $0.element, isStale: stale, ageShownBelow: ageShownBelow, capturedAt: reading?.capturedAt ?? now, now: now, timeZone: timeZone, display: display) }
     }
 
     static func rank(_ window: UsageWindow) -> Int {
@@ -338,7 +340,8 @@ public struct PanelWindowRow: Equatable, Sendable, Identifiable {
     /// The share shown and filled by the bar: `shareLeft`, or with "사용량 표시"
     /// on "사용한 양" the share used, 100 − `shareLeft`.
     public var share: Int
-    /// "72%", "28% 사용" for the share used, "~" in front for a Stale Reading.
+    /// "72%", "28% 사용" for the share used, "~" in front for a Stale Reading
+    /// unless the warning line under the Account gives its age.
     public var percentText: String
     /// The share shown is the share used ("사용량 표시" on "사용한 양"), whose text
     /// is wider.
@@ -351,7 +354,7 @@ public struct PanelWindowRow: Equatable, Sendable, Identifiable {
     /// row adds its value's age, since grey and "~" are not read out.
     public var accessibilityLabel: String
 
-    init(window: UsageWindow, isStale: Bool, capturedAt: Date, now: Date, timeZone: TimeZone, display: PanelDisplay = PanelDisplay()) {
+    init(window: UsageWindow, isStale: Bool, ageShownBelow: Bool = false, capturedAt: Date, now: Date, timeZone: TimeZone, display: PanelDisplay = PanelDisplay()) {
         id = window.id
         switch window.id {
         case UsageWindow.sessionID: name = "5시간"
@@ -362,7 +365,7 @@ public struct PanelWindowRow: Equatable, Sendable, Identifiable {
         share = PercentFormat.shown(used: window.used, as: display.usageShown)
         showsShareUsed = display.usageShown == .used
         let shown = display.usageShown == .used ? "\(share)% 사용" : "\(share)%"
-        percentText = isStale ? "~" + shown : shown
+        percentText = isStale && !ageShownBelow ? "~" + shown : shown
         tone = isStale ? .stale : .level(UsageLevel(left: shareLeft))
         resetText = ResetFormat.text(for: window, now: now, timeZone: timeZone, style: display.resetTimes)
         var spoken = [name, "\(share)% " + MenuBarAccessibility.word(display.usageShown)]
