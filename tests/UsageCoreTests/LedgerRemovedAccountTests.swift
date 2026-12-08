@@ -110,4 +110,49 @@ import Testing
         #expect(tokens(again, sub) == 20)
         #expect(tokens(again, claude) == 11)
     }
+
+    @Test func anAccountLeftOutForAWhileKeepsItsShare() async {
+        let reader = TokenLedgerReader()
+        _ = await reader.update(everyone, environment: machine.environment)
+
+        // Not removed: an update without them (folders it could not read) keeps what they counted.
+        let meanwhile = await reader.update(without(work, without(sub)), environment: machine.environment)
+        #expect(tokens(meanwhile, sub) == 10)
+        #expect(tokens(meanwhile, work) == 100)
+        #expect(tokens(meanwhile, claude) == 1)
+
+        let back = await reader.update(everyone, environment: machine.environment)
+        #expect(back == (await afresh(everyone)))
+    }
+
+    @Test func aRemovedCodexAccountsRolloutsGoToTheFolderOwnerAsInALedgerReadAfresh() async {
+        typealias Usage = LedgerLog.Usage
+        let codex = machine.path(".codex")
+        let other = machine.path(".codex-b")
+        machine.makeCodexAccount(".codex", accountID: "acct-main")
+        machine.makeCodexAccount(".codex-b", accountID: "acct-b")
+        func rollout(_ creator: String, _ total: Int) -> [String] {
+            [
+                LedgerLog.sessionMeta(creator: creator, at: "2026-11-30T00:00:00Z"),
+                LedgerLog.turnContext(model: "gpt-a", at: "2026-11-30T00:00:01Z"),
+                LedgerLog.tokenCount(at: "2026-11-30T00:00:02Z", total: Usage(input: total, total: total), last: Usage(input: total, total: total)),
+            ]
+        }
+        // .codex-b's login made a rollout that sits in .codex's own folder, and one in its own.
+        machine.writeLog(rollout("acct-main", 1000), to: ".codex/sessions/2026/11/30/rollout-2026-11-30T09-00-00-a.jsonl")
+        machine.writeLog(rollout("acct-b", 200), to: ".codex/sessions/2026/11/30/rollout-2026-11-30T09-00-00-b.jsonl")
+        machine.writeLog(rollout("acct-b", 30), to: ".codex-b/sessions/2026/11/30/rollout-2026-11-30T09-00-00-c.jsonl")
+        let both: [LedgerSource] = [.codex(codex, accountID: "acct-main"), .codex(other, accountID: "acct-b")]
+        let reader = TokenLedgerReader()
+        let before = await reader.update(both, environment: machine.environment)
+        #expect(tokens(before, codex) == 1000)
+        #expect(tokens(before, other) == 230)
+
+        await reader.forget(other)
+        let after = await reader.update(without(other, both), environment: machine.environment)
+
+        #expect(after == (await afresh(without(other, both))))
+        #expect(tokens(after, codex) == 1200)
+        #expect(tokens(after, other) == 0)
+    }
 }
