@@ -7,7 +7,8 @@ import Foundation
 /// remakes a missing folder (`.claude.json`, `backups`); Codex drops
 /// `auth.json` under CODEX_HOME and leaves its lock files and `tmp` behind.
 /// Dropping Claude's `.credentials.json` and a signed-in Codex sign-out are
-/// not measured: they stand for what the CLIs are expected to do.
+/// not measured: they stand for what the CLIs are expected to do. Any other
+/// process the app runs on this machine is a test issue (`AllowedProcesses`).
 final class FakeSignOutCLI: @unchecked Sendable {
     enum Behavior {
         case signsOut
@@ -38,6 +39,7 @@ final class FakeSignOutCLI: @unchecked Sendable {
         self.machine = machine
         let state = State(behavior)
         self.state = state
+        machine.processes.refuseAllButAllowedProcesses()
         // Weak: the machine owns the runner that holds this handler.
         machine.processes.handler = { [weak machine] request in
             guard let machine else { throw ProcessError.couldNotStart("machine gone") }
