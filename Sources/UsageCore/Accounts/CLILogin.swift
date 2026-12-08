@@ -199,7 +199,7 @@ public struct CLILogin: Sendable {
     public static let timedOut = "시간이 지나 로그인을 멈췄어요"
     /// Codex may be set to keep its login in the system keyring, where this app
     /// cannot read it (it reads only `auth.json`).
-    public static let noCodexAuthFile = "auth.json 이 생기지 않았어요. Codex가 로그인 정보를 키링에 두는 설정이면 이 앱은 그 계정을 읽지 못해요."
+    public static let noCodexAuthFile = "auth.json 이 생기지 않았어요. Codex가 로그인 정보를 키체인에 두는 설정이면 이 앱은 그 계정을 읽지 못해요."
 
     let environment: Environment
 
