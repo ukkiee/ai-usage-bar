@@ -5,7 +5,7 @@ import Foundation
 /// are on and what the confirmation dialog says come from here (spec 4.15).
 public struct PanelResetCredits: Equatable, Sendable {
     public static let loadingText = "불러오는 중…"
-    public static let failedText = "목록을 읽지 못했어요"
+    public static let failedText = "목록을 불러오지 못했어요"
     public static let confirmButton = "재설정"
     /// The dialog's default button; Esc picks it too. It sends nothing.
     public static let cancelButton = "취소"
@@ -30,7 +30,7 @@ public struct PanelResetCredits: Equatable, Sendable {
     public var accessibilityLabel: String
     /// Empty until the rows are read.
     public var rows: [PanelResetCreditRow]
-    /// "불러오는 중…" or "목록을 읽지 못했어요" in place of the rows.
+    /// "불러오는 중…" or "목록을 불러오지 못했어요" in place of the rows.
     public var statusText: String?
     /// What came of the latest claim; "재설정했어요" only for its first five seconds.
     public var resultText: String?

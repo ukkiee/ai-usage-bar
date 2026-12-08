@@ -130,7 +130,7 @@ private struct ChipAnchor: NSViewRepresentable {
 /// circles joined by a line, the kind in bold over its expiry, the time left
 /// on the right. Before the list is read it is already as tall as the rows
 /// the chip counts (`ResetCreditPopoverMotion.rowSlots`), with "불러오는 중…"
-/// or "목록을 읽지 못했어요" in the middle of that room, so the list coming in
+/// or "목록을 불러오지 못했어요" in the middle of that room, so the list coming in
 /// does not resize it. Rows read again are dimmed rather than pushed down.
 struct ResetCreditPopoverView: View {
     nonisolated static let width: CGFloat = 272

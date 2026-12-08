@@ -66,7 +66,7 @@ import Testing
         await engine.refresh()
         let failed = await engine.loadResetCredits(id)
         let line = try #require(machine.panel(failed).accounts.first?.resetCreditLine)
-        #expect(line.statusText == "목록을 읽지 못했어요")
+        #expect(line.statusText == "목록을 불러오지 못했어요")
         #expect(line.rows.isEmpty)
 
         await engine.loadResetCredits(id)

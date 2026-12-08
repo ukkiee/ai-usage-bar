@@ -100,7 +100,7 @@ import Testing
     @Test(arguments: [
         (AccountProblem.loginExpired, "16분 전 값 · 로그인 만료"),
         (AccountProblem.connectionFailed, "16분 전 값 · 연결 안 됨"),
-        (AccountProblem.unreadableResponse, "16분 전 값 · 응답을 읽지 못함"),
+        (AccountProblem.unreadableResponse, "16분 전 값 · 응답 오류"),
     ])
     func aStaleReadingUnderAWarningLineIsGreyWithoutATilde(problem: AccountProblem, warning: String) {
         let account = Self.account([UsageWindow(id: UsageWindow.sessionID, used: 58), UsageWindow(id: UsageWindow.weeklyID, used: 82)], capturedAt: Self.nine.addingTimeInterval(-16 * 60), problem: problem)
@@ -185,7 +185,7 @@ import Testing
 
     @Test func anUnreadableAnswerWarnsOnlyOnceTheValueIsStale() {
         #expect(Self.warning(.unreadableResponse, minutesOld: 14) == nil)
-        #expect(Self.warning(.unreadableResponse, minutesOld: 17)?.text == "17분 전 값 · 응답을 읽지 못함")
+        #expect(Self.warning(.unreadableResponse, minutesOld: 17)?.text == "17분 전 값 · 응답 오류")
     }
 
     @Test(arguments: [(17.0, "17분 전"), (120.0, "2시간 전"), (179.0, "2시간 전"), (3 * 1440.0, "3일 전")])
@@ -269,7 +269,7 @@ import Testing
         let panel = Self.panel([])
 
         #expect(panel.accounts.isEmpty)
-        #expect(panel.emptyMessage == "찾은 계정이 없어요. 설정에서 계정을 추가하세요.")
+        #expect(panel.emptyMessage == "계정을 찾지 못했어요. 설정에서 계정을 추가하세요.")
     }
 
     @Test func whileTheFirstSearchForAccountsRunsThePanelSaysNothingIsMissing() {

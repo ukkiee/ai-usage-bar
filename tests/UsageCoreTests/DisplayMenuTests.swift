@@ -257,6 +257,6 @@ import Testing
 
     @Test func thePopoverSaysWhileTheListIsReadOrCouldNotBe() throws {
         #expect(try #require(Self.line(nil, count: 2, loading: true)).statusText == "불러오는 중…")
-        #expect(try #require(Self.line(nil, count: 2, failed: true)).statusText == "목록을 읽지 못했어요")
+        #expect(try #require(Self.line(nil, count: 2, failed: true)).statusText == "목록을 불러오지 못했어요")
     }
 }

@@ -563,7 +563,7 @@ public enum LaunchAtLogin {
 public struct SettingsModel: Equatable, Sendable {
     public static let title = "설정"
     public static let sectionTitles = (accounts: "계정", display: "표시", general: "일반")
-    public static let noAccounts = "찾은 계정이 없어요."
+    public static let noAccounts = "계정을 찾지 못했어요."
     public static let displayNote = "모든 계정에 똑같이 적용돼요."
     /// The button under the Account list, and the title of the screen it opens.
     public static let addAccountTitle = "계정 추가"
@@ -612,7 +612,7 @@ public struct SettingsGeneral: Equatable, Sendable {
 
 /// One Account in the settings screen's list, and what its Account screen shows.
 public struct SettingsAccountRow: Equatable, Sendable, Identifiable {
-    public static let copyWarningText = "다른 계정과 같은 로그인 사본이에요. 이 계정은 로그인을 갱신하지 않아요."
+    public static let copyWarningText = "다른 계정의 로그인을 복사한 폴더예요. 이 계정은 로그인을 갱신하지 않아요."
     public static let reloginTitle = "다시 로그인"
     public static let showTitle = "보이기"
     public static let modelLimitsTitle = "모델별 한도"

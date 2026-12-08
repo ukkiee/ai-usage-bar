@@ -38,7 +38,7 @@ import UsageCore
         let opened = try #require(Lines.line(nil, count: 3))
         let failed = try #require(Lines.line(nil, count: 3, failed: true))
 
-        #expect(failed.statusText == "목록을 읽지 못했어요")
+        #expect(failed.statusText == "목록을 불러오지 못했어요")
         #expect(ResetCreditPopoverMotion.resizes([opened, failed]) == [])
     }
 

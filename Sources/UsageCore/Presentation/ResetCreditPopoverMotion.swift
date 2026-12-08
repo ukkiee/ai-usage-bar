@@ -26,7 +26,7 @@ public enum ResetCreditPopoverMotion: Equatable, Sendable {
     public static let reservedRowsCap = 6
 
     /// How many rows tall the popover is: the rows it holds, or, while it
-    /// holds none ("불러오는 중…", "목록을 읽지 못했어요"), as many as the
+    /// holds none ("불러오는 중…", "목록을 불러오지 못했어요"), as many as the
     /// chip counts (up to `reservedRowsCap`). It opens at the height the
     /// list will take, so the list coming in does not resize it.
     public static func rowSlots(rows: Int, count: Int?) -> Int {

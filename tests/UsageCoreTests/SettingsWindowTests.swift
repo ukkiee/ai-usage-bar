@@ -63,8 +63,8 @@ import Testing
         let rows = model(await machine.restore()).accounts
 
         #expect(rows.map(\.copyWarning) == [
-            "다른 계정과 같은 로그인 사본이에요. 이 계정은 로그인을 갱신하지 않아요.",
-            "다른 계정과 같은 로그인 사본이에요. 이 계정은 로그인을 갱신하지 않아요.",
+            "다른 계정의 로그인을 복사한 폴더예요. 이 계정은 로그인을 갱신하지 않아요.",
+            "다른 계정의 로그인을 복사한 폴더예요. 이 계정은 로그인을 갱신하지 않아요.",
             nil,
         ])
         #expect(rows.map(\.copyTag) == ["사본", "사본", nil])
@@ -259,7 +259,7 @@ extension SettingsWindowTests {
         let account = AccountSnapshot(provider: .claude, home: "/home/.claude", name: "claude", isDefault: true)
 
         #expect(SettingsModel.emptyListText(Snapshot(isFindingAccounts: true)) == nil)
-        #expect(SettingsModel.emptyListText(Snapshot()) == "찾은 계정이 없어요.")
+        #expect(SettingsModel.emptyListText(Snapshot()) == "계정을 찾지 못했어요.")
         #expect(SettingsModel.emptyListText(Snapshot(accounts: [account])) == nil)
     }
 }

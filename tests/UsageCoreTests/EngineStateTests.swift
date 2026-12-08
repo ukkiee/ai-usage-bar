@@ -266,6 +266,6 @@ import Testing
 
         #expect(before.emptyMessage == nil)
         #expect(before.emptyAction == nil)
-        #expect(after.emptyMessage == "찾은 계정이 없어요. 설정에서 계정을 추가하세요.")
+        #expect(after.emptyMessage == "계정을 찾지 못했어요. 설정에서 계정을 추가하세요.")
     }
 }

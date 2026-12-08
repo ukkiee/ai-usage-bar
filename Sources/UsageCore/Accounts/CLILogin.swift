@@ -195,11 +195,11 @@ public struct CLILogin: Sendable {
     static let exitWait: Double = 5
 
     /// Exit code 0 but no login in the folder.
-    public static let noClaudeLogin = "로그인 정보가 생기지 않았어요"
-    public static let timedOut = "시간이 지나 로그인을 멈췄어요"
+    public static let noClaudeLogin = "로그인 정보가 저장되지 않았어요"
+    public static let timedOut = "시간이 초과돼 로그인을 중단했어요"
     /// Codex may be set to keep its login in the system keyring, where this app
     /// cannot read it (it reads only `auth.json`).
-    public static let noCodexAuthFile = "auth.json 이 생기지 않았어요. Codex가 로그인 정보를 키체인에 두는 설정이면 이 앱은 그 계정을 읽지 못해요."
+    public static let noCodexAuthFile = "auth.json이 만들어지지 않았어요. Codex가 로그인 정보를 키체인에 두도록 설정돼 있으면 이 앱에서 인식할 수 없어요."
 
     let environment: Environment
 
@@ -900,7 +900,7 @@ public struct LoginScreen: Equatable, Sendable {
     public static let codeAskedAgain = "코드를 받지 못했어요. 브라우저에 나온 코드를 그대로 붙여넣어 주세요."
     public static let codeNotOneLine = "코드에 줄바꿈이 있어 보내지 않았어요. 브라우저에 나온 코드 한 줄만 붙여넣어 주세요."
     public static let deviceCodeTitle = "기기 코드로 로그인"
-    public static let deviceCodeGuide = "다른 기기에서 아래 주소를 열고 코드를 입력하세요. 코드는 15분 동안 써요."
+    public static let deviceCodeGuide = "다른 기기에서 아래 주소를 열고 코드를 입력하세요. 코드는 15분 동안 유효해요."
     public static let deviceCodeAddressTitle = "주소"
     public static let deviceCodeCodeTitle = "코드"
     public static let deviceCodePending = "코드를 받는 중…"

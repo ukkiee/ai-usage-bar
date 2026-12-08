@@ -49,7 +49,7 @@ public struct PanelModel: Equatable, Sendable {
         if snapshot.isFindingAccounts {
             emptyMessage = nil
         } else if snapshot.accounts.isEmpty {
-            emptyMessage = "찾은 계정이 없어요. 설정에서 계정을 추가하세요."
+            emptyMessage = "계정을 찾지 못했어요. 설정에서 계정을 추가하세요."
         } else if accounts.isEmpty {
             emptyMessage = "모든 계정을 숨겼어요."
         }
@@ -320,7 +320,7 @@ public struct PanelWarning: Equatable, Sendable {
         switch health {
         case .loginExpired: (kind, reason) = (.loginExpired, "로그인 만료")
         case .connectionFailed: (kind, reason) = (.connectionFailed, "연결 안 됨")
-        case .unreadableResponse: (kind, reason) = (.unreadableResponse, "응답을 읽지 못함")
+        case .unreadableResponse: (kind, reason) = (.unreadableResponse, "응답 오류")
         case .loading, .normal, .stale: return nil
         }
         if let valueCapturedAt {

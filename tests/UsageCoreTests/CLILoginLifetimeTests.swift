@@ -46,7 +46,7 @@ private final class UnreadTerminal: TerminalLauncher, TerminalSession, @unchecke
         let outcome = try await machine.finish(run, "the login")
 
         #expect(terminal.stopped.value == true)
-        #expect(outcome == (cancels ? .cancelled : .failed("시간이 지나 로그인을 멈췄어요")))
+        #expect(outcome == (cancels ? .cancelled : .failed("시간이 초과돼 로그인을 중단했어요")))
     }
 
     @Test func theXWhileTheLoginIsCheckedIsACancel() async throws {

@@ -120,7 +120,7 @@ import Testing
 
         let outcome = await login.run(.claude, home: machine.path(".claude-test"))
 
-        #expect(outcome == .failed("로그인 정보가 생기지 않았어요"))
+        #expect(outcome == .failed("로그인 정보가 저장되지 않았어요"))
     }
 
     @Test func aLoginWrittenByACLIThatExitedNonZeroIsAFailure() async {
@@ -187,7 +187,7 @@ import Testing
 
         let outcome = await login.run(.claude, home: machine.path(".claude-test"))
 
-        #expect(outcome == .failed("시간이 지나 로그인을 멈췄어요"))
+        #expect(outcome == .failed("시간이 초과돼 로그인을 중단했어요"))
         #expect(try #require(terminal.sessions.first).stops == 1)
         #expect(machine.clock.now().timeIntervalSince(FakeMachine.sampleMoment) >= 15 * 60)
         #expect(machine.clock.now().timeIntervalSince(FakeMachine.sampleMoment) < 15 * 60 + 1)
@@ -213,7 +213,7 @@ import Testing
         let outcome = await task.value
         watchdog.cancel()
 
-        #expect(outcome == .failed("시간이 지나 로그인을 멈췄어요"))
+        #expect(outcome == .failed("시간이 초과돼 로그인을 중단했어요"))
         #expect(clock.uptime() - begun >= 15 * 60)
         #expect(clock.uptime() - begun < 15 * 60 + 1)
     }
@@ -227,7 +227,7 @@ extension CLILoginTests {
 
         let outcome = await login.run(.codex, home: machine.path(".codex-test"))
 
-        #expect(outcome == .failed("auth.json 이 생기지 않았어요. Codex가 로그인 정보를 키체인에 두는 설정이면 이 앱은 그 계정을 읽지 못해요."))
+        #expect(outcome == .failed("auth.json이 만들어지지 않았어요. Codex가 로그인 정보를 키체인에 두도록 설정돼 있으면 이 앱에서 인식할 수 없어요."))
     }
 
     @Test func claudeExitingZeroWithoutALoginSaysNoLoginWasMade() async {
@@ -235,7 +235,7 @@ extension CLILoginTests {
 
         let outcome = await login.run(.claude, home: machine.path(".claude-test"))
 
-        #expect(outcome == .failed("로그인 정보가 생기지 않았어요"))
+        #expect(outcome == .failed("로그인 정보가 저장되지 않았어요"))
     }
 }
 
