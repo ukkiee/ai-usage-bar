@@ -107,7 +107,9 @@ func checkSignOutFailedCardKeys() {
 /// The button is found by drawing the card once more with removal not allowed
 /// (`SettingsActions.mayRemove`), which dims the buttons it guards and moves
 /// nothing: the widest band of rows that changed is "로그아웃 없이 제거", the
-/// one full-width button among them.
+/// one full-width button among them. Not covered: the real glass behind the
+/// panel, which cannot be drawn offscreen; the stand-in and the material stand
+/// for it.
 @MainActor
 func checkRemoveWithoutSignOutLabel() {
     func luminance(_ color: NSColor) -> Double {
