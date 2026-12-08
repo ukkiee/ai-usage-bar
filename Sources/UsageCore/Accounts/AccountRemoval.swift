@@ -33,6 +33,9 @@ public struct RemovalConfirmation: Equatable, Sendable {
     /// The failed card's second button (`AccountRemoval.removeWithoutSignOut`).
     public static let removeWithoutSignOutTitle = "로그아웃 없이 제거"
     public static let signedOutNotMoved = "로그아웃은 됐지만 휴지통으로 옮기지 못했어요"
+    /// The one button of a card a removal ended on with the Account forgotten
+    /// (`RemovalResult.holdsAccountScreen`); also its spoken name.
+    public static let acknowledgeTitle = "확인"
     public static let linkedNote = "링크된 폴더라 휴지통으로 옮기지 않아요."
     public static let outsideHomeNote = "홈 폴더 밖이라 휴지통으로 옮기지 않아요."
     public static let protectedNote = "이 폴더는 휴지통으로 옮기지 않아요."
