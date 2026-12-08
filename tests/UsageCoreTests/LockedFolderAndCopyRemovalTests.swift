@@ -242,6 +242,20 @@ import Testing
         #expect(trash.trashed == [work.home])
     }
 
+    @Test func anAccountWithNoRefreshTokenToCompareCountsAsACopy() async throws {
+        machine.makeFolder(".codex-bare")
+        machine.writeJSON(["tokens": ["access_token": "bare", "account_id": "bare"]], to: machine.path(".codex-bare/auth.json"))
+        let snapshot = await UsageEngine(environment: machine.environment).restore()
+        let bare = try account(snapshot, "codex-bare")
+        let trash = FakeTrash()
+
+        #expect(removal.confirmation(for: try account(snapshot, "codex-work")).signsOut, "every other login was compared")
+        #expect(!removal.confirmation(for: bare).signsOut)
+        #expect(await removal.remove(bare, trasher: trash) == .removed)
+        #expect(cli.signOuts.isEmpty)
+        #expect(trash.trashed == [bare.home])
+    }
+
     @Test func anAccountWhoseOwnLoginCouldNotBeReadCountsAsACopy() async throws {
         machine.makeKeychainClaudeAccount(".claude-key", token: "key")
         let service = ClaudeKeychainService.name(home: machine.path(".claude-key"), homeDirectory: machine.home)
