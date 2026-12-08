@@ -23,7 +23,7 @@ An **Account** the user chose to leave out of the **Menu-Bar Item**, the **Usage
 _Avoid_: disabled account, muted
 
 **Removed Account**:
-An **Account** the user took off the list. The app forgets it (name, badge, hiding, place in the order) and does not find its folder again under any name, until the user adds that folder back by hand or a new account's login succeeds in it. Its folder and login stay where they were unless the user also moved the folder to the Trash. A **Default Account** cannot be removed, only hidden.
+An **Account** the user took off the list. Removing it signs its folder out through the **Provider**'s own CLI, moves the folder to the Trash, and forgets the Account (name, badge, hiding, place in the order); its **Token Usage** leaves the totals too. A folder that may not go to the Trash (such as a linked folder, one outside the home, or one holding a **Default Account**'s folder) is signed out and stays where it is, and the app does not find it again under any name until the user adds that folder back by hand or a new account's login succeeds in it. A copy of another **Account**'s login, or one the app cannot tell apart from a copy, is not signed out, since that could end the other's login too; its folder still goes to the Trash when it may. A sign-out that fails changes nothing, unless the user then removes the Account without signing out. A **Default Account** cannot be removed, only hidden.
 _Avoid_: deleted account, uninstalled account
 
 **Plan**:
