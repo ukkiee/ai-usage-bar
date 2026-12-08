@@ -54,13 +54,19 @@ public enum PanelLogin: Hashable, Sendable {
 public struct PanelNavigation: Equatable, Sendable {
     /// From the usage screen to the screen shown. Never empty.
     public private(set) var path: [PanelScreen] = [.usage] {
-        // Every way off the held screen lets it go: ‹, ⌘,, the card's 확인,
-        // the next opening's `reopen`. A later screen of the same id is an
-        // Account found again, not the held one.
+        // A card lives only as long as the screen it is drawn on is shown:
+        // any move off it (‹, ⌘,, the card's 확인, a login screen on top, the
+        // next opening's `reopen`) loses the card, so both records go. A
+        // later screen of the same id is drawn afresh, without the card.
         didSet {
-            if let held = heldRemoval, !path.contains(.account(held)) { heldRemoval = nil }
+            if let id = removalOnScreen, screen != .account(id) { removalOnScreen = nil }
+            if let held = heldRemoval, screen != .account(held) { heldRemoval = nil }
         }
     }
+    /// The Account whose removal was started from the card of the screen
+    /// shown, while that screen stays shown and the removal runs. Only that
+    /// screen has a card to show how the removal ended.
+    public private(set) var removalOnScreen: String?
     /// The Account screen kept on after its removal forgot the Account
     /// because its card still has something to say
     /// (`RemovalResult.holdsAccountScreen`, app-login spec 4.5): the
@@ -84,12 +90,23 @@ public struct PanelNavigation: Equatable, Sendable {
 
     public var screen: PanelScreen { path.last ?? .usage }
 
+    /// "제거" (or "로그아웃 없이 제거") was pressed on the card of `id`'s
+    /// screen.
+    public mutating func removalStarted(_ id: String) {
+        guard screen == .account(id) else { return }
+        removalOnScreen = id
+    }
+
     /// A removal of `id` ended. Its screen is held only when the result
-    /// asks for it and the user is looking at it: a closed panel shows no
-    /// card (app-login spec 4.12-7), and a screen moved away from has none
-    /// to keep.
+    /// asks for it and the card it was started from is still in sight: a
+    /// closed panel shows no card (app-login spec 4.12-7), and a screen moved
+    /// away from, or opened again since, has none. Without its card the
+    /// screen would leave the forgotten Account's fields on, so the list
+    /// takes it as it takes every other gone Account.
     public mutating func removalEnded(_ id: String, _ result: RemovalResult, panelOpen: Bool) {
-        guard panelOpen, result.holdsAccountScreen, screen == .account(id) else { return }
+        guard removalOnScreen == id else { return }
+        removalOnScreen = nil
+        guard panelOpen, result.holdsAccountScreen else { return }
         heldRemoval = id
     }
 

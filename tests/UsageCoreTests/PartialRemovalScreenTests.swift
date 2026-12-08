@@ -30,8 +30,57 @@ import Testing
 
     func held(_ id: String) -> PanelNavigation {
         var navigation = onAccountScreen(id)
+        navigation.removalStarted(id)
         navigation.removalEnded(id, .signedOutNotMoved, panelOpen: true)
         return navigation
+    }
+
+    /// The way RR2-1 found: the card's screen left while its removal runs
+    /// (⌘, or the panel closed and opened again), then the same Account's
+    /// screen opened afresh. That screen has no card, so the discovery
+    /// without the Account takes it, as for every other ending.
+    @Test func aScreenOpenedAgainDuringTheRemovalIsNotHeld() {
+        let ways: [(String, (inout PanelNavigation) -> Void)] = [
+            ("⌘,", { $0.openSettings() }),
+            ("panel opened again", { $0.reopen(running: nil); $0.openSettings() }),
+            ("‹", { $0.back() }),
+        ]
+        for (way, leave) in ways {
+            var navigation = onAccountScreen(gone)
+            leave(&navigation)
+            navigation.show(.account(gone))
+
+            navigation.removalEnded(gone, .signedOutNotMoved, panelOpen: true)
+            navigation.follow(listing(kept), running: nil)
+
+            #expect(navigation.heldRemoval == nil, "\(way)")
+            #expect(navigation.path == [.usage, .settings], "\(way)")
+        }
+    }
+
+    /// A login screen that comes up over the held screen (a new Account's
+    /// CLI starting) takes its card; ‹ from the login must not find the
+    /// screen again without it.
+    @Test func aLoginScreenOverTheHeldScreenLetsItGo() {
+        var navigation = held(gone)
+        navigation.loginStarted(.newAccount)
+        #expect(navigation.heldRemoval == nil)
+
+        navigation.follow(listing(kept), running: .newAccount)
+        navigation.back()
+
+        #expect(navigation.path == [.usage, .settings])
+    }
+
+    /// A removal started on another screen has no card here, even when it
+    /// is the same Account's.
+    @Test func onlyTheScreenARemovalStartedOnCanHoldIt() {
+        var elsewhere = PanelNavigation()
+        elsewhere.openSettings()
+        elsewhere.removalStarted(gone)
+        elsewhere.show(.account(gone))
+        elsewhere.removalEnded(gone, .signedOutNotMoved, panelOpen: true)
+        #expect(elsewhere.heldRemoval == nil)
     }
 
     @Test func onlyAForgottenAccountWithALineToShowHoldsItsScreen() {
@@ -103,6 +152,7 @@ import Testing
         #expect(navigation.heldRemoval == nil)
 
         var ended = onAccountScreen(gone)
+        ended.removalStarted(gone)
         ended.removalEnded(gone, .signedOutNotMoved, panelOpen: false)
         ended.follow(listing(kept), running: nil)
         #expect(ended.path == [.usage, .settings])
@@ -124,8 +174,10 @@ import Testing
     @Test func everyOtherEndingLeavesTheScreenToTheList() {
         for result in [RemovalResult.removed, .signOutFailed(.exitCode(1)), .trashFailed, .saveFailed, .notRemovable, .loggingIn] {
             var navigation = onAccountScreen(gone)
+            navigation.removalStarted(gone)
             navigation.removalEnded(gone, result, panelOpen: true)
             #expect(navigation.heldRemoval == nil, "\(result)")
+            #expect(navigation.removalOnScreen == nil, "\(result)")
 
             navigation.follow(listing(kept, gone), running: nil)
             #expect(navigation.screen == .account(gone), "\(result): still listed")
@@ -138,6 +190,7 @@ import Testing
     /// no card in sight.
     @Test func onlyTheScreenShownIsHeld() {
         var moved = onAccountScreen(gone)
+        moved.removalStarted(gone)
         moved.back()
         moved.removalEnded(gone, .signedOutNotMoved, panelOpen: true)
         #expect(moved.heldRemoval == nil)

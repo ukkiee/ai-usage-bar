@@ -394,6 +394,18 @@ final class PanelController {
         actions.addAccount = { [weak self] in self?.openAddAccount() }
         actions.relogin = { [weak self] id in self?.startLogin(.relogin(id)) }
         actions.closeRemovalEnding = { [weak self] id in self?.navigate { $0.closeRemovalEnding(id) } }
+        // Only the Account screen's card starts these: its screen is the one
+        // whose card shows how the removal ended (`PanelNavigation.removalStarted`).
+        let remove = actions.remove
+        let removeWithoutSignOut = actions.removeWithoutSignOut
+        actions.remove = { [weak self] id in
+            self?.navigate { $0.removalStarted(id) }
+            return await remove(id)
+        }
+        actions.removeWithoutSignOut = { [weak self] id in
+            self?.navigate { $0.removalStarted(id) }
+            return await removeWithoutSignOut(id)
+        }
         return actions
     }
 
@@ -476,8 +488,7 @@ final class PanelController {
     func removalEnded(_ id: String, _ result: RemovalResult) {
         var next = navigation
         next.removalEnded(id, result, panelOpen: isOpen)
-        guard next.heldRemoval == id else { return }
-        heldRow = settingsModel.account(id)
+        if next.heldRemoval == id { heldRow = settingsModel.account(id) }
         navigate { $0 = next }
     }
 
