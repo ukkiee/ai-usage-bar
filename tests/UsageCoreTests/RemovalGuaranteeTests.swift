@@ -7,8 +7,9 @@ import Testing
 /// through a discovery that overlapped the removal or could not list the home,
 /// a folder picked again comes back and is read at once, and a login that
 /// worked brings its folder back even when the settings could not be saved.
-/// A folder kept in place is a link (`keptCodex`), forgotten without a
-/// sign-out. Every CLI is `FakeSignOutCLI`; nothing here touches the real
+/// A folder kept in place is a link (`keptCodex`); where a test needs its
+/// login to stay, it is taken off with "로그아웃 없이 제거", which forgets
+/// such a folder without a sign-out. Every CLI is `FakeSignOutCLI`; nothing here touches the real
 /// Trash, Keychain or a CLI.
 @Suite(.timeLimit(.minutes(1))) struct RemovalGuaranteeTests {
     let m = FakeMachine()
@@ -122,7 +123,7 @@ import Testing
         defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: m.home) }
         try #require((try? fm.contentsOfDirectory(atPath: m.home)) == nil)
 
-        let result = await removal.remove(account, trasher: FakeTrash())
+        let result = removal.removeWithoutSignOut(account, trasher: FakeTrash())
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: m.home)
 
         #expect(result == .removed)
@@ -162,7 +163,7 @@ import Testing
         #expect(await creation.checkExistingFolder(path, accounts: [], settings: store.load()) == .accepted(.codex))
         try store.update { removal.bringBack(path, as: .codex, in: &$0) }
         let account = try #require(await engine.restore().accounts.first { $0.id == path })
-        #expect(await removal.remove(account, trasher: FakeTrash()) == .removed)
+        #expect(removal.removeWithoutSignOut(account, trasher: FakeTrash()) == .removed)
         let gone = await engine.rediscover()
         #expect(gone.accounts.isEmpty)
 
@@ -181,7 +182,7 @@ import Testing
         m.http.reply(to: Codex.usageURL, bearer: "alias", body: Fixture.capturedBody("codex-usage-1.json"))
         let engine = UsageEngine(environment: m.environment)
         let account = try #require(await engine.restore().accounts.first)
-        #expect(await removal.remove(account, trasher: FakeTrash()) == .removed)
+        #expect(removal.removeWithoutSignOut(account, trasher: FakeTrash()) == .removed)
         let gone = await engine.rediscover()
         #expect(await AccountCreation(environment: m.environment).checkExistingFolder(real, accounts: gone.accounts, settings: store.load()) == .accepted(.codex))
 
@@ -199,7 +200,7 @@ import Testing
         m.http.reply(to: Codex.usageURL, bearer: "two", body: Fixture.capturedBody("codex-usage-1.json"))
         let engine = UsageEngine(environment: m.environment)
         let account = try #require(await engine.restore().accounts.first)
-        #expect(await removal.remove(account, trasher: FakeTrash()) == .removed)
+        #expect(removal.removeWithoutSignOut(account, trasher: FakeTrash()) == .removed)
         #expect(await engine.rediscover().accounts.isEmpty)
         let fm = FileManager.default
         try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: m.state)
@@ -220,7 +221,7 @@ import Testing
         let path = keptCodex(".codex-2")
         let engine = UsageEngine(environment: m.environment)
         let account = try #require(await engine.restore().accounts.first)
-        #expect(await removal.remove(account, trasher: FakeTrash()) == .removed)
+        #expect(removal.removeWithoutSignOut(account, trasher: FakeTrash()) == .removed)
         let fm = FileManager.default
         try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: m.state)
         _ = try? removal.afterLogin(.loggedIn, home: path)
@@ -237,7 +238,8 @@ import Testing
 
     /// The shown Account's read is held; the hidden one is taken off (or shown
     /// again) meanwhile; then the refresh ends and a discovery follows.
-    /// `keptInPlace`: the hidden one is a link, forgotten where it is.
+    /// `keptInPlace`: the hidden one is a link, forgotten where it is with
+    /// its login left ("로그아웃 없이 제거").
     func shownRequests(keptInPlace: Bool = false, during change: (AccountSnapshot) async throws -> Void) async throws -> Int {
         m.makeCodexAccount(".codex", token: "shown")
         if keptInPlace { keptCodex(".codex-spare", token: "hidden") } else { m.makeCodexAccount(".codex-spare", token: "hidden") }
@@ -262,7 +264,7 @@ import Testing
 
     @Test func aHiddenAccountTakenOffDuringARefreshAddsNoRound() async throws {
         let calls = try await shownRequests(keptInPlace: true) { hidden in
-            #expect(await removal.remove(hidden, trasher: FakeTrash()) == .removed)
+            #expect(removal.removeWithoutSignOut(hidden, trasher: FakeTrash()) == .removed)
         }
         #expect(calls == 1)
         #expect(usageRequests(bearer: "hidden") == 0)

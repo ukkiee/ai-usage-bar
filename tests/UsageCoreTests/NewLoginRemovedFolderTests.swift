@@ -12,7 +12,7 @@ import Testing
     init() {
         machine.makeClaudeAccount(".claude", token: "main")
         // A link: a folder that never goes to the Trash, so taking it off
-        // keeps it in place and remembers it.
+        // without a sign-out keeps it in place, its login too, and remembers it.
         machine.makeClaudeAccount("Backups/.claude-sub", token: "sub")
         machine.symlink(".claude-sub", to: machine.path("Backups/.claude-sub"))
         machine.makeCodexAccount(".codex", token: "cx")
@@ -24,11 +24,12 @@ import Testing
     var store: SettingsStore { SettingsStore(environment: machine.environment) }
     var removal: AccountRemoval { AccountRemoval(environment: machine.environment) }
 
-    /// claude-sub taken off with its folder kept: its real path is a removed folder.
+    /// claude-sub taken off with "로그아웃 없이 제거", its folder and login
+    /// kept: its real path is a removed folder.
     func takeOffSub(_ engine: UsageEngine) async throws -> AccountSnapshot {
         let snapshot = await engine.refresh()
         let sub = try #require(snapshot.accounts.first { $0.name == "claude-sub" })
-        #expect(await removal.remove(sub, trasher: FakeTrash()) == .removed)
+        #expect(removal.removeWithoutSignOut(sub, trasher: FakeTrash()) == .removed)
         #expect(store.load().removedFolders == [machine.files.resolvingSymlinks(inPath: sub.home)])
         return sub
     }

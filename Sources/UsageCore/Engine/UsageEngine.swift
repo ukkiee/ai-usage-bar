@@ -440,7 +440,8 @@ public actor UsageEngine {
         let copies = LoginCopies(environment: environment).ids(in: logins, onDisk: AccountDiscovery(environment: environment).scanLoginFiles())
         setAccounts(merge(found.map { found in
             var account = AccountIdentity.snapshot(for: found, settings: settings.accounts[found.home])
-            account.isCopy = copies.contains(found.home)
+            account.isCopy = copies.copies.contains(found.home)
+            account.isCopyUnconfirmed = copies.unconfirmed.contains(found.home)
             if found.provider == .claude { account.email = ClaudeAccountEmail.read(found, environment: environment) }
             return account
         }))

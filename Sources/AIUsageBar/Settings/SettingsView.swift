@@ -679,13 +679,8 @@ struct AccountScreenView: View {
                 Text(confirmation.title).font(.headline)
                     .lineLimit(2).truncationMode(.middle)
                     .accessibilityAddTraits(.isHeader)
-                if let note = confirmation.note {
-                    Text(note).font(.callout).fixedSize(horizontal: false, vertical: true)
-                }
-                if let lock = confirmation.trashLock {
-                    Text(lock).font(.caption).foregroundStyle(CardStyle.note).fixedSize(horizontal: false, vertical: true)
-                }
-                if removing && !offersWithoutSignOut {
+                Text(confirmation.note).font(.callout).fixedSize(horizontal: false, vertical: true)
+                if removing && !offersWithoutSignOut && confirmation.signsOut {
                     HStack(spacing: 6) {
                         ActivitySpinner()
                         Text(RemovalConfirmation.signingOut).font(.caption).foregroundStyle(CardStyle.note)

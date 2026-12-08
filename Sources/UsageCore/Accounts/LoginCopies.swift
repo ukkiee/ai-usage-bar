@@ -28,13 +28,23 @@ struct LoginCopies {
         SHA256.hash(data: Data(token.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
+    /// Account ids by what `ids(in:onDisk:)` could tell.
+    struct Found: Equatable {
+        /// Their refresh token another Account holds, or held when the two
+        /// were last seen together.
+        var copies: Set<String>
+        /// Not known to be no copy (`AccountSnapshot.isCopyUnconfirmed`).
+        var unconfirmed: Set<String>
+    }
+
     /// The ids of every Account whose refresh token another Account holds, or
-    /// held when the two were last seen together.
+    /// held when the two were last seen together, and of those that cannot be
+    /// told apart from one.
     ///
     /// `onDisk` is what a look at the login files found besides `logins`. A
     /// fingerprint no login holds is forgotten, but not while any login could not
     /// be read: the folder still holding it may be that one.
-    func ids(in logins: [String: AccountLogin], onDisk: LoginScan) -> Set<String> {
+    func ids(in logins: [String: AccountLogin], onDisk: LoginScan) -> Found {
         var holders: [String: [String]] = [:]
         for (id, login) in logins {
             guard let token = login.refreshToken, !token.isEmpty else { continue }
@@ -52,7 +62,7 @@ struct LoginCopies {
                 environment.log.log("accounts: could not read the login copies (\(error))")
                 let known = remembered.union(shared)
                 Self.unsaved[path] = known
-                return Set(holders.filter { known.contains($0.key) }.values.joined())
+                return Found(copies: Set(holders.filter { known.contains($0.key) }.values.joined()), unconfirmed: Set(logins.keys))
             }
             var known = Set(stored.keys).union(remembered).union(shared)
             let unread = logins.values.contains(.claude(.blocked)) || !onDisk.unreadable.isEmpty
@@ -62,8 +72,31 @@ struct LoginCopies {
             } else {
                 Self.unsaved[path] = known.subtracting(stored.keys)
             }
-            return Set(holders.filter { known.contains($0.key) }.values.joined())
+            return Found(copies: Set(holders.filter { known.contains($0.key) }.values.joined()),
+                         unconfirmed: Self.unconfirmed(in: logins, onDisk: onDisk))
         }
+    }
+
+    /// Accounts whose login could not be compared with every other of its
+    /// Provider: its own refresh token is unknown, or another login of that
+    /// Provider could not be read and may hold the same one. The home or the
+    /// settings that could not be read leave every Provider unknown.
+    private static func unconfirmed(in logins: [String: AccountLogin], onDisk: LoginScan) -> Set<String> {
+        let unreadClaude = logins.values.contains(.claude(.blocked)) || onDisk.unreadable.contains { !$0.hasSuffix("/auth.json") }
+        let unreadCodex = onDisk.unreadable.contains { !$0.hasSuffix("/.credentials.json") }
+        return Set(logins.filter { _, login in
+            if (login.refreshToken ?? "").isEmpty { return true }
+            switch login {
+            case .claude: return unreadClaude
+            case .codex: return unreadCodex
+            }
+        }.keys)
+    }
+
+    /// Whether the record of copies reads now; while it does not, what it
+    /// holds is unknown.
+    var recordReads: Bool {
+        Self.lock.withLock { (try? KeyedRecords.read(path, files: environment.files)) != nil }
     }
 
     /// Whether `refreshToken` may be refreshed: not a remembered copy's, and the

@@ -145,17 +145,17 @@ import Testing
         #expect(RemovalConfirmation.signOutFailed == "로그아웃하지 못했어요")
     }
 
-    @Test func aCopyOrAFolderThatStaysIsNotSignedOut() async throws {
+    @Test func aCopyIsNotSignedOutButAFolderThatStaysIs() async throws {
         addLinkedCodex()
         machine.makeCodexAccount(".codex-copy", token: "work", refreshToken: "work-refresh")
         let snapshot = await UsageEngine(environment: machine.environment).refresh()
         let linked = removal.confirmation(for: try account(snapshot, "codex-linked"))
         let copy = removal.confirmation(for: try account(snapshot, "codex-copy"))
 
-        #expect(linked.note == nil)
+        #expect(linked.note == "로그아웃돼요. 링크된 폴더라 휴지통으로 옮기지 않아요.")
         #expect(linked.trashLock == "링크된 폴더라 휴지통으로 옮기지 않아요.")
-        #expect(!linked.signsOut)
-        #expect(copy.note == "다른 계정과 같은 로그인 사본이라 로그아웃하지 않아요.")
+        #expect(linked.signsOut)
+        #expect(copy.note == "다른 계정과 같은 로그인 사본이라 로그아웃하지 않아요. 폴더만 휴지통으로 옮겨요.")
         #expect(copy.trashLock == nil)
         #expect(!copy.signsOut)
     }
@@ -332,7 +332,7 @@ import Testing
 
     // MARK: forgotten, folder kept
 
-    @Test func aLinkedFolderIsForgottenNotSignedOutNotMovedAndRememberedByRealPath() async throws {
+    @Test func aLinkedFolderIsSignedOutNotMovedAndRememberedByRealPath() async throws {
         addLinkedCodex()
         let engine = UsageEngine(environment: machine.environment)
         let linked = try account(await engine.refresh(), "codex-linked")
@@ -342,14 +342,15 @@ import Testing
         let result = await removal.remove(linked, trasher: trash)
 
         #expect(result == .removed)
-        #expect(cli.signOuts.isEmpty)
+        #expect(cli.signOuts.map { $0.environment?["CODEX_HOME"] } == [linked.home])
         #expect(trash.trashed.isEmpty)
         let settings = store.load()
         #expect(settings.removedFolders == [real(linked.id)])
         #expect(settings.addedFolders.isEmpty)
         #expect(!settings.order.contains(linked.id))
         #expect(settings.accounts[linked.id] == nil)
-        #expect(FileManager.default.fileExists(atPath: machine.path("Backups/linked/auth.json")))
+        #expect(!FileManager.default.fileExists(atPath: machine.path("Backups/linked/auth.json")), "the CLI took the login")
+        #expect(FileManager.default.fileExists(atPath: machine.path("Backups/linked")))
         let after = await engine.rediscover()
         #expect(after.accounts.map(\.name) == ["claude", "claude-sub", "codex", "codex-work"])
         // Another run, another engine: still left out.
@@ -358,20 +359,19 @@ import Testing
         expectNoAppWriteUnderHome()
     }
 
-    @Test func aCopyIsForgottenWithoutASignOutAndItsFolderKept() async throws {
+    @Test func aCopyIsMovedToTheTrashWithoutASignOut() async throws {
         machine.makeCodexAccount(".codex-copy", token: "work", refreshToken: "work-refresh")
         let engine = UsageEngine(environment: machine.environment)
         let copy = try account(await engine.refresh(), "codex-copy")
         #expect(copy.isCopy)
-        let trash = FakeTrash()
+        let trash = FakeTrash(bin: machine.path("Bin"))
 
         let result = await removal.remove(copy, trasher: trash)
 
         #expect(result == .removed)
         #expect(cli.signOuts.isEmpty)
-        #expect(trash.trashed.isEmpty)
-        #expect(FileManager.default.fileExists(atPath: copy.home + "/auth.json"))
-        #expect(store.load().removedFolders == [real(copy.id)])
+        #expect(trash.trashed == [copy.home])
+        #expect(store.load().removedFolders.isEmpty)
         #expect(!(await engine.rediscover().accounts.map(\.name)).contains("codex-copy"))
     }
 
@@ -379,7 +379,8 @@ import Testing
         addLinkedCodex()
         let engine = UsageEngine(environment: machine.environment)
         let linked = try account(await engine.refresh(), "codex-linked")
-        _ = await removal.remove(linked, trasher: FakeTrash())
+        // Its login stays, so only `removedFolders` keeps the other name off.
+        _ = removal.removeWithoutSignOut(linked, trasher: FakeTrash())
         machine.symlink(".codex-alias", to: machine.path("Backups/linked"))
 
         let after = await engine.rediscover()
@@ -396,11 +397,12 @@ import Testing
         let result = await removal.remove(account, trasher: FakeTrash())
 
         #expect(result == .removed)
-        #expect(cli.signOuts.isEmpty)
+        #expect(cli.signOuts.map { $0.environment?["CODEX_HOME"] } == [outside])
         let settings = store.load()
         #expect(settings.addedFolders.isEmpty)
         #expect(settings.removedFolders.isEmpty)
-        #expect(FileManager.default.fileExists(atPath: outside + "/auth.json"))
+        #expect(!FileManager.default.fileExists(atPath: outside + "/auth.json"), "the CLI took the login")
+        #expect(FileManager.default.fileExists(atPath: outside))
         #expect(await engine.rediscover().accounts.map(\.name) == ["claude", "claude-sub", "codex", "codex-work"])
     }
 
@@ -422,7 +424,8 @@ import Testing
         addLinkedCodex()
         let engine = UsageEngine(environment: machine.environment)
         let linked = try account(await engine.refresh(), "codex-linked")
-        _ = await removal.remove(linked, trasher: FakeTrash())
+        // A folder signed out holds no login to pick again (app-login spec 4.6).
+        _ = removal.removeWithoutSignOut(linked, trasher: FakeTrash())
         let snapshot = await engine.rediscover()
 
         let check = await AccountCreation(environment: machine.environment).checkExistingFolder(linked.id, accounts: snapshot.accounts, settings: store.load())
@@ -439,7 +442,7 @@ import Testing
         let outside = try addOutsideCodex()
         let engine = UsageEngine(environment: machine.environment)
         let account = try #require(await engine.refresh().accounts.first { $0.id == outside })
-        _ = await removal.remove(account, trasher: FakeTrash())
+        _ = removal.removeWithoutSignOut(account, trasher: FakeTrash())
 
         try store.update { removal.bringBack(outside, as: .codex, in: &$0) }
 
