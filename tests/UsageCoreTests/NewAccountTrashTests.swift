@@ -214,8 +214,9 @@ import Testing
         let account = AccountSnapshot(provider: .codex, home: home, name: "codex-held", isDefault: false)
         let removal = AccountRemoval(environment: fixture.environment)
         let trash = FakeTrash()
+        FakeSignOutCLI(machine).install([.codex])
         #expect(!removal.mayRemove(account, loginFolder: nil))
-        #expect(removal.remove(account, trash: true, trasher: trash) == .failed(RemovalConfirmation.loggingIn))
+        #expect(await removal.remove(account, trasher: trash) == .loggingIn)
         #expect(trash.trashed.isEmpty)
 
         // Seen to end: the next login starts, and once it is done the Account goes.
@@ -223,7 +224,7 @@ import Testing
         try await machine.waitUntil("the next CLI") { terminal.requests.count == 2 }
         _ = await next.value
         try await machine.waitUntil("the folder let go") { !FolderLogins.shared.whileHeld { $0.contains(home) } }
-        #expect(removal.remove(account, trash: true, trasher: trash) == .removed)
+        #expect(await removal.remove(account, trasher: trash) == .removed)
         #expect(trash.trashed == [home])
     }
 }

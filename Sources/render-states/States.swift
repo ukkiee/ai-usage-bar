@@ -22,7 +22,8 @@ struct RenderState {
         case account(SettingsAccountRow)
         /// An Account screen with its "계정 제거" confirmation up.
         /// `background`: the pre-26 material can be forced in place of the glass stand-in.
-        case accountRemoving(SettingsAccountRow, RemovalConfirmation, trashTicked: Bool = false, failure: String? = nil, background: PanelBackground = .glassStandIn)
+        /// `removing`: "제거" pressed, the sign-out under way.
+        case accountRemoving(SettingsAccountRow, RemovalConfirmation, removing: Bool = false, failure: String? = nil, background: PanelBackground = .glassStandIn)
         /// 계정 추가's service list.
         case addAccountServices(folderRefusal: String? = nil)
         /// 계정 추가's name screen.
@@ -246,10 +247,11 @@ extension RenderState {
             RenderState(number: 15, slug: "account-copy-added-by-hand", content: .screen(.account(Fixed.settings(addedByHand: true).accounts[4]))),
             RenderState(number: 15, slug: "account-remove-button", content: .screen(.account(Fixed.settings().accounts[1]))),
             RenderState(number: 15, slug: "account-remove-confirm-claude", content: .screen(.accountRemoving(Fixed.settings().accounts[1], Fixed.removal(Fixed.settings().accounts[1])))),
-            RenderState(number: 15, slug: "account-remove-confirm-trash-on", content: .screen(.accountRemoving(Fixed.settings().accounts[1], Fixed.removal(Fixed.settings().accounts[1]), trashTicked: true))),
             RenderState(number: 15, slug: "account-remove-confirm-linked", content: .screen(.accountRemoving(Fixed.settings().accounts[3], Fixed.removal(Fixed.settings().accounts[3], lock: RemovalConfirmation.linkedNote)))),
             RenderState(number: 15, slug: "account-remove-confirm-material", content: .screen(.accountRemoving(Fixed.settings().accounts[1], Fixed.removal(Fixed.settings().accounts[1]), background: .material))),
-            RenderState(number: 15, slug: "account-remove-trash-failed", content: .screen(.accountRemoving(Fixed.settings().accounts[1], Fixed.removal(Fixed.settings().accounts[1]), trashTicked: true, failure: RemovalConfirmation.trashFailed))),
+            RenderState(number: 15, slug: "account-remove-signing-out", content: .screen(.accountRemoving(Fixed.settings().accounts[1], Fixed.removal(Fixed.settings().accounts[1]), removing: true))),
+            RenderState(number: 15, slug: "account-remove-sign-out-failed", content: .screen(.accountRemoving(Fixed.settings().accounts[1], Fixed.removal(Fixed.settings().accounts[1]), failure: RemovalConfirmation.signOutFailed))),
+            RenderState(number: 15, slug: "account-remove-trash-failed", content: .screen(.accountRemoving(Fixed.settings().accounts[1], Fixed.removal(Fixed.settings().accounts[1]), failure: RemovalConfirmation.trashFailed))),
             RenderState(number: 15, slug: "add-account", content: .screen(.addAccountServices())),
             RenderState(number: 15, slug: "add-account-folder-refused", content: .screen(.addAccountServices(folderRefusal: "이미 목록에 있는 폴더예요"))),
             RenderState(number: 15, slug: "add-account-name", content: .screen(.addAccountName(Fixed.addSheet(name: "2")))),
@@ -341,11 +343,7 @@ extension Fixed {
     /// The "계정 제거" confirmation of a settings row, as `AccountRemoval`
     /// words it; `lock` stands for a folder that may not go to the Trash.
     static func removal(_ row: SettingsAccountRow, lock: String? = nil) -> RemovalConfirmation {
-        RemovalConfirmation(
-            accountID: row.id, title: row.name + " " + RemovalConfirmation.openTitle,
-            keychainNote: row.provider == .claude ? RemovalConfirmation.keychainNoteText : nil,
-            trashLock: lock
-        )
+        RemovalConfirmation(accountID: row.id, title: row.name + " " + RemovalConfirmation.openTitle, isCopy: row.copyWarning != nil, trashLock: lock)
     }
 
     static func settings(display: PanelDisplay = PanelDisplay(), addedByHand: Bool = false, fableOff: Bool = false) -> SettingsModel {

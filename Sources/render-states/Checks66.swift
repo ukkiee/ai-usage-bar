@@ -38,7 +38,7 @@ func checkCardReturn() {
     actions.setModelLimit = { _, id, on in writes.append("limit \(id) \(on)") }
     actions.relogin = { _ in writes.append("relogin") }
     actions.removalConfirmation = { _ in confirmation }
-    actions.remove = { _, trash in writes.append("remove \(trash)"); return nil }
+    actions.remove = { _ in writes.append("remove"); return nil }
     let content = AccountScreenView(row: row, actions: actions, confirming: confirmation)
     let hosting = NSHostingView(rootView: SubscreenView(title: row.name, content: AnyView(content)))
     let panel = CardKeysPanelStandIn(contentRect: NSRect(x: 0, y: 0, width: PanelView.width, height: 600), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)

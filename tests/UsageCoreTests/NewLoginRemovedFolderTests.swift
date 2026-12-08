@@ -11,7 +11,10 @@ import Testing
 
     init() {
         machine.makeClaudeAccount(".claude", token: "main")
-        machine.makeClaudeAccount(".claude-sub", token: "sub")
+        // A link: a folder that never goes to the Trash, so taking it off
+        // keeps it in place and remembers it.
+        machine.makeClaudeAccount("Backups/.claude-sub", token: "sub")
+        machine.symlink(".claude-sub", to: machine.path("Backups/.claude-sub"))
         machine.makeCodexAccount(".codex", token: "cx")
         machine.http.reply(to: Claude.usageURL, bearer: "main", body: Fixture.capturedBody("claude-usage-1.json"))
         machine.http.reply(to: Claude.usageURL, bearer: "sub", body: MultiAccountTests.claudeWeekly(92))
@@ -25,7 +28,7 @@ import Testing
     func takeOffSub(_ engine: UsageEngine) async throws -> AccountSnapshot {
         let snapshot = await engine.refresh()
         let sub = try #require(snapshot.accounts.first { $0.name == "claude-sub" })
-        #expect(removal.remove(sub, trash: false, trasher: FakeTrash()) == .removed)
+        #expect(await removal.remove(sub, trasher: FakeTrash()) == .removed)
         #expect(store.load().removedFolders == [machine.files.resolvingSymlinks(inPath: sub.home)])
         return sub
     }

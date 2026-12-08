@@ -2,14 +2,19 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// "계정 제거" (spec 4.15 removal line, AC-42): which Accounts may be taken
-/// off, which folders may go to the Trash, what the settings hold after a
-/// removal, the next discovery skipping it, the Trash double, and bringing a
-/// folder back with "기존 폴더 추가…". Nothing here touches the real Trash.
+/// "계정 제거" (spec 4.15 removal line, AC-42; app-login spec 4.2–4.5, AC-1–3):
+/// which Accounts may be taken off, which folders may go to the Trash, the
+/// sign-out through the Provider CLI before the Trash, what the settings hold
+/// after a removal, the next discovery skipping it, the Trash double, and
+/// bringing a folder back with "기존 폴더 추가…". Every CLI is
+/// `FakeSignOutCLI`; nothing here touches the real Trash, Keychain or a CLI.
 @Suite(.timeLimit(.minutes(1))) struct AccountRemovalTests {
     let machine = FakeMachine()
+    let cli: FakeSignOutCLI
 
     init() {
+        cli = FakeSignOutCLI(machine)
+        cli.install()
         machine.makeClaudeAccount(".claude", token: "main")
         machine.makeClaudeAccount(".claude-sub", token: "sub")
         machine.makeCodexAccount(".codex", token: "cx")
@@ -38,9 +43,25 @@ import Testing
         return kept
     }
 
-    /// No Keychain write, no login file written, no process run (`security`).
-    func expectNoCredentialWrite(sourceLocation: SourceLocation = #_sourceLocation) {
-        #expect(machine.processes.runs.isEmpty, sourceLocation: sourceLocation)
+    /// A found Codex Account whose folder is a link to one kept elsewhere in
+    /// the home: never moved to the Trash.
+    func addLinkedCodex(_ name: String = ".codex-linked") {
+        machine.makeCodexAccount("Backups/linked", token: "kept")
+        machine.symlink(name, to: machine.path("Backups/linked"))
+    }
+
+    /// A Codex login outside the home, added by hand: never moved to the Trash.
+    func addOutsideCodex() throws -> String {
+        let outside = machine.root + "/elsewhere/codex-out"
+        try FileManager.default.createDirectory(atPath: outside, withIntermediateDirectories: true)
+        machine.writeJSON(Codex.auth(token: "kept", refreshToken: "kept-refresh", accountID: "out"), to: outside + "/auth.json")
+        try store.update { $0.addFolder(outside) }
+        return outside
+    }
+
+    /// The app itself wrote nothing under the home: no login file, no folder.
+    /// A sign-out is the CLI's (`cli.signOuts`).
+    func expectNoAppWriteUnderHome(sourceLocation: SourceLocation = #_sourceLocation) {
         #expect(machine.writesUnderHome.isEmpty, sourceLocation: sourceLocation)
     }
 
@@ -106,19 +127,37 @@ import Testing
 
     // MARK: the confirmation
 
-    @Test func theConfirmationNamesTheAccountAndForAClaudeAccountTheKeychain() async throws {
+    @Test func theConfirmationOfAPlainAccountSaysItSignsOutAndMovesTheFolder() async throws {
         let snapshot = await UsageEngine(environment: machine.environment).refresh()
         let sub = removal.confirmation(for: try account(snapshot, "claude-sub"))
         let work = removal.confirmation(for: try account(snapshot, "codex-work"))
 
         #expect(sub.title == "claude-sub 계정 제거")
-        #expect(sub.keychainNote == "Claude 로그인 정보는 키체인에 남아요.")
+        #expect(sub.note == "로그아웃되고, 폴더는 휴지통으로 옮겨요.")
         #expect(sub.trashLock == nil)
+        #expect(sub.signsOut)
         #expect(work.title == "codex-work 계정 제거")
-        #expect(work.keychainNote == nil)
-        #expect(RemovalConfirmation.trashTitle == "폴더도 휴지통으로 옮기기")
+        #expect(work.note == "로그아웃되고, 폴더는 휴지통으로 옮겨요.")
+        #expect(work.signsOut)
         #expect(RemovalConfirmation.cancelTitle == "취소")
         #expect(RemovalConfirmation.removeTitle == "제거")
+        #expect(RemovalConfirmation.signingOut == "로그아웃하는 중…")
+        #expect(RemovalConfirmation.signOutFailed == "로그아웃하지 못했어요")
+    }
+
+    @Test func aCopyOrAFolderThatStaysIsNotSignedOut() async throws {
+        addLinkedCodex()
+        machine.makeCodexAccount(".codex-copy", token: "work", refreshToken: "work-refresh")
+        let snapshot = await UsageEngine(environment: machine.environment).refresh()
+        let linked = removal.confirmation(for: try account(snapshot, "codex-linked"))
+        let copy = removal.confirmation(for: try account(snapshot, "codex-copy"))
+
+        #expect(linked.note == nil)
+        #expect(linked.trashLock == "링크된 폴더라 휴지통으로 옮기지 않아요.")
+        #expect(!linked.signsOut)
+        #expect(copy.note == "다른 계정과 같은 로그인 사본이라 로그아웃하지 않아요.")
+        #expect(copy.trashLock == nil)
+        #expect(!copy.signsOut)
     }
 
     @Test func theScreenButtonAndItsNamesSayRemoveTheAccount() {
@@ -140,118 +179,248 @@ import Testing
         #expect(try Data(contentsOf: URL(fileURLWithPath: store.path)) == before)
         #expect(machine.files.writes.count == writes)
         #expect(trash.trashed.isEmpty)
-        expectNoCredentialWrite()
+        #expect(cli.signOuts.isEmpty)
+        expectNoAppWriteUnderHome()
     }
 
-    // MARK: taking off, folder kept
+    // MARK: signed out, then to the Trash, then forgotten
 
-    @Test func takingOffAFoundAccountRemembersItsRealPathAndForgetsItsOrderAndHiding() async throws {
+    @Test func aKeychainClaudeAccountIsSignedOutMovedAndForgotten() async throws {
+        machine.makeKeychainClaudeAccount(".claude-key", token: "key")
+        machine.http.reply(to: Claude.usageURL, bearer: "key", body: MultiAccountTests.claudeWeekly(40))
         let engine = UsageEngine(environment: machine.environment)
-        let snapshot = await engine.refresh()
-        let sub = try account(snapshot, "claude-sub")
-        try store.update { $0.setShown(false, for: sub.id); $0.setName("spare", for: sub.id) }
-        let trash = FakeTrash()
+        let key = try account(await engine.refresh(), "claude-key")
+        let item = ClaudeKeychainService.name(home: key.home, homeDirectory: machine.home)
+        try store.update { $0.setName("spare", for: key.id); $0.setBadge("S", for: key.id) }
+        let trash = FakeTrash(bin: machine.root + "/Trash")
 
-        let result = removal.remove(sub, trash: false, trasher: trash)
+        let result = await removal.remove(key, trasher: trash)
 
         #expect(result == .removed)
+        let request = try #require(cli.signOuts.only)
+        #expect(request.arguments == ["auth", "logout"])
+        #expect(request.environment?["CLAUDE_CONFIG_DIR"] == key.home)
+        #expect(request.timeout == 30)
+        #expect(machine.keychain.items[item] == nil)
+        #expect(trash.trashed == [key.home])
+        #expect(!FileManager.default.fileExists(atPath: key.home))
         let settings = store.load()
-        #expect(settings.removedFolders == [real(sub.id)])
-        #expect(settings.addedFolders.isEmpty)
-        #expect(!settings.order.contains(sub.id))
-        #expect(settings.accounts[sub.id] == nil)
-        #expect(trash.trashed.isEmpty)
-        #expect(FileManager.default.fileExists(atPath: sub.id + "/.credentials.json"))
-        let after = await engine.rediscover()
-        #expect(after.accounts.map(\.name) == ["claude", "codex", "codex-work"])
-        // Another run, another engine: still left out.
-        let restarted = await UsageEngine(environment: machine.environment).refresh()
-        #expect(restarted.accounts.map(\.name) == ["claude", "codex", "codex-work"])
-        expectNoCredentialWrite()
+        #expect(settings.accounts[key.id] == nil)
+        #expect(!settings.order.contains(key.id))
+        // Gone from disk, so nothing to skip: a new folder of that name is found.
+        #expect(settings.removedFolders.isEmpty)
+        #expect(await engine.rediscover().accounts.map(\.name) == ["claude", "claude-sub", "codex", "codex-work"])
+        expectNoAppWriteUnderHome()
     }
 
-    @Test func aFolderTakenOffStaysOffUnderAnotherNameInTheHome() async throws {
+    @Test func aCodexAccountIsSignedOutMovedOnceAndForgotten() async throws {
         let engine = UsageEngine(environment: machine.environment)
-        let sub = try account(await engine.refresh(), "claude-sub")
-        _ = removal.remove(sub, trash: false, trasher: FakeTrash())
-        machine.symlink(".claude-alias", to: sub.id)
+        let work = try account(await engine.refresh(), "codex-work")
+        let trash = FakeTrash(bin: machine.root + "/Trash")
 
-        let after = await engine.rediscover()
+        let result = await removal.remove(work, trasher: trash)
 
-        #expect(after.accounts.map(\.name) == ["claude", "codex", "codex-work"])
+        #expect(result == .removed)
+        let request = try #require(cli.signOuts.only)
+        #expect(request.arguments == ["logout"])
+        #expect(request.environment?["CODEX_HOME"] == work.home)
+        #expect(trash.trashed == [work.id])
+        #expect(!FileManager.default.fileExists(atPath: machine.root + "/Trash/.codex-work/auth.json"))
+        #expect(FileManager.default.fileExists(atPath: machine.root + "/Trash/.codex-work"))
+        let settings = store.load()
+        #expect(settings.removedFolders.isEmpty)
+        #expect(!settings.order.contains(work.id))
+        #expect(settings.accounts[work.id] == nil)
+        #expect(await engine.rediscover().accounts.map(\.name) == ["claude", "claude-sub", "codex"])
+        expectNoAppWriteUnderHome()
     }
 
-    @Test func takingOffAnAddedFolderDropsItFromTheAddedList() async throws {
+    @Test func takingOffAnAddedFolderSignsItOutAndDropsItFromTheAddedList() async throws {
         let kept = try addKeptCodex()
         let engine = UsageEngine(environment: machine.environment)
         let snapshot = await engine.refresh()
         try store.update { $0.setName("my backup", for: kept) }
+        let trash = FakeTrash(bin: machine.root + "/Trash")
 
-        let result = removal.remove(try account(snapshot, "codex-kept"), trash: false, trasher: FakeTrash())
+        let result = await removal.remove(try account(snapshot, "codex-kept"), trasher: trash)
 
         #expect(result == .removed)
+        #expect(cli.signOuts.only?.environment?["CODEX_HOME"] == kept)
+        #expect(trash.trashed == [kept])
         let settings = store.load()
         #expect(settings.addedFolders.isEmpty)
         #expect(settings.removedFolders.isEmpty)
         #expect(settings.accounts[kept] == nil)
         #expect(!settings.order.contains(kept))
-        #expect(FileManager.default.fileExists(atPath: kept + "/auth.json"))
         #expect(await engine.rediscover().accounts.map(\.name) == ["claude", "claude-sub", "codex", "codex-work"])
-        expectNoCredentialWrite()
     }
 
-    // MARK: taking off, folder to the Trash
+    // MARK: a sign-out that fails
 
-    @Test func takingOffWithTheTrashMovesTheFolderOnceThenForgetsIt() async throws {
+    @Test func aSignOutThatFailsChangesNothingWhateverTheReason() async throws {
         let engine = UsageEngine(environment: machine.environment)
-        let work = try account(await engine.refresh(), "codex-work")
+        let snapshot = await engine.refresh()
+        let sub = try account(snapshot, "claude-sub")
+        let work = try account(snapshot, "codex-work")
+        try store.update { $0.setShown(false, for: sub.id); $0.setName("w", for: work.id) }
+        let before = store.load()
         let trash = FakeTrash(bin: machine.root + "/Trash")
+        let cases: [(FakeSignOutCLI.Behavior, SignOutFailure)] = [
+            (.leavesLogin, .loginRemains), (.exits(1), .exitCode(1)), (.timesOut, .timedOut),
+        ]
 
-        let result = removal.remove(work, trash: true, trasher: trash)
+        for (behavior, reason) in cases {
+            cli.behavior = behavior
+            for target in [sub, work] {
+                let result = await removal.remove(target, trasher: trash)
+                #expect(result == .signOutFailed(reason))
+                #expect(result.failureText == "로그아웃하지 못했어요")
+            }
+        }
 
-        #expect(result == .removed)
-        #expect(trash.trashed == [work.id])
-        #expect(!FileManager.default.fileExists(atPath: work.id))
-        #expect(FileManager.default.fileExists(atPath: machine.root + "/Trash/.codex-work/auth.json"))
-        let settings = store.load()
-        // Gone from disk, so nothing to skip: a new folder of that name is found.
-        #expect(settings.removedFolders.isEmpty)
-        #expect(!settings.order.contains(work.id))
-        #expect(settings.accounts[work.id] == nil)
-        #expect(await engine.rediscover().accounts.map(\.name) == ["claude", "claude-sub", "codex"])
-        expectNoCredentialWrite()
+        #expect(cli.signOuts.count == 6)
+        #expect(trash.trashed.isEmpty)
+        #expect(store.load() == before)
+        #expect(FileManager.default.fileExists(atPath: sub.home + "/.credentials.json"))
+        #expect(FileManager.default.fileExists(atPath: work.home + "/auth.json"))
+        let after = await engine.rediscover().accounts.map(\.name)
+        // codex-work keeps the name it was given.
+        #expect(after == ["claude", "claude-sub", "codex", "w"])
+        #expect(machine.log.text.contains("loginRemains"))
+        #expect(machine.log.text.contains("timedOut"))
     }
 
-    @Test func aTrashThatFailsLeavesTheAccountAndTheSettings() async throws {
+    @Test func noCLIToSignOutWithChangesNothing() async throws {
+        let bare = FakeMachine()
+        bare.makeCodexAccount(".codex-work", token: "work")
+        _ = FakeSignOutCLI(bare)
+        let work = try #require(await UsageEngine(environment: bare.environment).restore().accounts.first)
+        let before = SettingsStore(environment: bare.environment).load()
+        let trash = FakeTrash()
+
+        let result = await AccountRemoval(environment: bare.environment).remove(work, trasher: trash)
+
+        #expect(result == .signOutFailed(.noCommand))
+        #expect(result.failureText == "로그아웃하지 못했어요")
+        #expect(bare.processes.runs.isEmpty)
+        #expect(trash.trashed.isEmpty)
+        #expect(SettingsStore(environment: bare.environment).load() == before)
+    }
+
+    @Test func aKeychainThatCannotBeReadAfterTheSignOutChangesNothing() async throws {
+        machine.makeKeychainClaudeAccount(".claude-key", token: "key")
+        machine.http.reply(to: Claude.usageURL, bearer: "key", body: MultiAccountTests.claudeWeekly(40))
+        let key = try account(await UsageEngine(environment: machine.environment).refresh(), "claude-key")
+        let item = ClaudeKeychainService.name(home: key.home, homeDirectory: machine.home)
+        let keychain = machine.keychain
+        machine.processes.handler = { _ in
+            keychain.items[item] = .blocked
+            return ProcessResult(exitCode: 0, stdout: Data())
+        }
+        let before = store.load()
+        let trash = FakeTrash()
+
+        let result = await removal.remove(key, trasher: trash)
+
+        guard case .signOutFailed(.unconfirmed) = result else {
+            Issue.record("a blocked Keychain after the sign-out ended as \(result)")
+            return
+        }
+        #expect(trash.trashed.isEmpty)
+        #expect(store.load() == before)
+    }
+
+    // MARK: the Trash after the sign-out
+
+    @Test func aTrashThatFailsLeavesTheSettings() async throws {
         let engine = UsageEngine(environment: machine.environment)
         let sub = try account(await engine.refresh(), "claude-sub")
         try store.update { $0.setShown(false, for: sub.id) }
         let before = store.load()
         let trash = FakeTrash(failing: true)
 
-        let result = removal.remove(sub, trash: true, trasher: trash)
+        let result = await removal.remove(sub, trasher: trash)
 
-        #expect(result == .failed("휴지통으로 옮기지 못했어요"))
+        #expect(result == .trashFailed)
+        #expect(result.failureText == "휴지통으로 옮기지 못했어요")
+        #expect(cli.signOuts.count == 1)
         #expect(trash.trashed == [sub.id])
         #expect(store.load() == before)
-        #expect(FileManager.default.fileExists(atPath: sub.id + "/.credentials.json"))
-        #expect(await engine.rediscover().accounts.map(\.name) == ["claude", "claude-sub", "codex", "codex-work"])
-        expectNoCredentialWrite()
+        #expect(FileManager.default.fileExists(atPath: sub.id))
     }
 
-    @Test func aLinkedFolderAskedToGoToTheTrashIsNeitherMovedNorForgotten() async throws {
-        machine.makeCodexAccount("Backups/linked", token: "kept")
-        machine.symlink(".codex-linked", to: machine.path("Backups/linked"))
+    // MARK: forgotten, folder kept
+
+    @Test func aLinkedFolderIsForgottenNotSignedOutNotMovedAndRememberedByRealPath() async throws {
+        addLinkedCodex()
         let engine = UsageEngine(environment: machine.environment)
         let linked = try account(await engine.refresh(), "codex-linked")
-        let before = store.load()
+        try store.update { $0.setShown(false, for: linked.id); $0.setName("spare", for: linked.id) }
         let trash = FakeTrash()
 
-        let result = removal.remove(linked, trash: true, trasher: trash)
+        let result = await removal.remove(linked, trasher: trash)
 
-        #expect(result == .failed("휴지통으로 옮기지 못했어요"))
+        #expect(result == .removed)
+        #expect(cli.signOuts.isEmpty)
         #expect(trash.trashed.isEmpty)
-        #expect(store.load() == before)
+        let settings = store.load()
+        #expect(settings.removedFolders == [real(linked.id)])
+        #expect(settings.addedFolders.isEmpty)
+        #expect(!settings.order.contains(linked.id))
+        #expect(settings.accounts[linked.id] == nil)
+        #expect(FileManager.default.fileExists(atPath: machine.path("Backups/linked/auth.json")))
+        let after = await engine.rediscover()
+        #expect(after.accounts.map(\.name) == ["claude", "claude-sub", "codex", "codex-work"])
+        // Another run, another engine: still left out.
+        let restarted = await UsageEngine(environment: machine.environment).refresh()
+        #expect(restarted.accounts.map(\.name) == ["claude", "claude-sub", "codex", "codex-work"])
+        expectNoAppWriteUnderHome()
+    }
+
+    @Test func aCopyIsForgottenWithoutASignOutAndItsFolderKept() async throws {
+        machine.makeCodexAccount(".codex-copy", token: "work", refreshToken: "work-refresh")
+        let engine = UsageEngine(environment: machine.environment)
+        let copy = try account(await engine.refresh(), "codex-copy")
+        #expect(copy.isCopy)
+        let trash = FakeTrash()
+
+        let result = await removal.remove(copy, trasher: trash)
+
+        #expect(result == .removed)
+        #expect(cli.signOuts.isEmpty)
+        #expect(trash.trashed.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: copy.home + "/auth.json"))
+        #expect(store.load().removedFolders == [real(copy.id)])
+        #expect(!(await engine.rediscover().accounts.map(\.name)).contains("codex-copy"))
+    }
+
+    @Test func aFolderTakenOffStaysOffUnderAnotherNameInTheHome() async throws {
+        addLinkedCodex()
+        let engine = UsageEngine(environment: machine.environment)
+        let linked = try account(await engine.refresh(), "codex-linked")
+        _ = await removal.remove(linked, trasher: FakeTrash())
+        machine.symlink(".codex-alias", to: machine.path("Backups/linked"))
+
+        let after = await engine.rediscover()
+
+        #expect(after.accounts.map(\.name) == ["claude", "claude-sub", "codex", "codex-work"])
+    }
+
+    @Test func takingOffAnAddedFolderOutsideTheHomeDropsItFromTheAddedList() async throws {
+        let outside = try addOutsideCodex()
+        let engine = UsageEngine(environment: machine.environment)
+        let snapshot = await engine.refresh()
+        let account = try #require(snapshot.accounts.first { $0.id == outside })
+
+        let result = await removal.remove(account, trasher: FakeTrash())
+
+        #expect(result == .removed)
+        #expect(cli.signOuts.isEmpty)
+        let settings = store.load()
+        #expect(settings.addedFolders.isEmpty)
+        #expect(settings.removedFolders.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: outside + "/auth.json"))
+        #expect(await engine.rediscover().accounts.map(\.name) == ["claude", "claude-sub", "codex", "codex-work"])
     }
 
     @Test func aDefaultAccountIsNeverTakenOff() async throws {
@@ -259,38 +428,42 @@ import Testing
         let trash = FakeTrash()
         let before = store.load()
 
-        #expect(removal.remove(try account(snapshot, "claude"), trash: true, trasher: trash) != .removed)
-        #expect(removal.remove(try account(snapshot, "codex"), trash: false, trasher: trash) != .removed)
+        #expect(await removal.remove(try account(snapshot, "claude"), trasher: trash) == .notRemovable)
+        #expect(await removal.remove(try account(snapshot, "codex"), trasher: trash) == .notRemovable)
         #expect(trash.trashed.isEmpty)
+        #expect(cli.signOuts.isEmpty)
         #expect(store.load() == before)
     }
 
     // MARK: bringing it back
 
     @Test func pickingAFoundFolderTakenOffBringsItBack() async throws {
+        addLinkedCodex()
         let engine = UsageEngine(environment: machine.environment)
-        let sub = try account(await engine.refresh(), "claude-sub")
-        _ = removal.remove(sub, trash: false, trasher: FakeTrash())
+        let linked = try account(await engine.refresh(), "codex-linked")
+        _ = await removal.remove(linked, trasher: FakeTrash())
         let snapshot = await engine.rediscover()
 
-        let check = await AccountCreation(environment: machine.environment).checkExistingFolder(sub.id, accounts: snapshot.accounts, settings: store.load())
-        #expect(check == .accepted(.claude))
-        try store.update { removal.bringBack(sub.id, as: .claude, in: &$0) }
+        let check = await AccountCreation(environment: machine.environment).checkExistingFolder(linked.id, accounts: snapshot.accounts, settings: store.load())
+        #expect(check == .accepted(.codex))
+        try store.update { removal.bringBack(linked.id, as: .codex, in: &$0) }
 
         #expect(store.load().removedFolders.isEmpty)
         #expect(store.load().addedFolders.isEmpty)
-        #expect(await engine.rediscover(reading: sub.id).accounts.map(\.name) == ["claude", "claude-sub", "codex", "codex-work"])
+        let back = await engine.rediscover(reading: linked.id).accounts.map(\.name)
+        #expect(back == ["claude", "claude-sub", "codex", "codex-work", "codex-linked"])
     }
 
     @Test func pickingAnAddedFolderTakenOffAddsItAgain() async throws {
-        let kept = try addKeptCodex()
+        let outside = try addOutsideCodex()
         let engine = UsageEngine(environment: machine.environment)
-        _ = removal.remove(try account(await engine.refresh(), "codex-kept"), trash: false, trasher: FakeTrash())
+        let account = try #require(await engine.refresh().accounts.first { $0.id == outside })
+        _ = await removal.remove(account, trasher: FakeTrash())
 
-        try store.update { removal.bringBack(kept, as: .codex, in: &$0) }
+        try store.update { removal.bringBack(outside, as: .codex, in: &$0) }
 
-        #expect(store.load().addedFolders == [kept])
-        #expect(await engine.rediscover(reading: kept).accounts.map(\.name) == ["claude", "claude-sub", "codex", "codex-work", "codex-kept"])
+        #expect(store.load().addedFolders == [outside])
+        #expect(await engine.rediscover(reading: outside).accounts.map(\.id).contains(outside))
     }
 
     // MARK: a hand-edited list
