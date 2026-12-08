@@ -3,7 +3,7 @@ import SwiftUI
 import UsageCore
 
 /// Stands in for `UsagePanel` (app target, not built here) as far as Esc
-/// goes, and counts the keys that reach the window at all.
+/// goes.
 private final class RemovingCardPanelStandIn: NSPanel {
     var escapes = 0
     override var canBecomeKey: Bool { true }
@@ -23,7 +23,11 @@ private func removingCardTree(_ view: NSView) -> [NSView] {
 /// The "계정 제거" card while its removal runs ("로그아웃하는 중…"): Return,
 /// Esc and keypad Enter each leave the card up, never reach the window (so Esc
 /// does not close the panel either) and save nothing (app-login spec 4.12-1).
-/// Keys are sent as in `checkCardReturn`.
+/// The card's key monitor calls the card's cancel exactly when it keeps a key
+/// from the window (`CardKeys`), so a key counts as taken when that cancel
+/// ran and no monitor saw the key after it. Local monitors run in no fixed
+/// order: a monitor of the check's own that runs before the card's sees a key
+/// the card then takes, so seeing a key alone does not mean it went on.
 @MainActor
 func checkRemovingCardKeys() {
     _ = NSApplication.shared
@@ -39,7 +43,12 @@ func checkRemovingCardKeys() {
     actions.removalConfirmation = { _ in confirmation }
     actions.remove = { _ in writes.append("remove"); return nil }
     let content = AccountScreenView(row: row, actions: actions, confirming: confirmation, removing: true)
-    let hosting = NSHostingView(rootView: SubscreenView(title: row.name, content: AnyView(content)))
+    var cancels = 0
+    let counted = content.transformPreference(SubscreenOverlay.self) { card in
+        guard let shown = card else { return }
+        card = SubscreenCard(view: shown.view, cancel: { cancels += 1; shown.cancel() })
+    }
+    let hosting = NSHostingView(rootView: SubscreenView(title: row.name, content: AnyView(counted)))
     let panel = RemovingCardPanelStandIn(contentRect: NSRect(x: 0, y: 0, width: PanelView.width, height: 600), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     defer { panel.contentView = nil }
     panel.contentView = hosting
@@ -55,9 +64,11 @@ func checkRemovingCardKeys() {
     func nameField() -> NSTextField? { removingCardTree(hosting).lazy.compactMap { $0 as? NSTextField }.first { $0.isEditable } }
     func cardShown() -> Bool { nameField()?.isEnabled == false }
     guard nameField() != nil else { return measureFailures.append("removing card keys: no name field") }
-    var reached = false
+    // Cancels counted when the check's monitor last saw a key: below the
+    // press's own count, the card's monitor ran first and let the key on.
+    var seenAt: Int?
     let note = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-        if event.windowNumber == panel.windowNumber { reached = true }
+        if event.windowNumber == panel.windowNumber { seenAt = cancels }
         return event
     }
     defer { if let note { NSEvent.removeMonitor(note) } }
@@ -67,12 +78,13 @@ func checkRemovingCardKeys() {
                                           context: nil, characters: letter, charactersIgnoringModifiers: letter, isARepeat: false, keyCode: code),
               let up = NSEvent.keyEvent(with: .keyUp, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber,
                                         context: nil, characters: letter, charactersIgnoringModifiers: letter, isARepeat: false, keyCode: code) else { return }
-        reached = false
-        let wasUp = cardShown()
+        let before = cancels
+        seenAt = nil
         NSApp.sendEvent(down)
         settle()
-        // A key no monitor took goes to the panel as the application would send it.
-        if reached, !(wasUp && !cardShown()) {
+        let taken = cancels > before && (seenAt.map { $0 == before } ?? true)
+        if !taken {
+            // Gone past the monitors: hand it to the panel as the application would.
             toWindow.append(name)
             if !panel.performKeyEquivalent(with: down) { panel.sendEvent(down) }
         }
