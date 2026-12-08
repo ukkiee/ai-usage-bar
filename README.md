@@ -17,7 +17,7 @@ A native macOS menu-bar app that shows, for each **Claude Code** and **Codex** a
 You need:
 
 - macOS 14 or later.
-- Xcode 27.2 (Swift 6.4.2). The Command Line Tools alone cannot build it ([ADR 0003](docs/adr/0003-swift-not-rust.md)).
+- Xcode 27.2 (Swift 6.4.2). The Command Line Tools alone cannot build it.
 - The `claude` or `codex` CLI. The app signs accounts in through it.
 
 ```sh
@@ -92,9 +92,9 @@ The app only **shows** reset credits, never spends them. Each account ends with 
 
 ## Credentials and safety
 
-**Claude logins are read, never written** ([ADR 0001](docs/adr/0001-claude-credentials-read-only.md)). The app reads the Keychain item with `/usr/bin/security` and `<home>/.credentials.json`, using whichever expires later. Writing the Keychain from another program can lock Claude Code out, and refresh tokens rotate, so refreshing without writing back would sign Claude Code out.
+**Claude logins are read, never written.** The app reads the Keychain item with `/usr/bin/security` and `<home>/.credentials.json`, using whichever expires later. Writing the Keychain from another program can lock Claude Code out, and refresh tokens rotate, so refreshing without writing back would sign Claude Code out.
 
-**Expired Claude logins are refreshed by Claude Code itself** ([ADR 0002](docs/adr/0002-delegated-refresh.md)). On an expired token or a 401, the app runs `claude --safe-mode` on a pseudo-terminal in an empty folder of its own and types `/status`. Claude Code refreshes its token on start, and the app reads it back.
+**Expired Claude logins are refreshed by Claude Code itself.** On an expired token or a 401, the app runs `claude --safe-mode` on a pseudo-terminal in an empty folder of its own and types `/status`. Claude Code refreshes its token on start, and the app reads it back.
 
 - At most once per account every 30 minutes. No prompt is sent, so it spends no tokens.
 - Claude Code is stopped 2 seconds after the new token reads back, or after 40 seconds.
