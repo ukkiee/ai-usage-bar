@@ -186,9 +186,9 @@ struct DelegatedRefreshTiming {
     /// waits up to `poll` for output and a credential read; `stop` waits
     /// `stop` after the polite signal and again after the kill, in steps no
     /// longer than `poll`; one more credential read follows. A credential
-    /// read is bounded by the Keychain read's own limit.
+    /// read is bounded by the live Keychain read's longest.
     var latestEnd: Double {
-        let read = SecurityCLIKeychain.readTimeout
+        let read = SecurityCLIKeychain.longestRead
         return deadline + (poll + read) + 2 * (stop + poll) + read
     }
 }

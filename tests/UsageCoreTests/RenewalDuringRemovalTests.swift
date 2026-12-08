@@ -398,8 +398,9 @@ private struct SlowStopTerminal: TerminalLauncher {
     }
 }
 
-/// A read begun while `slow` holds for the clock's uptime takes the live
-/// read's whole limit, as one held by a Keychain prompt does.
+/// A read begun while `slow` holds for the clock's uptime takes as long as
+/// the live read can: its whole limit, as when a Keychain prompt holds it,
+/// then the runner's stop of `security`.
 private struct SlowKeychain: KeychainReader {
     let inner: any KeychainReader
     let clock: FakeClock
@@ -412,7 +413,7 @@ private struct SlowKeychain: KeychainReader {
     }
 
     func readGenericPassword(service: String) async -> KeychainRead {
-        if slow(clock.uptime()) { clock.advance(by: SecurityCLIKeychain.readTimeout) }
+        if slow(clock.uptime()) { clock.advance(by: SecurityCLIKeychain.readTimeout + FoundationProcessRunner.killGrace + FoundationProcessRunner.killWait) }
         return await inner.readGenericPassword(service: service)
     }
 }

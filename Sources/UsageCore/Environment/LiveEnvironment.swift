@@ -81,6 +81,8 @@ public struct SecurityCLIKeychain: KeychainReader {
     static let itemNotFound: Int32 = 44
     /// Seconds a read waits for `security`, which a prompt nobody answers can hold.
     public static let readTimeout: Double = 15
+    /// The longest a read can take: its time limit, then the runner's stop.
+    static let longestRead = readTimeout + FoundationProcessRunner.longestStop
 
     let processes: any ProcessRunner
 
@@ -163,6 +165,8 @@ public struct FoundationProcessRunner: ProcessRunner {
     static let killGrace: Double = 2
     /// Seconds a killed group gets to be gone before the runner stops waiting.
     static let killWait: Double = 1
+    /// The longest `stop` takes, so the longest a timed-out run takes past its limit.
+    static let longestStop = killGrace + killWait
 
     /// Foundation starts the child as the leader of its own process group, and
     /// what it starts itself joins that group: the whole group is asked to
