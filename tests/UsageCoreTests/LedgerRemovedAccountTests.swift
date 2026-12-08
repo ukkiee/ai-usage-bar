@@ -184,6 +184,90 @@ import Testing
         #expect(tokens(after, other) == 0)
     }
 
+    // MARK: A deleted log file (spec 4.9, native-menubar 4.14)
+
+    let both = ".claude/projects/-w/a-both.jsonl"
+    /// The deleted file's lines: session "m" is `.claude`'s, session "s" is `.claude-sub`'s.
+    let claudeLine = LedgerLog.claude(id: "b1", request: "rb1", session: "m", at: "2026-11-30T01:10:00Z", input: 1000)
+    let subLine = LedgerLog.claude(id: "b2", request: "rb2", session: "s", at: "2026-11-30T01:10:00Z", input: 2000)
+
+    /// The ledger read afresh with the deleted file holding only what the
+    /// Accounts left counted from it: the file stays deleted, so its share
+    /// stays as first counted, and only the removed Account's part leaves.
+    func afresh(_ sources: [LedgerSource], deletedFileKeeps lines: [String]) async -> TokenLedger {
+        machine.writeLog(lines, to: both)
+        defer { try! FileManager.default.removeItem(atPath: machine.path(both)) }
+        return await afresh(sources)
+    }
+
+    @Test func aDeletedFileLosesOnlyTheRemovedAccountsShare() async throws {
+        machine.writeLog([claudeLine, subLine], to: both)
+        let reader = TokenLedgerReader()
+        let before = await reader.update(everyone, environment: machine.environment)
+        #expect(tokens(before, claude) == 1001)
+        #expect(tokens(before, sub) == 2010)
+
+        try FileManager.default.removeItem(atPath: machine.path(both))
+        await reader.forget(sub)
+        let after = await reader.update(without(sub), environment: machine.environment)
+
+        #expect(after == (await afresh(without(sub), deletedFileKeeps: [claudeLine])))
+        // .claude keeps its 1000 from the deleted file; .claude-sub's 2000 there leaves.
+        #expect(tokens(after, claude) == 1011)
+        #expect(tokens(after, sub) == 0)
+        #expect(tokens(after, work) == 100)
+
+        // Made again at the same home, it gets none of the deleted file's old share.
+        machine.writeLog([LedgerLog.prompt(session: "s5", at: "2026-11-30T01:59:00Z")], to: ".claude-sub/history.jsonl")
+        machine.writeLog([LedgerLog.claude(id: "s5", request: "r7", session: "s5", at: "2026-11-30T02:00:00Z", input: 7)], to: ".claude/projects/-w/again.jsonl")
+        let again = await reader.update(everyone, environment: machine.environment)
+        #expect(again == (await afresh(everyone, deletedFileKeeps: [claudeLine])))
+        #expect(tokens(again, sub) == 7)
+        #expect(tokens(again, claude) == 1011)
+    }
+
+    /// A message the deleted file counted for the removed Account is counted by
+    /// the file on disk that also holds it; one it counted for an Account left
+    /// stays counted there only, as in a ledger read afresh.
+    @Test func aDeletedFileHandsOnlyTheRemovedAccountsMessagesToAnotherFileHoldingThem() async throws {
+        machine.writeLog([claudeLine, subLine], to: both)
+        // Sorted after the deleted file, so it is the second to meet both messages.
+        machine.writeLog([claudeLine, subLine], to: ".claude/projects/-w/z-copy.jsonl")
+        let reader = TokenLedgerReader()
+        let before = await reader.update(everyone, environment: machine.environment)
+        #expect(tokens(before, claude) == 1001)
+        #expect(tokens(before, sub) == 2010)
+
+        try FileManager.default.removeItem(atPath: machine.path(both))
+        await reader.forget(sub)
+        let after = await reader.update(without(sub), environment: machine.environment)
+
+        #expect(after == (await afresh(without(sub), deletedFileKeeps: [claudeLine])))
+        // b1 once (kept by the deleted file), b2 once (now counted by z-copy for the folder owner).
+        #expect(tokens(after, claude) == 3011)
+        #expect(tokens(after, sub) == 0)
+    }
+
+    /// A file out of reach when the Account was removed lost only that
+    /// Account's share; found again, it is read anew with the Accounts left.
+    @Test func aFileOutOfReachAtTheRemovalIsReadAnewWhenItComesBack() async throws {
+        machine.writeLog([claudeLine, subLine], to: both)
+        let reader = TokenLedgerReader()
+        _ = await reader.update(everyone, environment: machine.environment)
+
+        let away = machine.root + "/away.jsonl"
+        try FileManager.default.moveItem(atPath: machine.path(both), toPath: away)
+        await reader.forget(sub)
+        let meanwhile = await reader.update(without(sub), environment: machine.environment)
+        #expect(tokens(meanwhile, claude) == 1011)
+
+        // The same file (same inode) back at its path.
+        try FileManager.default.moveItem(atPath: away, toPath: machine.path(both))
+        let back = await reader.update(without(sub), environment: machine.environment)
+        #expect(back == (await afresh(without(sub))))
+        #expect(tokens(back, claude) == 3011)
+    }
+
     @Test func theEngineTakesARemovedAccountOutOfTheLedgerAsTheRemovalEnds() async throws {
         let cli = FakeSignOutCLI(machine)
         cli.install()

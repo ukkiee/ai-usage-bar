@@ -28,8 +28,8 @@ actor TokenLedgerReader {
         var offset: UInt64 = 0
         var share: [ShareKey: TokenCounts] = [:]
         /// Claude duplicate keys this file was the first to count, with the
-        /// quarter hour each was counted in.
-        var claimedKeys: [String: Int] = [:]
+        /// Account each was counted for.
+        var claimedKeys: [String: String] = [:]
         /// Claude duplicate keys this file holds that another file counted first.
         /// When that file's share comes out, this one is read again, so the
         /// message still counts once, as it would in a ledger read afresh.
@@ -43,6 +43,22 @@ actor TokenLedgerReader {
         var identity: LogFileIdentity?
         /// The Accounts whose log folders held the file.
         var homes: Set<String> = []
+        /// A removed Account's share was taken out while the file could not be
+        /// read again, so the share left is not what a read from the start
+        /// gives: found again, the file is read anew.
+        var partial = false
+
+        /// Splits off a removed Account's share and the duplicate keys counted
+        /// for it; the rest stays, as a deleted file's share does.
+        mutating func takeOut(_ removed: Set<String>) -> FileState {
+            var gone = FileState()
+            gone.share = share.filter { removed.contains($0.key.account) }
+            gone.claimedKeys = claimedKeys.filter { removed.contains($0.value) }
+            share = share.filter { !removed.contains($0.key.account) }
+            claimedKeys = claimedKeys.filter { !removed.contains($0.value) }
+            partial = true
+            return gone
+        }
     }
 
     /// A ledger key with the quarter hour (UTC) in place of the date. Every time
@@ -86,9 +102,11 @@ actor TokenLedgerReader {
     private var removed: Set<String> = []
 
     /// Takes a removed Account out of the ledger on the next update: every file
-    /// it holds a share of is read again with the Accounts left, so the
-    /// ledger is the one read afresh without it. An Account merely left out of
-    /// an update (a folder it could not read) is not removed: its share stays.
+    /// on disk it holds a share of is read again with the Accounts left, so the
+    /// ledger is the one read afresh without it. A deleted file loses only the
+    /// removed Account's share; the rest stays until its dates leave the
+    /// ledger. An Account merely left out of an update (a folder it could not
+    /// read) is not removed: its share stays.
     func forget(_ account: String) {
         removed.insert(account)
     }
@@ -198,15 +216,15 @@ actor TokenLedgerReader {
         let day = LedgerDay(entry.time, timeZone: pass.timeZone)
         guard day >= pass.firstDay else { return }
         let quarterHour = ShareKey.quarterHour(entry.time)
+        let owner = owners.count == 1 ? owners[0] : prompts.home(of: entry.sessionID, at: entry.time, among: owners) ?? keeper
         if let key = entry.duplicateKey {
             guard seenKeys[key] == nil else {
                 if state.claimedKeys[key] == nil { state.skippedKeys.insert(key) }
                 return
             }
             seenKeys[key] = quarterHour
-            state.claimedKeys[key] = quarterHour
+            state.claimedKeys[key] = owner
         }
-        let owner = owners.count == 1 ? owners[0] : prompts.home(of: entry.sessionID, at: entry.time, among: owners) ?? keeper
         add(entry.counts, to: ShareKey(account: owner, quarterHour: quarterHour, model: entry.model, speed: entry.speed, inferenceGeo: entry.inferenceGeo), file: &state)
     }
 
@@ -327,9 +345,11 @@ actor TokenLedgerReader {
     /// - a state no found file takes is a deleted file, or one out of reach for
     ///   a while (an Account left out, a folder unreadable): its share stays, so
     ///   it is not counted again on return;
-    /// - a state holding a removed Account's share, or a rollout its login
-    ///   started, comes out, found or not, and a found file is read again with
-    ///   the Accounts left.
+    /// - a found file whose state holds a removed Account's share, or a rollout
+    ///   its login started, comes out and is read again with the Accounts left;
+    /// - a state no found file takes loses only the removed Account's share
+    ///   and the duplicate keys counted for it (app-login spec 4.9), and is
+    ///   read anew if found again.
     /// Shares come out before anything is read. A duplicate key a removed share
     /// held is free again, and every found file that held it without counting
     /// it is read again from the start, so the first file to hold it in reading
@@ -364,7 +384,7 @@ actor TokenLedgerReader {
             let chosen = paths.first { $0.path == before } ?? file
             read.append(chosen)
             if let before, let state = old.removeValue(forKey: before) {
-                if chosen.info.size < state.offset {
+                if chosen.info.size < state.offset || state.partial {
                     dropped.append(state)
                 } else {
                     next[chosen.path] = state
@@ -385,9 +405,14 @@ actor TokenLedgerReader {
             }
         }
 
+        let readPaths = Set(read.map(\.path))
         for (path, state) in next where state.share.keys.contains(where: { removed.contains($0.account) }) || state.rollout.account.map(removed.contains) == true {
-            dropped.append(state)
-            next[path] = nil
+            if readPaths.contains(path) {
+                dropped.append(state)
+                next[path] = nil
+            } else {
+                dropped.append(next[path]!.takeOut(removed))
+            }
         }
 
         var freed = Set(dropped.flatMap(\.claimedKeys.keys))
