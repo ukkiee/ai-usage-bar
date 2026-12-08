@@ -86,7 +86,7 @@ actor TokenLedgerReader {
     private var removed: Set<String> = []
 
     /// Takes a removed Account out of the ledger on the next update: every file
-    /// it shared in or reached is read again with the Accounts left, so the
+    /// it holds a share of is read again with the Accounts left, so the
     /// ledger is the one read afresh without it. An Account merely left out of
     /// an update (a folder it could not read) is not removed: its share stays.
     func forget(_ account: String) {
@@ -327,8 +327,9 @@ actor TokenLedgerReader {
     /// - a state no found file takes is a deleted file, or one out of reach for
     ///   a while (an Account left out, a folder unreadable): its share stays, so
     ///   it is not counted again on return;
-    /// - a state a removed Account reached or holds a share of comes out, found
-    ///   or not, and a found file is read again with the Accounts left.
+    /// - a state holding a removed Account's share, or a rollout its login
+    ///   started, comes out, found or not, and a found file is read again with
+    ///   the Accounts left.
     /// Shares come out before anything is read. A duplicate key a removed share
     /// held is free again, and every found file that held it without counting
     /// it is read again from the start, so the first file to hold it in reading
@@ -384,7 +385,7 @@ actor TokenLedgerReader {
             }
         }
 
-        for (path, state) in next where !state.homes.isDisjoint(with: removed) || state.share.keys.contains(where: { removed.contains($0.account) }) {
+        for (path, state) in next where state.share.keys.contains(where: { removed.contains($0.account) }) || state.rollout.account.map(removed.contains) == true {
             dropped.append(state)
             next[path] = nil
         }

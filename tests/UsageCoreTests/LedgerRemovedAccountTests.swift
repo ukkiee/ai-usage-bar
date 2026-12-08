@@ -156,6 +156,32 @@ import Testing
         #expect(tokens(after, other) == 0)
     }
 
+    @Test func aRolloutTheRemovedCodexAccountStartedCountsLaterTokensForTheFolderOwner() async {
+        typealias Usage = LedgerLog.Usage
+        let codex = machine.path(".codex")
+        let other = machine.path(".codex-b")
+        machine.makeCodexAccount(".codex", accountID: "acct-main")
+        machine.makeCodexAccount(".codex-b", accountID: "acct-b")
+        let path = ".codex/sessions/2026/11/30/rollout-2026-11-30T09-00-00-b.jsonl"
+        // Started by .codex-b's login, no tokens yet.
+        machine.writeLog([
+            LedgerLog.sessionMeta(creator: "acct-b", at: "2026-11-30T00:00:00Z"),
+            LedgerLog.turnContext(model: "gpt-a", at: "2026-11-30T00:00:01Z"),
+        ], to: path)
+        let both: [LedgerSource] = [.codex(codex, accountID: "acct-main"), .codex(other, accountID: "acct-b")]
+        let reader = TokenLedgerReader()
+        _ = await reader.update(both, environment: machine.environment)
+
+        await reader.forget(other)
+        _ = await reader.update(without(other, both), environment: machine.environment)
+        machine.appendLog(LedgerLog.tokenCount(at: "2026-11-30T00:00:02Z", total: Usage(input: 40, total: 40), last: Usage(input: 40, total: 40)) + "\n", to: path)
+        let after = await reader.update(without(other, both), environment: machine.environment)
+
+        #expect(after == (await afresh(without(other, both))))
+        #expect(tokens(after, codex) == 40)
+        #expect(tokens(after, other) == 0)
+    }
+
     @Test func theEngineTakesARemovedAccountOutOfTheLedgerAsTheRemovalEnds() async throws {
         let cli = FakeSignOutCLI(machine)
         cli.install()
