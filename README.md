@@ -163,3 +163,5 @@ swift scripts/render-icon.swift assets    # redraws assets/icon.png and assets/A
 - `Sources/AIUsageBar`: the app. AppKit for the menu-bar item, SwiftUI for the panel.
 - `Sources/render-states`: draws the states with made-up `@example.com` accounts, including [`assets/preview.png`](assets/preview.png).
 - Design records are in [`docs/adr`](docs/adr), and the words the code uses are in [GLOSSARY.md](GLOSSARY.md).
+
+`LedgerMemoryTests` and `LedgerFirstReadTests` measure the memory of the whole test process, so tests running beside them can push them over their limits. If one of them fails in a full run, run them alone: `swift test --no-parallel --filter 'LedgerMemoryTests|LedgerFirstReadTests'`. CI runs them that way.

@@ -163,3 +163,5 @@ swift scripts/render-icon.swift assets    # assets/icon.png, assets/AppIcon.icns
 - `Sources/AIUsageBar`: 앱 본체. 메뉴바 항목은 AppKit, 패널은 SwiftUI로 그립니다.
 - `Sources/render-states`: 가상의 `@example.com` 계정으로 화면 상태를 렌더링합니다. [`assets/preview.png`](assets/preview.png)도 여기서 만듭니다.
 - 설계 결정 기록은 [`docs/adr`](docs/adr), 코드 용어 정의는 [GLOSSARY.md](GLOSSARY.md)에 있습니다.
+
+`LedgerMemoryTests`, `LedgerFirstReadTests`는 테스트 프로세스 전체의 메모리를 재므로, 함께 도는 다른 테스트 때문에 한도를 넘을 수 있습니다. 전체 실행에서 이 둘이 실패하면 따로 실행하세요: `swift test --no-parallel --filter 'LedgerMemoryTests|LedgerFirstReadTests'`. CI도 이렇게 나눠 실행합니다.
