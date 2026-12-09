@@ -248,6 +248,38 @@ import Testing
         #expect(opened.statusText == "목록을 불러오지 못했어요")
     }
 
+    /// Opening the line reads the list, and that read is still out when a
+    /// refresh comes due for one (an hour since the list was read, 16 minutes
+    /// since the opening asked). Overlapping reads show only the one started
+    /// last, and the line's read is the one that started last: the refresh
+    /// asks nothing, the line shows how its read ended rather than
+    /// "불러오는 중…", and opening it again asks (spec 4.4, AC-8).
+    @Test func aRefreshWhileTheLinesReadIsOutLeavesThatReadToEndTheLoading() async throws {
+        let engine = UsageEngine(environment: machine.environment)
+        await engine.refresh()
+        machine.clock.advance(by: 60 * 60)
+        // A clock nothing moves holds the opening's read for as long as the test wants.
+        let held = FakeClock(now: machine.clock.now())
+        machine.http.reply(to: Credits.codexList, .stall(held))
+        let opening = Task { await engine.loadResetCredits(id) }
+        try await machine.waitUntil("the opening's read is out") { held.sleeperCount == 1 }
+        machine.http.reply(to: Credits.codexList, body: Fixture.capturedBody("codex-reset-credits.json"))
+
+        machine.clock.advance(by: 16 * 60)
+        _ = try await machine.finish(Task { await engine.refresh() }, "the refresh ends while the opening's read is out")
+        #expect(listReads == 2)
+
+        held.wakeEveryone()
+        let opened = try line(try await machine.finish(opening, "the opening's read times out"))
+        #expect(opened.statusText == "목록을 불러오지 못했어요")
+
+        let before = listReads
+        let again = try line(await engine.loadResetCredits(id))
+        #expect(listReads == before + 1)
+        #expect(again.statusText == nil)
+        #expect(again.rows.map(\.id) == ["credit-a", "credit-b"])
+    }
+
     /// Another Codex account on the same folder drops the old list and its
     /// read times; the next refresh reads the new owner's list at once.
     @Test func anotherOwnersListIsDroppedAndReadAtTheNextRefresh() async throws {

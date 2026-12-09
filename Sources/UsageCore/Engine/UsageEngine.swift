@@ -693,8 +693,8 @@ public actor UsageEngine {
     /// an hour after its last whole read, or 15 minutes after its last ask
     /// while it has no list or its list disagrees with the usage answer's
     /// count; never more than once in 15 minutes. Only an Account with one or
-    /// more left and a Codex login is read. Opening the line asks too, so a
-    /// refresh while that read is out leaves it alone.
+    /// more left and a Codex login is read. A read the line started that is
+    /// still out keeps the refresh's read from going (`readCreditList`).
     private func readDueCreditLists() async {
         let now = environment.clock.uptime()
         let due: [(id: String, auth: CodexAuth)] = accounts.compactMap { account in
@@ -718,6 +718,10 @@ public actor UsageEngine {
     /// A quiet read (`readDueCreditLists`) shows neither "불러오는 중…" nor a
     /// failure, and one that fails leaves the rows as they were.
     private func readCreditList(_ id: String, auth: CodexAuth, quietly: Bool = false) async {
+        // Checked here, with nothing awaited since the read was chosen: a quiet
+        // read started after the line's would take the rows from it, and the
+        // line's "불러오는 중…" would never end.
+        if quietly, accounts.first(where: { $0.id == id })?.resetCreditList.isLoading == true { return }
         let serial = startCreditRead(id)
         let login = Self.creditLogin(.codex(auth))
         if !quietly {
