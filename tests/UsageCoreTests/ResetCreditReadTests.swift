@@ -240,7 +240,7 @@ import Testing
         let opening = Task { await engine.loadResetCredits(id) }
         try await machine.waitUntil("the opening's read is out") { machine.clock.sleeperCount == 1 }
 
-        await engine.refresh()
+        _ = try await machine.finish(Task { await engine.refresh() }, "the refresh ends while the opening's read is out")
         #expect(listReads == 2)
 
         machine.clock.wakeEveryone()

@@ -695,14 +695,14 @@ public actor UsageEngine {
     /// an hour after its last whole read, or 15 minutes after its last ask
     /// while it has no list or its list disagrees with the usage answer's
     /// count; never more than once in 15 minutes. Only an Account with one or
-    /// more left and a Codex login is read, and none while opening its line
-    /// reads the list.
+    /// more left and a Codex login is read. Opening the line asks too, so a
+    /// refresh while that read is out leaves it alone.
     private func readDueCreditLists() async {
         let now = environment.clock.uptime()
         let due: [(id: String, auth: CodexAuth)] = accounts.compactMap { account in
             guard account.provider == .codex, !account.isHidden, !shownAgain.contains(account.id),
                   account.problem != .loginExpired, let left = account.resetCredits, left > 0,
-                  !account.resetCreditList.isLoading, case .codex(let auth)? = logins[account.id] else { return nil }
+                  case .codex(let auth)? = logins[account.id] else { return nil }
             if let asked = creditListAskedAt[account.id], now - asked < ResetClaimRules.listRetryInterval { return nil }
             guard let items = account.resetCreditList.items, let readAt = creditListReadAt[account.id] else {
                 return (account.id, auth)
