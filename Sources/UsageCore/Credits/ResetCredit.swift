@@ -50,6 +50,13 @@ public struct ResetCreditItem: Equatable, Sendable, Identifiable {
     }
 }
 
+extension Array where Element == ResetCreditItem {
+    /// The resets these rows hold together; Int.max once the sum overflows.
+    var resetCount: Int {
+        reduce(0) { total, item in total.addingReportingOverflow(item.count).overflow ? Int.max : total + item.count }
+    }
+}
+
 /// What came of the latest claim on an Account.
 public enum ResetClaimOutcome: Equatable, Sendable {
     /// Reset, or the same request was already reset.

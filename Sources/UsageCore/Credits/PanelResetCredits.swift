@@ -106,7 +106,7 @@ public struct PanelResetCredits: Equatable, Sendable {
     /// given. Codex's is the count its usage answer gave.
     static func count(_ account: AccountSnapshot, now: Date) -> Int? {
         guard account.provider == .claude, let items = account.resetCreditList.items else { return account.resetCredits }
-        return live(items, provider: .claude, now: now).reduce(0) { total, item in total.addingReportingOverflow(item.count).overflow ? Int.max : total + item.count }
+        return live(items, provider: .claude, now: now).resetCount
     }
 
     static func text(_ outcome: ResetClaimOutcome, at: Date?, now: Date) -> String? {

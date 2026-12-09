@@ -667,9 +667,7 @@ public actor UsageEngine {
         }
         for result in results where result.asked && isLatest(result.id, serial: result.serial, login: result.login) {
             updateCredits(result.id) { account in
-                account.resetCredits = result.items.map { items in
-                    items.reduce(0) { total, item in total.addingReportingOverflow(item.count).overflow ? Int.max : total + item.count }
-                }
+                account.resetCredits = result.items?.resetCount
                 account.resetCreditList.items = result.items
             }
         }
@@ -707,8 +705,7 @@ public actor UsageEngine {
             guard let items = account.resetCreditList.items, let readAt = creditListReadAt[account.id] else {
                 return (account.id, auth)
             }
-            let listed = items.reduce(0) { total, item in total.addingReportingOverflow(item.count).overflow ? Int.max : total + item.count }
-            guard listed != left || now - readAt >= ResetClaimRules.listReadInterval else { return nil }
+            guard items.resetCount != left || now - readAt >= ResetClaimRules.listReadInterval else { return nil }
             return (account.id, auth)
         }
         await withTaskGroup(of: Void.self) { group in
