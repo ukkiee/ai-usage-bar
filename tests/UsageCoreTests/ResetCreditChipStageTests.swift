@@ -86,4 +86,52 @@ import Testing
         machine.clock.advance(by: 2 * 60)
         #expect(try line(snapshot).chipLevel == .red)
     }
+
+    /// A list no read has brought in yet: the refresh does not get one, as
+    /// its list request fails (AC-3).
+    @Test func aCodexChipBeforeItsListIsReadHasNoStep() async throws {
+        let engine = codexEngine(count: 2)
+        machine.http.reply(to: Credits.codexList, status: 500, body: Data())
+        let line = try line(await engine.refresh())
+        #expect(line.chipText == "2회 사용 가능")
+        #expect(line.isChipEnabled)
+        #expect(line.chipLevel == nil)
+    }
+
+    /// The popover's read failed and no list came before it (AC-3).
+    @Test func aCodexChipWhoseFirstReadFailedHasNoStep() async throws {
+        let engine = codexEngine(count: 2)
+        machine.http.reply(to: Credits.codexList, status: 500, body: Data())
+        await engine.refresh()
+        let line = try line(await engine.loadResetCredits(machine.path(".codex")))
+        #expect(line.statusText == PanelResetCredits.failedText)
+        #expect(line.chipLevel == nil)
+    }
+
+    /// The usage answer counts two, the list holds none (AC-3).
+    @Test func aCountWithAnEmptyListHasNoStep() async throws {
+        let line = try line(await codexSnapshot(expiring: [], count: 2))
+        #expect(line.chipText == "2회 사용 가능")
+        #expect(line.rows.isEmpty)
+        #expect(line.chipLevel == nil)
+    }
+
+    /// "0회" stays the dimmed chip with no colour, even with a list (AC-3).
+    @Test func noneLeftHasNoStep() async throws {
+        let line = try line(await codexSnapshot(expiring: [minutes(60)], count: 0))
+        #expect(line.chipText == "0회")
+        #expect(!line.isChipEnabled)
+        #expect(line.chipLevel == nil)
+    }
+
+    /// The chip's spoken name is the one it had before steps, whatever its
+    /// step or none (AC-10).
+    @Test func theSpokenNameDoesNotChangeWithTheStep() async throws {
+        let staged = try line(await codexSnapshot(expiring: [minutes(45 * 60), nil]))
+        #expect(staged.chipLevel == .red)
+        #expect(staged.accessibilityLabel == "한도 재설정 2회 사용 가능")
+        let unknown = try line(await codexSnapshot(expiring: [], count: 2))
+        #expect(unknown.chipLevel == nil)
+        #expect(unknown.accessibilityLabel == "한도 재설정 2회 사용 가능")
+    }
 }
