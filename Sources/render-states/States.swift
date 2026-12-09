@@ -276,6 +276,8 @@ extension RenderState {
             RenderState(number: 16, slug: "reset-credits-claude", content: .panel(Fixed.snapshot(Fixed.credits()), popover: "/fixed/.claude")),
             RenderState(number: 16, slug: "reset-credits-loading", content: .panel(Fixed.snapshot(Fixed.credits(codex: .loading)), popover: "/fixed/.codex")),
             RenderState(number: 16, slug: "reset-credits-failed", content: .panel(Fixed.snapshot(Fixed.credits(codex: .failed)), popover: "/fixed/.codex")),
+            RenderState(number: 16, slug: "reset-credits-stages", content: .panel(Fixed.snapshot(Fixed.stagedCredits()), popover: "/fixed/.codex")),
+            RenderState(number: 16, slug: "reset-credits-stages-rereading", content: .panel(Fixed.snapshot(Fixed.stagedCredits(rereading: true)), popover: "/fixed/.codex")),
         ]
     }()
 }
@@ -392,6 +394,22 @@ extension Fixed {
             accounts[3].resetCredits = 1
             accounts[3].resetCreditList = list(codexWork, items: [ResetCreditItem(id: "credit_w", kind: .full, expiresAt: nil)])
         }
+        return accounts
+    }
+
+    /// codex holding one credit in each expiry stage as `now` sees them:
+    /// 36 hours left (red), 4 days (orange), 9 days (yellow), never (green).
+    /// `rereading`: the list is being read again over those rows.
+    static func stagedCredits(rereading: Bool = false) -> [AccountSnapshot] {
+        var accounts = four()
+        accounts[2].resetCredits = 4
+        accounts[2].resetCreditList = list(.read, items: [
+            ResetCreditItem(id: "credit_red", kind: .full, expiresAt: seoul("2026-12-02 21:00")),
+            ResetCreditItem(id: "credit_orange", kind: .full, expiresAt: seoul("2026-12-05 09:00")),
+            ResetCreditItem(id: "credit_yellow", kind: .full, expiresAt: seoul("2026-12-10 09:00")),
+            ResetCreditItem(id: "credit_green", kind: .full, expiresAt: nil),
+        ])
+        accounts[2].resetCreditList.isLoading = rereading
         return accounts
     }
 

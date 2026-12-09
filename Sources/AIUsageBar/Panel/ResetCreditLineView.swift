@@ -177,7 +177,10 @@ private struct ResetCreditRowView: View {
     let expiry: String
     let timeLeft: String
     let isLast: Bool
+    /// The circle's fill step; nil for a row that only holds room, drawn grey.
+    var level: UsageLevel?
     var accessibilityName = ""
+    @SwiftUI.Environment(\.colorScheme) private var scheme
 
     init(number: Int, kind: String, expiry: String, timeLeft: String, isLast: Bool) {
         self.number = number
@@ -189,7 +192,17 @@ private struct ResetCreditRowView: View {
 
     init(row: PanelResetCreditRow, isLast: Bool) {
         self.init(number: row.number, kind: row.kindText, expiry: row.expiryText, timeLeft: row.timeLeftText, isLast: isLast)
+        level = row.level
         accessibilityName = row.accessibilityLabel
+    }
+
+    private var circleFill: Color {
+        guard let level else { return .primary.opacity(0.12) }
+        return Color(rgb: Palette.text(level, scheme.appearance))
+    }
+
+    private var numberColor: Color {
+        level == nil ? .primary : Color(rgb: Palette.circleNumber(scheme.appearance))
     }
 
     var body: some View {
@@ -198,8 +211,9 @@ private struct ResetCreditRowView: View {
                 Text("\(number)")
                     .font(.system(size: 10.5, weight: .semibold))
                     .monospacedDigit()
+                    .foregroundStyle(numberColor)
                     .frame(width: 20, height: 20)
-                    .background(Circle().fill(.primary.opacity(0.12)))
+                    .background(Circle().fill(circleFill))
                 if !isLast {
                     Rectangle().fill(.primary.opacity(0.18))
                         .frame(width: 1.5)
