@@ -159,6 +159,8 @@ swift run render-states <folder>          # draws every panel and menu-bar state
 swift scripts/render-icon.swift assets    # redraws assets/icon.png and assets/AppIcon.icns
 ```
 
+On a Mac with few cores, run `swift test --no-parallel`. Some tests hold a thread on purpose, and side by side on 3 cores (the CI runner) others run past their time limits. CI runs them one at a time.
+
 - `Sources/UsageCore`: the logic, with no AppKit. Everything outside the process comes in through `Environment`, so it runs under `swift test` with fakes.
 - `Sources/AIUsageBar`: the app. AppKit for the menu-bar item, SwiftUI for the panel.
 - `Sources/render-states`: draws the states with made-up `@example.com` accounts, including [`assets/preview.png`](assets/preview.png).

@@ -159,6 +159,8 @@ swift run render-states <폴더>            # 패널·메뉴바의 모든 상태
 swift scripts/render-icon.swift assets    # assets/icon.png, assets/AppIcon.icns 재생성
 ```
 
+코어가 적은 Mac에서는 `swift test --no-parallel`로 실행하세요. 일부 테스트는 일부러 스레드를 붙잡아 두는데, 3코어(CI 러너)에서 병렬로 돌리면 다른 테스트가 시간 제한을 넘깁니다. CI는 하나씩 실행합니다.
+
 - `Sources/UsageCore`: AppKit 없는 핵심 로직. 외부 의존성은 모두 `Environment`로 주입하므로 `swift test`에서 가짜 구현으로 테스트합니다.
 - `Sources/AIUsageBar`: 앱 본체. 메뉴바 항목은 AppKit, 패널은 SwiftUI로 그립니다.
 - `Sources/render-states`: 가상의 `@example.com` 계정으로 화면 상태를 렌더링합니다. [`assets/preview.png`](assets/preview.png)도 여기서 만듭니다.
