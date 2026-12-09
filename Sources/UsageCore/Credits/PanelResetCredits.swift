@@ -28,6 +28,11 @@ public struct PanelResetCredits: Equatable, Sendable {
     public var isChipEnabled: Bool { canExpand }
     /// The chip's VoiceOver name, "한도 재설정 2회 사용 가능" (`spokenName`).
     public var accessibilityLabel: String
+    /// The chip text's colour step: that of the live credit that expires
+    /// first, green when none of them expires. Nil, the default text colour,
+    /// when no expiry is known: a list not read yet, a failed read with no
+    /// list before it, a count with an empty list, or none left ("0회").
+    public var chipLevel: UsageLevel?
     /// Empty until the rows are read.
     public var rows: [PanelResetCreditRow]
     /// "불러오는 중…" or "목록을 불러오지 못했어요" in place of the rows.
@@ -62,6 +67,9 @@ public struct PanelResetCredits: Equatable, Sendable {
             var row = PanelResetCreditRow(item: item, target: target(item.id, requestID: nil), accountName: account.name, provider: account.provider, claiming: claiming, hold: hold, timeZone: timeZone)
             row.number(index + 1, now: now, timeZone: timeZone)
             return row
+        }
+        if canExpand, !rows.isEmpty {
+            chipLevel = ResetCreditStage.level(expiresAt: rows.compactMap(\.expiresAt).min(), now: now)
         }
         if let unconfirmed = list.unconfirmed, let requestID = list.unconfirmedRequestID {
             var row = PanelResetCreditRow(item: unconfirmed, target: target(unconfirmed.id, requestID: requestID), accountName: account.name, provider: account.provider, claiming: claiming, hold: nil, timeZone: timeZone)
