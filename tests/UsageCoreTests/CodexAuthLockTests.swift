@@ -50,7 +50,7 @@ import Testing
         }
     }
 
-    @Test(arguments: [false, true])
+    @Test(.holdsAThread, arguments: [false, true])
     func aLoginCodexWritesUnderTheLockJustBeforeTheReplaceIsKept(linked: Bool) async throws {
         FileManager.default.createFile(atPath: lockPath, contents: Data())
         if linked { try linkAuthFile() }
@@ -69,7 +69,7 @@ import Testing
 
     /// The known gap: with no `auth.lock` (a Codex that never locked) nothing is
     /// created, and a write landing between the comparison and the replace is lost.
-    @Test func aHomeWithoutAnAuthLockGetsNoneAndKeepsTheGapBetweenComparisonAndReplace() async throws {
+    @Test(.holdsAThread) func aHomeWithoutAnAuthLockGetsNoneAndKeepsTheGapBetweenComparisonAndReplace() async throws {
         let cli = FakeCodexCLI(authPath: authPath, lockPath: lockPath, locking: false)
         codexWritesBeforeTheReplace(cli)
 
@@ -83,7 +83,9 @@ import Testing
 
     /// A lock Codex never lets go of within the wait leaves `auth.json` alone:
     /// the rotated login is lost, recorded as such, and the account reads expired.
-    @Test func aLockHeldPastTheWaitLeavesTheFileAloneAndRecordsTheLoss() async throws {
+    // Given by hand: the app's own wait for auth.lock sleeps on its thread
+    // through all of lockWait, with no fake to call HoldsAThread.check.
+    @Test(.holdsAThread) func aLockHeldPastTheWaitLeavesTheFileAloneAndRecordsTheLoss() async throws {
         FileManager.default.createFile(atPath: lockPath, contents: Data())
         let held = open(lockPath, O_RDONLY)
         try #require(held >= 0 && flock(held, LOCK_EX) == 0)
@@ -140,6 +142,7 @@ final class FakeCodexCLI: @unchecked Sendable {
 
     /// Up to 0.3 s for an unhindered write to land; one waiting on the lock does not.
     func waitBriefly() {
+        HoldsAThread.check()
         for _ in 0..<300 where !lock.withLock({ done }) { usleep(1000) }
     }
 

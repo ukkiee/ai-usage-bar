@@ -30,6 +30,7 @@ import Testing
                 let count = lock.withLock { reads += 1; return reads }
                 if count == 1 {
                     firstRead.signal()
+                    HoldsAThread.check()
                     _ = secondRead.wait(timeout: .now() + 0.5)
                 } else if count == 2 {
                     secondRead.signal()
@@ -69,7 +70,7 @@ import Testing
         await other.value
     }
 
-    @Test func twoOverlappingChangesBothStay() async throws {
+    @Test(.holdsAThread) func twoOverlappingChangesBothStay() async throws {
         let (environment, files) = overlapping()
         let store = SettingsStore(environment: environment)
 
@@ -86,7 +87,7 @@ import Testing
 
     /// The race the panel's chart unit had with the engine: the engine saves
     /// the first order as it finds the Accounts.
-    @Test func theEnginesFirstOrderAndAChartUnitPickedMeanwhileBothStay() async throws {
+    @Test(.holdsAThread) func theEnginesFirstOrderAndAChartUnitPickedMeanwhileBothStay() async throws {
         machine.makeClaudeAccount(".claude")
         machine.makeCodexAccount(".codex")
         let (environment, files) = overlapping()

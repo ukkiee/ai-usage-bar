@@ -62,7 +62,7 @@ import Testing
         #expect(tokens(next, codexB) == 0)
     }
 
-    @Test func aSettingsChangeDuringTheRestoreReturnsOnceTheRestoreHasEnded() async throws {
+    @Test(.holdsAThread) func aSettingsChangeDuringTheRestoreReturnsOnceTheRestoreHasEnded() async throws {
         machine.makeCodexAccount(".codex")
         machine.http.reply(to: Codex.usageURL, body: Fixture.capturedBody("codex-usage-1.json"))
         let gate = Gate.onRead("/.codex/auth.json", on: machine)

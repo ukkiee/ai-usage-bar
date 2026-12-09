@@ -32,7 +32,10 @@ final class Gate: @unchecked Sendable {
             held = true
             return true
         }
-        if stops { _ = release.wait(timeout: .now() + 5) }
+        if stops {
+            HoldsAThread.check()
+            _ = release.wait(timeout: .now() + 5)
+        }
     }
 
     /// Holds the first read of a file whose path ends with `suffix`.
@@ -53,7 +56,7 @@ final class Gate: @unchecked Sendable {
 
     // MARK: The restore at launch
 
-    @Test func aRestoreThatEndsAfterARefreshStartedDoesNotPutBackTheLoginItRotated() async throws {
+    @Test(.holdsAThread) func aRestoreThatEndsAfterARefreshStartedDoesNotPutBackTheLoginItRotated() async throws {
         machine.makeCodexAccount(".codex", token: Codex.jwt(exp: now + 60, tag: "old"), refreshToken: "old-refresh")
         machine.makeCodexAccount(".codex-z")
         machine.http.reply(to: EngineStateTests.tokenURL, body: Fixture.body(["access_token": Codex.jwt(exp: now + 8 * 3600, tag: "new"), "refresh_token": "new-refresh"]))
@@ -78,7 +81,7 @@ final class Gate: @unchecked Sendable {
 
     // MARK: Hidden right before a request
 
-    @Test func aCodexAccountHiddenBeforeItsTokenRequestGoesOutSendsNone() async throws {
+    @Test(.holdsAThread) func aCodexAccountHiddenBeforeItsTokenRequestGoesOutSendsNone() async throws {
         machine.makeCodexAccount(".codex", token: Codex.jwt(exp: now + 60, tag: "old"), refreshToken: "old-refresh")
         machine.http.reply(to: EngineStateTests.tokenURL, body: Fixture.body(["access_token": Codex.jwt(exp: now + 8 * 3600, tag: "new"), "refresh_token": "new-refresh"]))
         machine.http.reply(to: Codex.usageURL, body: Fixture.capturedBody("codex-usage-1.json"))
@@ -102,7 +105,7 @@ final class Gate: @unchecked Sendable {
         #expect(state.account(snapshot, ".codex")?.isHidden == true)
     }
 
-    @Test func aClaudeAccountHiddenBeforeClaudeCodeStartsGetsNoDelegatedRefresh() async throws {
+    @Test(.holdsAThread) func aClaudeAccountHiddenBeforeClaudeCodeStartsGetsNoDelegatedRefresh() async throws {
         machine.makeClaudeAccount(".claude", token: "old", expiresAtMs: (now - 60) * 1000)
         state.claudeCodeRenews(".claude", to: "new")
         state.installClaude()
@@ -126,7 +129,7 @@ final class Gate: @unchecked Sendable {
 
     // MARK: Shown again by any path
 
-    @Test func anAccountShownAgainWhileARediscoveryReadsItsLoginIsRead() async throws {
+    @Test(.holdsAThread) func anAccountShownAgainWhileARediscoveryReadsItsLoginIsRead() async throws {
         machine.makeCodexAccount(".codex")
         machine.http.reply(to: Codex.usageURL, body: Fixture.capturedBody("codex-usage-1.json"))
         try state.hide(".codex")

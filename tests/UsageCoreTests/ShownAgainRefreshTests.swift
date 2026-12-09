@@ -132,7 +132,7 @@ private final class BlockOneKeychainRead: KeychainReader, @unchecked Sendable {
 
     // MARK: R12-2: shown during the discovery of another Account shown again
 
-    @Test func anAccountShownDuringTheDiscoveryOfAnotherIsReadOnItsNewLogin() async throws {
+    @Test(.holdsAThread) func anAccountShownDuringTheDiscoveryOfAnotherIsReadOnItsNewLogin() async throws {
         m.http.reply(to: Codex.usageURL, body: Fixture.capturedBody("codex-usage-1.json"))
         m.http.reply(to: EngineStateTests.tokenURL, status: 400, body: Data())
         let old = Codex.jwt(exp: state.now + 60, tag: "old")
@@ -149,6 +149,7 @@ private final class BlockOneKeychainRead: KeychainReader, @unchecked Sendable {
         m.files.beforeRead { path in
             guard path == machine.path(".codex-z/auth.json"), paused.value == nil else { return }
             paused.set(true)
+            HoldsAThread.check()
             _ = resume.wait(timeout: .now() + 5)
         }
         try state.hide(".codex-z", false)
@@ -331,7 +332,7 @@ private final class BlockOneKeychainRead: KeychainReader, @unchecked Sendable {
 
     // MARK: R12-6: one list read for a list opened twice while it waits
 
-    @Test func aListOpenedAgainWhileItLoadsIsReadOnce() async throws {
+    @Test(.holdsAThread) func aListOpenedAgainWhileItLoadsIsReadOnce() async throws {
         m.makeCodexAccount(".codex", token: "old", accountID: "old-owner")
         m.makeClaudeAccount(".claude")
         m.installClaude()
@@ -350,6 +351,7 @@ private final class BlockOneKeychainRead: KeychainReader, @unchecked Sendable {
         m.files.beforeRead { path in
             if path == machine.path(".codex/auth.json") && gate.value == nil {
                 gate.set(true)
+                HoldsAThread.check()
                 _ = resume.wait(timeout: .now() + 5)
             }
         }

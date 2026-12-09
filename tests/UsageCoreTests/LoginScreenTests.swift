@@ -62,7 +62,9 @@ import Testing
         #expect(read(text, inPiecesOf: 1).link == "https://a.example/x")
     }
 
-    @Test func endlessOutputWithoutALinkKeepsTheReaderSmall() {
+    // Given by hand: 2 MB through the reader keeps a thread busy for seconds
+    // in a debug build, with no wait for HoldsAThread.check to see.
+    @Test(.holdsAThread) func endlessOutputWithoutALinkKeepsTheReaderSmall() {
         var reader = LoginOutputReader()
         for _ in 0..<2000 { reader.read(Data(String(repeating: "x", count: 1000).utf8)) }
         #expect(reader.bufferedBytes <= LoginOutputReader.linkLimit)

@@ -29,7 +29,7 @@ private final class UnreadTerminal: TerminalLauncher, TerminalSession, @unchecke
 /// part (a write giving up on stop, the program's group ended) is in
 /// `PTYLauncherTests` and `CLILoginPTYTests`.
 @Suite(.timeLimit(.minutes(1))) struct CLILoginLifetimeTests {
-    @Test(arguments: [true, false])
+    @Test(.holdsAThread, arguments: [true, false])
     func aWriteTheCLINeverReadsDoesNotHoldUpTheXOrTheLimit(cancels: Bool) async throws {
         let machine = FakeMachine()
         machine.installCommand("claude", in: "/opt/homebrew/bin")
@@ -49,7 +49,7 @@ private final class UnreadTerminal: TerminalLauncher, TerminalSession, @unchecke
         #expect(outcome == (cancels ? .cancelled : .failed("시간이 초과돼 로그인을 중단했어요")))
     }
 
-    @Test func theXWhileTheLoginIsCheckedIsACancel() async throws {
+    @Test(.holdsAThread) func theXWhileTheLoginIsCheckedIsACancel() async throws {
         let machine = FakeMachine()
         machine.installCommand("claude", in: "/opt/homebrew/bin")
         let keychain = KeychainThatActsFirst(machine.keychain)

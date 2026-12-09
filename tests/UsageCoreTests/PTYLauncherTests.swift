@@ -11,6 +11,12 @@ import Testing
     let folder: String
     private var started: [PTYSession] = []
 
+    /// How long one step may take before the test calls it hung. Generous: with
+    /// every test running at once on a few cores (3 on the CI runner), a step
+    /// that takes milliseconds alone can wait seconds for a thread to go on
+    /// with. A test takes at most two such steps, inside its one-minute limit.
+    static let hangLimit: Double = 20
+
     init() throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("pty-\(UUID().uuidString)").path
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
@@ -28,7 +34,7 @@ import Testing
     }
 
     /// Everything printed until the program exits, `marker` appears, or `seconds` pass.
-    func output(of session: PTYSession, within seconds: Double = 5, until marker: String? = nil) async -> (text: String, exited: Bool) {
+    func output(of session: PTYSession, within seconds: Double = PTYLauncherTests.hangLimit, until marker: String? = nil) async -> (text: String, exited: Bool) {
         var text = Data()
         let deadline = Date().addingTimeInterval(seconds)
         while Date() < deadline {
@@ -45,7 +51,7 @@ import Testing
 
     /// `stop` within `seconds`, or false. A stop that hangs is released by killing
     /// the program's group, so the test ends either way.
-    func stop(_ session: PTYSession, grace: Double, within seconds: Double) async -> Bool {
+    func stop(_ session: PTYSession, grace: Double, within seconds: Double = PTYLauncherTests.hangLimit) async -> Bool {
         await withTaskGroup(of: Bool.self) { group in
             group.addTask { await session.stop(grace: grace); return true }
             group.addTask { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)); return false }
@@ -62,7 +68,7 @@ import Testing
         let session = try start("pwd; stty size; [ -t 0 ] && echo on-a-tty; echo \"x=$X home=$HOME\"", environment: ["PATH": "/usr/bin:/bin", "X": "1"])
 
         let (text, exited) = await output(of: session)
-        #expect(await stop(session, grace: 1, within: 5))
+        #expect(await stop(session, grace: 1))
 
         let real = URL(fileURLWithPath: folder).resolvingSymlinksInPath().path
         #expect(text.contains(real))
@@ -78,7 +84,7 @@ import Testing
 
         await session.write(Data("ping\r".utf8))
         let (text, _) = await output(of: session, until: "got:ping")
-        #expect(await stop(session, grace: 1, within: 5))
+        #expect(await stop(session, grace: 1))
 
         #expect(text.contains("got:ping"))
     }
@@ -90,9 +96,9 @@ import Testing
         let child = try #require(pid_t((try String(contentsOfFile: marker, encoding: .utf8)).trimmingCharacters(in: .whitespacesAndNewlines)))
         defer { kill(child, SIGKILL) }
 
-        let stopped = await stop(session, grace: 0.5, within: 5)
+        let stopped = await stop(session, grace: 0.5)
 
-        #expect(stopped, "stop did not return within 5 s")
+        #expect(stopped, "stop did not return within \(Self.hangLimit) s")
         #expect(!isAlive(session.processIdentifier))
         // The orphaned child is reaped by launchd, not by us; give that a moment.
         let gone = Date().addingTimeInterval(2)
@@ -118,7 +124,7 @@ import Testing
         exit 0
         """
         let session = try start(script)
-        let ready = Date().addingTimeInterval(5)
+        let ready = Date().addingTimeInterval(Self.hangLimit)
         while !FileManager.default.fileExists(atPath: folder + "/child.pid"), Date() < ready {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
@@ -126,11 +132,11 @@ import Testing
         let child = try #require(pid_t((try String(contentsOfFile: folder + "/child.pid", encoding: .utf8)).trimmingCharacters(in: .whitespacesAndNewlines)))
         defer { kill(child, SIGKILL) }
 
-        let stopped = await stop(session, grace: 0.5, within: 5)
+        let stopped = await stop(session, grace: 0.5)
         try Data().write(to: URL(fileURLWithPath: folder + "/after-stop"))
         try await Task.sleep(nanoseconds: 500_000_000)
 
-        #expect(stopped, "stop did not return within 5 s")
+        #expect(stopped, "stop did not return within \(Self.hangLimit) s")
         #expect(!FileManager.default.fileExists(atPath: folder + "/child-answered"))
     }
 

@@ -71,7 +71,7 @@ private final class WatchingLauncher: TerminalLauncher, @unchecked Sendable {
         for group in groups { killpg(group, SIGKILL) }
     }
 
-    @Test func theFirstAskWhileTheCodeIsStillBeingWrittenOpensNoSecondCode() async throws {
+    @Test(.holdsAThread) func theFirstAskWhileTheCodeIsStillBeingWrittenOpensNoSecondCode() async throws {
         machine.installCommand("claude", in: "/opt/homebrew/bin")
         let terminal = PausedWriteTerminal()
         var environment = machine.environment
@@ -256,7 +256,7 @@ private final class WatchingLauncher: TerminalLauncher, @unchecked Sendable {
 
     /// The CLI is done and its login is being looked for: the X does not wait
     /// for the Keychain.
-    @Test func theXWhileTheLoginIsLookedForReturnsBeforeTheLookup() async throws {
+    @Test(.holdsAThread) func theXWhileTheLoginIsLookedForReturnsBeforeTheLookup() async throws {
         machine.installCommand("claude", in: "/opt/homebrew/bin")
         let keychain = KeychainThatActsFirst(machine.keychain)
         let gate = Gate()

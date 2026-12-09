@@ -333,13 +333,14 @@ import Testing
         #expect(machine.requests(to: Credits.claudeGrants).count == 1)
     }
 
-    @Test func aGrantReadHiddenBeforeItWentOutIsDueOnceShownAgain() async throws {
+    @Test(.holdsAThread) func aGrantReadHiddenBeforeItWentOutIsDueOnceShownAgain() async throws {
         let claim = ClaudeResetClaimTests()
         let machine = claim.machine
         let started = Box<Bool>()
         let go = DispatchSemaphore(value: 0)
         machine.processes.handler = { _ in
             started.set(true)
+            HoldsAThread.check()
             _ = go.wait(timeout: .now() + 5)
             return ProcessResult(exitCode: 0, stdout: Data("2.1.334 (Claude Code)\n".utf8))
         }
