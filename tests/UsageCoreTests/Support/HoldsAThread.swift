@@ -1,12 +1,14 @@
 import Testing
 
-/// For a test whose fakes block a thread of Swift's cooperative pool: a held
-/// `Gate`, a semaphore waited on, a wait that sleeps. The pool has one thread
-/// per core, so on a small machine (3 cores on the CI runner) a few of these
-/// tests at once take every thread, and none of them gets back to the step
-/// that lets its own hold go: they, and tests that only needed a thread, wait
-/// out their limits and fail. Tests with this trait run one at a time; waiting
-/// for the turn suspends, so it holds no thread.
+/// For a test that keeps a thread of Swift's cooperative pool for long: its
+/// fakes block one (a held `Gate`, a semaphore waited on, a wait that sleeps),
+/// or it computes for seconds. The pool has one thread per core, so on a small
+/// machine (3 cores on the CI runner) a few of these tests at once take every
+/// thread: a held one never gets back to the step that lets its own hold go,
+/// and tests that only needed a thread wait out their limits and fail. Tests
+/// with this trait run one at a time; waiting for the turn suspends, so it
+/// holds no thread. A test's `.timeLimit` counts that wait too: keep these
+/// tests short, as each one ahead in line adds to the time of the next.
 struct HoldsAThread: TestTrait, SuiteTrait, TestScoping {
     var isRecursive: Bool { true }
 
