@@ -63,13 +63,16 @@ public struct PanelResetCredits: Equatable, Sendable {
         func target(_ credit: String, requestID: String?) -> ResetClaimTarget {
             ResetClaimTarget(account: account.id, service: account.provider, owner: list.owner, login: list.owner == nil ? list.login : nil, credit: credit, requestID: requestID)
         }
-        rows = Self.live(list.items ?? [], provider: account.provider, now: now).enumerated().map { index, item in
+        let live = Self.live(list.items ?? [], provider: account.provider, now: now)
+        // After a failed read the list from before still gives the chip its
+        // step, but the popover shows the failure and none of its rows.
+        rows = list.loadFailed ? [] : live.enumerated().map { index, item in
             var row = PanelResetCreditRow(item: item, target: target(item.id, requestID: nil), accountName: account.name, provider: account.provider, claiming: claiming, hold: hold, timeZone: timeZone)
             row.number(index + 1, now: now, timeZone: timeZone)
             return row
         }
-        if canExpand, !rows.isEmpty {
-            chipLevel = ResetCreditStage.level(expiresAt: rows.compactMap(\.expiresAt).min(), now: now)
+        if canExpand, !live.isEmpty {
+            chipLevel = ResetCreditStage.level(expiresAt: live.compactMap(\.expiresAt).min(), now: now)
         }
         if let unconfirmed = list.unconfirmed, let requestID = list.unconfirmedRequestID {
             var row = PanelResetCreditRow(item: unconfirmed, target: target(unconfirmed.id, requestID: requestID), accountName: account.name, provider: account.provider, claiming: claiming, hold: nil, timeZone: timeZone)

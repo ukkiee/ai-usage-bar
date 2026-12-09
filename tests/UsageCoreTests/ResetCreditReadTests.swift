@@ -325,6 +325,89 @@ import Testing
     }
 }
 
+/// A failed read of Codex's list with a list read before it (reset-highlight
+/// agreement c, spec 4.2, 6, AC-3): the chip keeps the step of the list before
+/// it, while the popover says "목록을 불러오지 못했어요" and shows no rows.
+/// Only a failed read with no list before it leaves the chip with no step.
+/// Expected steps come from the spec's table: 168 hours or more and under 336
+/// yellow.
+@Suite(.timeLimit(.minutes(1))) struct CodexResetCreditFailedReadTests {
+    let machine = FakeMachine()
+    var id: String { machine.path(".codex") }
+    var listReads: Int { machine.requests(to: Credits.codexList).count }
+    static let tenDays: TimeInterval = 10 * 24 * 60 * 60
+
+    init() {
+        machine.makeCodexAccount(".codex", token: "cx")
+        machine.http.reply(to: Codex.usageURL, body: Fixture.body(CodexUsageTests.answer(extra: ["rate_limit_reset_credits": ["available_count": 2]])))
+        let credits: [[String: Any]] = [
+            ["id": "credit-0", "status": "available", "expires_at": NSNull()],
+            ["id": "credit-1", "status": "available", "expires_at": ISO8601DateFormatter().string(from: FakeMachine.sampleMoment.addingTimeInterval(Self.tenDays))],
+        ]
+        machine.http.reply(to: Credits.codexList, body: try! JSONSerialization.data(withJSONObject: ["credits": credits]))
+    }
+
+    func line(_ snapshot: Snapshot) throws -> PanelResetCredits {
+        try #require(machine.panel(snapshot).accounts.first?.resetCreditLine)
+    }
+
+    /// The refresh reads a list whose earliest credit is 10 days out; opening
+    /// the popover 16 minutes later reads again and fails.
+    @Test func openingThatFailsKeepsTheChipsStepAndShowsNoRows() async throws {
+        let engine = UsageEngine(environment: machine.environment)
+        #expect(try line(await engine.refresh()).chipLevel == .yellow)
+        machine.clock.advance(by: 16 * 60)
+        machine.http.reply(to: Credits.codexList, status: 500, body: Data())
+
+        let failed = try line(await engine.loadResetCredits(id))
+
+        #expect(listReads == 2)
+        #expect(failed.chipLevel == .yellow)
+        #expect(failed.statusText == "목록을 불러오지 못했어요")
+        #expect(failed.rows.isEmpty)
+    }
+
+    /// A credit gone by the time it is claimed reads the list again at once,
+    /// and that read fails: the chip keeps its step, the popover says so, and
+    /// opening it right after reads again although the list before is under
+    /// 15 minutes old.
+    @Test func theReadAfterAClaimThatFailsKeepsTheChipsStepAndIsAskedAgain() async throws {
+        let engine = UsageEngine(environment: machine.environment)
+        await engine.refresh()
+        await engine.loadResetCredits(id)
+        #expect(listReads == 1)
+        machine.http.reply(to: Credits.codexConsume, body: Credits.json(#"{"code":"no_credit"}"#))
+        machine.http.reply(to: Credits.codexList, status: 500, body: Data())
+
+        let claimed = try line(await engine.claimResetCredit(account: id, credit: "credit-1"))
+
+        #expect(listReads == 2)
+        #expect(claimed.chipLevel == .yellow)
+        #expect(claimed.statusText == "목록을 불러오지 못했어요")
+        #expect(claimed.rows.isEmpty)
+
+        await engine.loadResetCredits(id)
+        #expect(listReads == 3)
+    }
+
+    /// A read that works after the failed one brings the rows back.
+    @Test func aReadThatWorksAfterAFailureShowsTheRowsAgain() async throws {
+        let engine = UsageEngine(environment: machine.environment)
+        await engine.refresh()
+        machine.clock.advance(by: 16 * 60)
+        machine.http.reply(to: Credits.codexList, status: 500, body: Data())
+        await engine.loadResetCredits(id)
+        machine.http.reply(to: Credits.codexList, body: try! JSONSerialization.data(withJSONObject: ["credits": [["id": "credit-0", "status": "available", "expires_at": NSNull()]]]))
+
+        let again = try line(await engine.loadResetCredits(id))
+
+        #expect(listReads == 3)
+        #expect(again.statusText == nil)
+        #expect(again.rows.map(\.id) == ["credit-0"])
+        #expect(again.chipLevel == .green)
+    }
+}
+
 @Suite(.timeLimit(.minutes(1))) struct ClaudeResetGrantReadTests {
     let machine = FakeMachine()
     var id: String { machine.path(".claude") }

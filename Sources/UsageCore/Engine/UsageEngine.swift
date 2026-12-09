@@ -675,12 +675,13 @@ public actor UsageEngine {
     }
 
     /// Opening an Account's Reset Credit line. Codex's list is read unless one
-    /// read within 15 minutes is at hand; Claude's rows come with its grants,
-    /// so nothing is asked for. A Hidden Account is never asked.
+    /// read within 15 minutes is at hand and no read failed since; Claude's
+    /// rows come with its grants, so nothing is asked for. A Hidden Account is
+    /// never asked.
     public func loadResetCredits(_ id: String) async -> Snapshot {
         guard let account = accounts.first(where: { $0.id == id }), account.provider == .codex, !account.isHidden,
               !account.resetCreditList.isLoading, case .codex(let auth)? = logins[id] else { return snapshot }
-        if let readAt = creditListReadAt[id], account.resetCreditList.items != nil,
+        if let readAt = creditListReadAt[id], account.resetCreditList.items != nil, !account.resetCreditList.loadFailed,
            environment.clock.uptime() - readAt < ResetClaimRules.listKeptFor {
             return snapshot
         }
@@ -716,7 +717,8 @@ public actor UsageEngine {
     }
 
     /// A quiet read (`readDueCreditLists`) shows neither "불러오는 중…" nor a
-    /// failure, and one that fails leaves the rows as they were.
+    /// failure. A read that fails leaves the list as it was; one the line
+    /// started says it failed, and the popover shows that in place of the rows.
     private func readCreditList(_ id: String, auth: CodexAuth, quietly: Bool = false) async {
         // Checked here, with nothing awaited since the read was chosen: a quiet
         // read started after the line's would take the rows from it, and the
@@ -745,7 +747,7 @@ public actor UsageEngine {
         } else {
             updateCredits(id) { account in
                 account.resetCreditList.isLoading = false
-                account.resetCreditList.items = items
+                if let items { account.resetCreditList.items = items }
                 account.resetCreditList.loadFailed = items == nil
             }
         }
