@@ -720,9 +720,9 @@ public actor UsageEngine {
     /// failure. A read that fails leaves the list as it was; one the line
     /// started says it failed, and the popover shows that in place of the rows.
     private func readCreditList(_ id: String, auth: CodexAuth, quietly: Bool = false) async {
-        // Checked here, with nothing awaited since the read was chosen: a quiet
-        // read started after the line's would take the rows from it, and the
-        // line's "불러오는 중…" would never end.
+        // Checked as the read starts, not when it was chosen: the line may have
+        // started a read in between, and a quiet read started after it would
+        // take the rows from it, so the line's "불러오는 중…" would never end.
         if quietly, accounts.first(where: { $0.id == id })?.resetCreditList.isLoading == true { return }
         let serial = startCreditRead(id)
         let login = Self.creditLogin(.codex(auth))
