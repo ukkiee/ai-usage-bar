@@ -278,6 +278,8 @@ extension RenderState {
             RenderState(number: 16, slug: "reset-credits-failed", content: .panel(Fixed.snapshot(Fixed.credits(codex: .failed)), popover: "/fixed/.codex")),
             RenderState(number: 16, slug: "reset-credits-stages", content: .panel(Fixed.snapshot(Fixed.stagedCredits()), popover: "/fixed/.codex")),
             RenderState(number: 16, slug: "reset-credits-stages-rereading", content: .panel(Fixed.snapshot(Fixed.stagedCredits(rereading: true)), popover: "/fixed/.codex")),
+            RenderState(number: 16, slug: "reset-credits-chip-stages", content: .panel(Fixed.snapshot(Fixed.chipStages()))),
+            RenderState(number: 16, slug: "reset-credits-chip-unknown", content: .panel(Fixed.snapshot(Fixed.chipsWithoutStage()))),
         ]
     }()
 }
@@ -421,5 +423,43 @@ extension Fixed {
         case .failed: list.items = nil; list.loadFailed = true
         }
         return list
+    }
+}
+
+extension Fixed {
+    /// One chip in each step as `now` sees its earliest credit: claude's
+    /// weekly grant 36 hours out beside a Fable grant 3 months out (red),
+    /// claude-sub's grant 4 days out (orange), codex's credit 10 days out
+    /// beside one that never expires (yellow), codex-work's never (green).
+    static func chipStages() -> [AccountSnapshot] {
+        var accounts = four()
+        accounts[0].resetCreditList = ResetCreditList(items: [
+            ResetCreditItem(id: "grant_weekly", kind: .weekly, expiresAt: seoul("2026-12-02 21:00"), clears: ["seven_day"]),
+            ResetCreditItem(id: "grant_fable", kind: .fable, expiresAt: seoul("2027-03-01 09:00"), clears: ["seven_day_overage_included"]),
+        ])
+        accounts[1].resetCreditList = ResetCreditList(items: [
+            ResetCreditItem(id: "grant_session", kind: .session, expiresAt: seoul("2026-12-05 09:00"), clears: ["five_hour"]),
+        ])
+        accounts[2].resetCredits = 2
+        accounts[2].resetCreditList = ResetCreditList(items: [
+            ResetCreditItem(id: "credit_soon", kind: .full, expiresAt: seoul("2026-12-11 09:00")),
+            ResetCreditItem(id: "credit_never", kind: .full, expiresAt: nil),
+        ])
+        accounts[3].resetCredits = 1
+        accounts[3].resetCreditList = ResetCreditList(items: [ResetCreditItem(id: "credit_w", kind: .full, expiresAt: nil)])
+        return accounts
+    }
+
+    /// Chips with no step, in the default text colour: codex counts two
+    /// before its list is read, codex-work counts one with an empty list,
+    /// and claude has none left ("0회", dimmed).
+    static func chipsWithoutStage() -> [AccountSnapshot] {
+        var accounts = four()
+        accounts[0].resetCreditList = ResetCreditList(items: [])
+        accounts[2].resetCredits = 2
+        accounts[2].resetCreditList = ResetCreditList()
+        accounts[3].resetCredits = 1
+        accounts[3].resetCreditList = ResetCreditList(items: [])
+        return accounts
     }
 }
