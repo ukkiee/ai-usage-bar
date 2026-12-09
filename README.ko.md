@@ -14,11 +14,17 @@
 
 ## 설치
 
-요구 사항:
+macOS 14 이상과 `claude` 또는 `codex` CLI가 필요합니다. CLI는 계정 로그인과 로그아웃에 사용합니다.
 
-- macOS 14 이상
-- Xcode 27.2(Swift 6.4.2). Command Line Tools만으로는 빌드할 수 없습니다.
-- `claude` 또는 `codex` CLI. 계정 로그인과 로그아웃에 사용합니다.
+### 내려받기
+
+[최신 릴리스](https://github.com/ukkiee/ai-usage-bar/releases/latest)에서 `AI-Usage-Bar-<버전>.zip`을 내려받아 압축을 풀고, "AI Usage Bar.app"을 `~/Applications`로 옮기세요.
+
+**공증(notarization)을 받지 않은 앱입니다.** 내려받은 앱은 처음 열 때 macOS가 막습니다. **시스템 설정 > 개인정보 보호 및 보안**에서 허용하거나 `xattr -dr com.apple.quarantine ~/Applications/"AI Usage Bar.app"`을 실행하세요. 자동 업데이트는 없으니 새 릴리스를 같은 방법으로 받으세요.
+
+### 직접 빌드
+
+Xcode 27.2(Swift 6.4.2)가 필요합니다. Command Line Tools만으로는 빌드할 수 없습니다.
 
 ```sh
 git clone https://github.com/ukkiee/ai-usage-bar
@@ -29,7 +35,7 @@ scripts/bundle.sh ~/some/folder   # 다른 폴더에 생성
 
 `scripts/bundle.sh`는 유니버설(arm64 + x86_64) 앱을 ad-hoc 서명으로 빌드합니다. 빌드할 때 최신 [LiteLLM 가격표](https://github.com/BerriAI/litellm)를 내려받아 넣고, 실패하면 저장소에 있는 사본을 씁니다. 앱은 Dock에 나타나지 않고 메뉴바에만 표시되며, "로그인 시 실행"이 기본으로 켜져 있습니다.
 
-**공증(notarization)을 받지 않은 앱입니다.** 빌드한 Mac에서는 바로 열리지만, 다른 Mac에서는 **시스템 설정 > 개인정보 보호 및 보안**에서 직접 허용해야 합니다. 자동 업데이트는 없으니 `git pull` 후 `scripts/bundle.sh`를 다시 실행하세요.
+직접 빌드한 앱은 그 Mac에서 바로 열립니다. 업데이트하려면 `git pull` 후 `scripts/bundle.sh`를 다시 실행하세요.
 
 ## 화면 구성
 
