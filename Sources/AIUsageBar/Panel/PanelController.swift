@@ -94,6 +94,11 @@ final class PanelController {
     private var panel: UsagePanel?
     private var hosting: NSHostingView<PanelRoot>?
     private weak var anchor: NSStatusBarButton?
+    /// Where the item's window was last seen on each screen, for a panel
+    /// opened on another screen's copy of the item.
+    private var sightings = PanelPlacement.ItemSightings()
+    private weak var watchedItemWindow: NSWindow?
+    private var itemWindowWatch: [NSObjectProtocol] = []
     /// Where the click that opened the panel landed, in screen coordinates;
     /// nil when it opened without a mouse click (accessibility, keyboard).
     private var clickPoint: NSPoint?
@@ -179,6 +184,7 @@ final class PanelController {
     /// `start`: the screens a closed panel opens on.
     private func open(from button: NSStatusBarButton, on start: PanelNavigation, takesKeys: Bool) {
         anchor = button
+        watchItemWindow(button.window)
         if !isOpen {
             navigation = start
             // An Account may have left the list while the panel was closed.
@@ -657,14 +663,38 @@ final class PanelController {
         guard let button = anchor, let window = button.window,
               let screen = window.screen ?? NSScreen.main else { return nil }
         let item = window.convertToScreen(button.convert(button.bounds, to: nil))
+        if let own = window.screen { sightings.saw(item, onScreen: own.frame) }
         // With several displays the item shows in every menu bar, but its window
         // can report a screen other than the one clicked. The click wins then.
         return PanelPlacement.itemPlace(
             item: item,
             itemScreen: (screen.frame, screen.visibleFrame),
             screens: NSScreen.screens.map { ($0.frame, $0.visibleFrame) },
-            click: clickPoint
+            click: clickPoint,
+            seen: sightings
         )
+    }
+
+    /// Notes where the item is each time its window moves or resizes, also
+    /// while the panel is closed: the window follows the active screen's menu
+    /// bar, and a later opening on another screen needs where it was there.
+    private func watchItemWindow(_ window: NSWindow?) {
+        guard let window, window !== watchedItemWindow else { return }
+        itemWindowWatch.forEach(NotificationCenter.default.removeObserver)
+        watchedItemWindow = window
+        noteSighting(of: window)
+        itemWindowWatch = [NSWindow.didMoveNotification, NSWindow.didResizeNotification].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self, weak window] _ in
+                MainActor.assumeIsolated {
+                    if let window { self?.noteSighting(of: window) }
+                }
+            }
+        }
+    }
+
+    private func noteSighting(of window: NSWindow) {
+        guard let button = anchor, button.window === window, let screen = window.screen else { return }
+        sightings.saw(window.convertToScreen(button.convert(button.bounds, to: nil)), onScreen: screen.frame)
     }
 
     /// Quartz's number for the mouse press behind `event`, shared by its

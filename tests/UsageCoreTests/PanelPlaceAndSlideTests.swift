@@ -115,13 +115,49 @@ import Testing
         #expect(spot.top == 1050)
     }
 
+    /// Measured on three displays (2026-12-08): the item's window had moved
+    /// to the left screen's menu bar, 695pt from that screen's right edge, as
+    /// that screen became active, while on the main screen it sat 1514pt from
+    /// the right edge. The last click was on the main screen, so the panel
+    /// hangs under the item where it was last seen there, grown to its width
+    /// now with its right edge kept: x 762, where the window came back to.
+    @Test func aCopyOnTheClickedScreenIsWhereTheItemWasLastSeenThere() {
+        let main = (frame: CGRect(x: 0, y: 0, width: 2560, height: 1440), visible: CGRect(x: 0, y: 83, width: 2560, height: 1326))
+        let left = (frame: CGRect(x: -1692, y: -1568, width: 1692, height: 3008), visible: CGRect(x: -1692, y: -1568, width: 1692, height: 3008))
+        var seen = PanelPlacement.ItemSightings()
+        seen.saw(CGRect(x: 826, y: 1414, width: 220, height: 22), onScreen: main.frame)
+        let place = PanelPlacement.itemPlace(
+            item: CGRect(x: -979, y: 1414, width: 284, height: 22), itemScreen: left,
+            screens: [main, left], click: CGPoint(x: 949, y: 1440), seen: seen
+        )
+        #expect(place.item == CGRect(x: 762, y: 1414, width: 284, height: 22))
+        #expect(place.visible == main.visible)
+        #expect(PanelPlacement.Spot(width: 380, item: place.item, visible: place.visible).x == 714)
+    }
+
+    /// Each screen keeps only its latest sighting, and a sighting on one
+    /// screen says nothing of another.
+    @Test func sightingsAreKeptPerScreenLatestFirst() {
+        let main = CGRect(x: 0, y: 0, width: 2560, height: 1440)
+        let left = CGRect(x: -1692, y: -1568, width: 1692, height: 3008)
+        var seen = PanelPlacement.ItemSightings()
+        seen.saw(CGRect(x: 826, y: 1414, width: 220, height: 22), onScreen: main)
+        seen.saw(CGRect(x: -915, y: 1414, width: 220, height: 22), onScreen: left)
+        seen.saw(CGRect(x: 762, y: 1414, width: 284, height: 22), onScreen: main)
+        #expect(seen.lastSeen(onScreen: main) == CGRect(x: 762, y: 1414, width: 284, height: 22))
+        #expect(seen.lastSeen(onScreen: left) == CGRect(x: -915, y: 1414, width: 220, height: 22))
+        #expect(seen.lastSeen(onScreen: CGRect(x: 2560, y: 155, width: 2056, height: 1285)) == nil)
+    }
+
     /// A click on the item's own screen, or with no click at all, keeps the
-    /// item where its window has it.
+    /// item where its window has it, whatever was seen there before.
     @Test func theItemsOwnScreenKeepsTheItemAsItsWindowHasIt() {
         let main = (frame: CGRect(x: 0, y: 0, width: 1440, height: 900), visible: CGRect(x: 0, y: 0, width: 1440, height: 876))
         let item = CGRect(x: 1200, y: 876, width: 60, height: 24)
+        var seen = PanelPlacement.ItemSightings()
+        seen.saw(CGRect(x: 1000, y: 876, width: 60, height: 24), onScreen: main.frame)
         for click in [CGPoint(x: 1210, y: 890), nil] {
-            let place = PanelPlacement.itemPlace(item: item, itemScreen: main, screens: [main], click: click)
+            let place = PanelPlacement.itemPlace(item: item, itemScreen: main, screens: [main], click: click, seen: seen)
             #expect(place.item == item)
             #expect(place.visible == main.visible)
         }
