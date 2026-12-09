@@ -49,4 +49,47 @@ import Testing
         let rows = try rows(await codexSnapshot(expiring: [nil]))
         #expect(rows.map(\.level) == [.green])
     }
+
+    /// Codex rows take their own credit's `expires_at`, a past one included.
+    @Test func eachCodexRowTakesItsOwnCreditsStage() async throws {
+        let rows = try rows(await codexSnapshot(expiring: [nil, minutes(10 * 24 * 60), minutes(-60), minutes(100 * 60)]))
+        #expect(rows.map(\.id) == ["credit-2", "credit-3", "credit-1", "credit-0"])
+        #expect(rows.map(\.level) == [.red, .orange, .yellow, .green])
+    }
+
+    /// Claude rows take their own grant's `ends_at`.
+    @Test func eachClaudeRowTakesItsOwnGrantsStage() async throws {
+        machine.makeClaudeAccount(".claude", token: "main")
+        machine.http.reply(to: Claude.usageURL, body: Fixture.capturedBody("claude-usage-1.json"))
+        machine.installClaude()
+        func grant(_ id: String, _ kind: String, endsInHours hours: Int) -> String {
+            #"{"id":"\#(id)","type":"\#(kind)","resets_left":1,"usable_now":true,"ends_at":"\#(Self.iso(minutes(hours * 60)))"}"#
+        }
+        let grants = [grant("fable", "full", endsInHours: 90 * 24), grant("weekly", "weekly", endsInHours: 45), grant("session", "session", endsInHours: 200), grant("full", "full", endsInHours: 100)]
+        machine.http.reply(to: Credits.claudeGrants, body: Credits.json(#"{"cedar_ember":{"eligible":true,"grants":["# + grants.joined(separator: ",") + "]}}"))
+        let snapshot = await UsageEngine(environment: machine.environment).refresh()
+        let rows = try rows(snapshot)
+        #expect(rows.map(\.id) == ["weekly", "full", "session", "fable"])
+        #expect(rows.map(\.level) == [.red, .orange, .yellow, .green])
+    }
+
+    /// The same snapshot drawn a minute either side of 72 hours left (AC-9).
+    @Test func theStageMovesWithTheClockOnTheSameSnapshot() async throws {
+        let snapshot = await codexSnapshot(expiring: [minutes(72 * 60 + 1)])
+        #expect(try rows(snapshot).map(\.level) == [.orange])
+        machine.clock.advance(by: 2 * 60)
+        #expect(try rows(snapshot).map(\.level) == [.red])
+    }
+
+    /// The spoken name is the one the popover had before stages, whatever the
+    /// stage (AC-10). The clock reads 2026-12-01 18:14 in Seoul.
+    @Test func theSpokenNameDoesNotChangeWithTheStage() async throws {
+        let rows = try rows(await codexSnapshot(expiring: [minutes(45 * 60), minutes(10 * 24 * 60), nil]))
+        #expect(rows.map(\.level) == [.red, .yellow, .green])
+        #expect(rows.map(\.accessibilityLabel) == [
+            "1, 전체 재설정, 12월 3일 15:14까지, 1일 21시간 남음",
+            "2, 전체 재설정, 12월 11일 18:14까지, 10일 남음",
+            "3, 전체 재설정, 만료 없음",
+        ])
+    }
 }

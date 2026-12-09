@@ -70,6 +70,7 @@ public struct PanelResetCredits: Equatable, Sendable {
                 row.useAccessibilityName = Self.recheckTitle
             }
             row.isUseEnabled = claiming == nil && !list.isReadingAfterClaim
+            row.level = ResetCreditStage.level(expiresAt: unconfirmed.expiresAt, now: now)
             recheck = row
         }
         if list.isLoading {
