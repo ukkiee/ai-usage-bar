@@ -43,8 +43,8 @@ import Testing
         machine.http.reply(to: Credits.codexList, body: try! JSONSerialization.data(withJSONObject: ["credits": credits]))
     }
 
-    /// A Codex account whose list, read by opening its popover, holds one
-    /// available credit per expiry.
+    /// A Codex account whose list, read at the first refresh, holds one
+    /// available credit per expiry; its popover is opened after, using that list.
     func codexSnapshot(expiring: [Date?], count: Int? = nil) async -> Snapshot {
         let engine = codexEngine(count: count ?? expiring.count)
         replyList(expiring: expiring)
@@ -124,8 +124,8 @@ import Testing
         #expect(line.chipLevel == nil)
     }
 
-    /// The chip's spoken name is the one it had before steps, whatever its
-    /// step or none (AC-10).
+    /// The chip's spoken name is "한도 재설정 N회 사용 가능" whatever its step,
+    /// or none (AC-10).
     @Test func theSpokenNameDoesNotChangeWithTheStep() async throws {
         let staged = try line(await codexSnapshot(expiring: [minutes(45 * 60), nil]))
         #expect(staged.chipLevel == .red)

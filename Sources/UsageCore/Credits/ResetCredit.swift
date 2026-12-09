@@ -97,15 +97,21 @@ public enum ResetClaimOutcome: Equatable, Sendable {
 }
 
 /// An Account's Reset Credit rows and its claim, as the panel draws them.
-/// Never saved: after a restart a Codex list is read again when opened and
-/// Claude's grants at the first refresh.
+/// Never saved: after a restart a Codex list and Claude's grants are read
+/// again at the first refresh.
 public struct ResetCreditList: Equatable, Sendable {
-    /// nil until read: a Codex list until the line is first opened, Claude's
-    /// grants until their first read. Claude's are also nil while unknown.
+    /// nil until read: a Codex list until its first read that works (a
+    /// refresh's or the line's), Claude's grants until their first read.
+    /// Claude's are also nil while unknown. A Codex list stays when a later
+    /// read of it fails.
     public var items: [ResetCreditItem]?
-    /// Codex's list is being read.
+    /// A read of Codex's list that opening the line (or a claim) started is
+    /// out. A refresh's read leaves it off.
     public var isLoading = false
-    /// The latest read of Codex's list failed.
+    /// The latest read of Codex's list that opening the line (or a claim)
+    /// started failed, and no read has worked since. `items` keeps the list
+    /// from before for the chip's step; the popover shows the failure, not
+    /// its rows.
     public var loadFailed = false
     /// The credit whose claim is out or waiting to go; every "사용" of the
     /// Account is off meanwhile.

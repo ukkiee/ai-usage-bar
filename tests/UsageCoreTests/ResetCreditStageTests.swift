@@ -14,7 +14,7 @@ import Testing
     static func iso(_ date: Date) -> String { ISO8601DateFormatter().string(from: date) }
 
     /// A Codex account whose list holds one available credit per expiry, read
-    /// by opening its popover.
+    /// at the first refresh, with its popover opened after (which uses that list).
     func codexSnapshot(expiring: [Date?]) async -> Snapshot {
         machine.makeCodexAccount(".codex", token: "cx")
         let credits: [[String: Any]] = expiring.enumerated().map { index, expiry in
@@ -81,8 +81,8 @@ import Testing
         #expect(try rows(snapshot).map(\.level) == [.red])
     }
 
-    /// The spoken name is the one the popover had before stages, whatever the
-    /// stage (AC-10). The clock reads 2026-12-01 18:14 in Seoul.
+    /// The spoken name holds the number, kind, expiry and time left and says
+    /// nothing of the stage (AC-10). The clock reads 2026-12-01 18:14 in Seoul.
     @Test func theSpokenNameDoesNotChangeWithTheStage() async throws {
         let rows = try rows(await codexSnapshot(expiring: [minutes(45 * 60), minutes(10 * 24 * 60), nil]))
         #expect(rows.map(\.level) == [.red, .yellow, .green])
