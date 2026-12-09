@@ -155,6 +155,9 @@ public struct PanelResetCreditRow: Equatable, Sendable, Identifiable {
     public var timeLeftText = ""
     /// "1, 주간 재설정, 12월 11일 07:00까지, 8일 5시간 남음".
     public var accessibilityLabel = ""
+    /// The colour of its number's circle, from the time left until it expires
+    /// (`ResetCreditStage`). Set with the time left, by `number`.
+    public var level: UsageLevel = .green
     /// "사용", or "재설정 중…" on the row whose claim is out.
     public var useTitle: String
     public var isUseEnabled: Bool
@@ -189,6 +192,7 @@ public struct PanelResetCreditRow: Equatable, Sendable, Identifiable {
 
     mutating func number(_ number: Int, now: Date, timeZone: TimeZone) {
         self.number = number
+        level = ResetCreditStage.level(expiresAt: expiresAt, now: now)
         var spoken = ["\(number)", kindText, expiryText]
         if let expiry = expiresAt {
             timeLeftText = Self.timeLeft(until: expiry, now: now, timeZone: timeZone)
