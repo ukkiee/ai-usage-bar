@@ -86,6 +86,13 @@ public enum Palette {
         appearance == .dark ? RGB(hex: "9DB8F0") : RGB(hex: "5B7FD1")
     }
 
+    /// The number inside a Reset Credit row's circle, which is filled with
+    /// `text(level, appearance)`: black reads on every dark step, white on
+    /// every light one (4.5:1 and up, reset-highlight spec 7).
+    public static func circleNumber(_ appearance: Appearance) -> RGB {
+        appearance == .dark ? RGB(hex: "000000") : RGB(hex: "FFFFFF")
+    }
+
     /// The warning triangle beside a login or connection problem.
     public static func warning(_ appearance: Appearance) -> RGB {
         text(.orange, appearance)

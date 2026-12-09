@@ -42,6 +42,19 @@ import Testing
         #expect(Palette.chart(.light).contrast(with: RGB(hex: "F4F4F4")) >= 3)
     }
 
+    /// Reset-highlight spec 4.3 and AC-5: the number in a Reset Credit row's circle.
+    @Test func theCircleNumberIsBlackOnDarkAndWhiteOnLight() {
+        #expect(Palette.circleNumber(.dark) == RGB(hex: "000000"))
+        #expect(Palette.circleNumber(.light) == RGB(hex: "FFFFFF"))
+    }
+
+    @Test(arguments: [Appearance.dark, .light])
+    func theCircleNumberReadsAtFourPointFiveOnEveryStage(appearance: Appearance) {
+        for level in UsageLevel.allCases {
+            #expect(Palette.circleNumber(appearance).contrast(with: Palette.text(level, appearance)) >= 4.5, "\(level)")
+        }
+    }
+
     @Test(arguments: [(50, UsageLevel.green), (49, .yellow), (25, .yellow), (24, .orange), (10, .orange), (9, .red)])
     func theStepBoundariesAreFiftyTwentyFiveAndTen(left: Int, level: UsageLevel) {
         #expect(UsageLevel(left: left) == level)
