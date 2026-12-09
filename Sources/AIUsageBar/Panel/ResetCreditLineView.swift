@@ -56,6 +56,18 @@ struct ResetCreditChipView: View {
     /// Hands over the chip's AppKit view once it is in a window, for the
     /// popover to point at. Nil where nothing opens one (render-states).
     var onAnchor: ((NSView) -> Void)?
+    @SwiftUI.Environment(\.colorScheme) private var scheme
+
+    /// The text's step colour; nil keeps the default text colour.
+    private var stepColor: Color? {
+        line.chipLevel.map { Color(rgb: Palette.text($0, scheme.appearance)) }
+    }
+
+    /// A coloured chip keeps its light capsule open too, so its text still
+    /// reads at 4.5:1; the border tells it is open.
+    private var fill: Double {
+        stepColor == nil ? (isOpen ? 0.20 : 0.10) : Palette.stagedChipFill
+    }
 
     var body: some View {
         if line.isChipEnabled {
@@ -82,9 +94,17 @@ struct ResetCreditChipView: View {
             .monospacedDigit()
             .lineLimit(1)
             .fixedSize()
+            .foregroundStyle(stepColor ?? .primary)
             .padding(.horizontal, Self.padding)
             .frame(height: Self.height)
-            .background(.primary.opacity(isOpen ? 0.20 : 0.10), in: ChipCapsule())
+            .background(.primary.opacity(fill), in: ChipCapsule())
+            .overlay {
+                if isOpen, let stepColor {
+                    // Inset by half the line so the whole border sits inside the capsule.
+                    let width = Palette.stagedChipOpenBorder
+                    ChipCapsule().stroke(stepColor, lineWidth: width).padding(width / 2)
+                }
+            }
             .background {
                 if let onAnchor { ChipAnchor(report: onAnchor) }
             }
@@ -177,7 +197,10 @@ private struct ResetCreditRowView: View {
     let expiry: String
     let timeLeft: String
     let isLast: Bool
+    /// The circle's fill step; nil for a row that only holds room, drawn grey.
+    var level: UsageLevel?
     var accessibilityName = ""
+    @SwiftUI.Environment(\.colorScheme) private var scheme
 
     init(number: Int, kind: String, expiry: String, timeLeft: String, isLast: Bool) {
         self.number = number
@@ -189,7 +212,17 @@ private struct ResetCreditRowView: View {
 
     init(row: PanelResetCreditRow, isLast: Bool) {
         self.init(number: row.number, kind: row.kindText, expiry: row.expiryText, timeLeft: row.timeLeftText, isLast: isLast)
+        level = row.level
         accessibilityName = row.accessibilityLabel
+    }
+
+    private var circleFill: Color {
+        guard let level else { return .primary.opacity(0.12) }
+        return Color(rgb: Palette.text(level, scheme.appearance))
+    }
+
+    private var numberColor: Color {
+        level == nil ? .primary : Color(rgb: Palette.circleNumber(scheme.appearance))
     }
 
     var body: some View {
@@ -198,8 +231,9 @@ private struct ResetCreditRowView: View {
                 Text("\(number)")
                     .font(.system(size: 10.5, weight: .semibold))
                     .monospacedDigit()
+                    .foregroundStyle(numberColor)
                     .frame(width: 20, height: 20)
-                    .background(Circle().fill(.primary.opacity(0.12)))
+                    .background(Circle().fill(circleFill))
                 if !isLast {
                     Rectangle().fill(.primary.opacity(0.18))
                         .frame(width: 1.5)

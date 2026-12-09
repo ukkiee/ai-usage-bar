@@ -50,6 +50,13 @@ public struct ResetCreditItem: Equatable, Sendable, Identifiable {
     }
 }
 
+extension Array where Element == ResetCreditItem {
+    /// The resets these rows hold together; Int.max once the sum overflows.
+    var resetCount: Int {
+        reduce(0) { total, item in total.addingReportingOverflow(item.count).overflow ? Int.max : total + item.count }
+    }
+}
+
 /// What came of the latest claim on an Account.
 public enum ResetClaimOutcome: Equatable, Sendable {
     /// Reset, or the same request was already reset.
@@ -90,15 +97,21 @@ public enum ResetClaimOutcome: Equatable, Sendable {
 }
 
 /// An Account's Reset Credit rows and its claim, as the panel draws them.
-/// Never saved: after a restart a Codex list is read again when opened and
-/// Claude's grants at the first refresh.
+/// Never saved: after a restart a Codex list and Claude's grants are read
+/// again at the first refresh.
 public struct ResetCreditList: Equatable, Sendable {
-    /// nil until read: a Codex list until the line is first opened, Claude's
-    /// grants until their first read. Claude's are also nil while unknown.
+    /// nil until read: a Codex list until its first read that works (a
+    /// refresh's or the line's), Claude's grants until their first read.
+    /// Claude's are also nil while unknown. A Codex list stays when a later
+    /// read of it fails.
     public var items: [ResetCreditItem]?
-    /// Codex's list is being read.
+    /// A read of Codex's list that opening the line (or a claim) started is
+    /// out. A refresh's read leaves it off.
     public var isLoading = false
-    /// The latest read of Codex's list failed.
+    /// The latest read of Codex's list that opening the line (or a claim)
+    /// started failed, and no read has worked since. `items` keeps the list
+    /// from before for the chip's step; the popover shows the failure, not
+    /// its rows.
     public var loadFailed = false
     /// The credit whose claim is out or waiting to go; every "사용" of the
     /// Account is off meanwhile.
@@ -164,6 +177,13 @@ enum ResetClaimRules {
     static let listKeptFor: TimeInterval = 15 * 60
     /// Claude's grants are asked for at most this often per Account.
     static let grantInterval: TimeInterval = 60 * 60
+    /// Codex's list is read again with no line opened this long after its
+    /// last whole read.
+    static let listReadInterval: TimeInterval = 60 * 60
+    /// The least time between two asks for one Codex list with no line
+    /// opened, and how soon one that failed or disagrees with the count is
+    /// asked for again.
+    static let listRetryInterval: TimeInterval = 15 * 60
 
     /// What the status says on its own; nil for a 2xx, whose body says. Any
     /// status other than 401 and 403 (429, 5xx, an unexpected 4xx) leaves

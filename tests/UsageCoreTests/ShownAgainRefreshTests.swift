@@ -58,7 +58,7 @@ private final class BlockOneKeychainRead: KeychainReader, @unchecked Sendable {
         #expect(sent(refreshToken: "spent") == 0)
         #expect(state.requests(to: EngineStateTests.tokenURL) == 0)
         #expect(state.requests(bearer: old) == 0)
-        #expect(state.requests(bearer: new) == 1)
+        #expect(state.limitReads(bearer: new) == 1)
         #expect(m.terminal.requests.isEmpty)
         #expect(state.account(shown, ".codex")?.problem == nil)
     }
@@ -91,13 +91,13 @@ private final class BlockOneKeychainRead: KeychainReader, @unchecked Sendable {
         m.http.reply(to: Codex.usageURL, body: Fixture.capturedBody("codex-usage-1.json"))
         let engine = UsageEngine(environment: m.environment)
         let before = await engine.refresh()
-        #expect(state.requests(bearer: "shown") == 1)
+        #expect(state.limitReads(bearer: "shown") == 1)
 
         try state.hide(".codex-b", false)
         let after = await engine.settingsChanged()
 
-        #expect(state.requests(bearer: "shown") == 2)
-        #expect(state.requests(bearer: "hidden") == 1)
+        #expect(state.limitReads(bearer: "shown") == 2)
+        #expect(state.limitReads(bearer: "hidden") == 1)
         #expect(after.lastRefreshAt != nil)
         #expect(after.lastRefreshAt != before.lastRefreshAt || m.clock.now() == before.lastRefreshAt)
     }
@@ -126,8 +126,8 @@ private final class BlockOneKeychainRead: KeychainReader, @unchecked Sendable {
         _ = try await m.finish(refresh, "the refresh and the one after it")
 
         #expect(state.requests(bearer: old) == 0)
-        #expect(state.requests(bearer: new) == 1)
-        #expect(state.requests(bearer: "shown") == 2)
+        #expect(state.limitReads(bearer: new) == 1)
+        #expect(state.limitReads(bearer: "shown") == 2)
     }
 
     // MARK: R12-2: shown during the discovery of another Account shown again
@@ -162,7 +162,7 @@ private final class BlockOneKeychainRead: KeychainReader, @unchecked Sendable {
 
         #expect(m.requests(to: EngineStateTests.tokenURL).count == 0)
         #expect(state.requests(bearer: old) == 0)
-        #expect(state.requests(bearer: new) == 1)
+        #expect(state.limitReads(bearer: new) == 1)
     }
 
     // MARK: R12-1: a spent token another home still holds
@@ -338,9 +338,12 @@ private final class BlockOneKeychainRead: KeychainReader, @unchecked Sendable {
         m.http.reply(to: Codex.usageURL, body: Fixture.capturedBody("codex-usage-1.json"))
         m.http.reply(to: Claude.usageURL, body: Fixture.capturedBody("claude-usage-1.json"))
         m.http.reply(to: Credits.claudeGrants, body: Fixture.capturedBody("claude-reset-grants.json"))
-        m.http.reply(to: Credits.codexList, .stall(m.clock))
         let engine = UsageEngine(environment: m.environment)
+        // The first refresh reads the list too (reset-highlight spec 4.4);
+        // only the reads after it wait.
         _ = await engine.refresh()
+        let oldReadsBefore = listReads(bearer: "old")
+        m.http.reply(to: Credits.codexList, .stall(m.clock))
         let gate = Box<Bool>()
         let resume = DispatchSemaphore(value: 0)
         let machine = m
@@ -379,7 +382,7 @@ private final class BlockOneKeychainRead: KeychainReader, @unchecked Sendable {
         _ = try await m.finish(reopened, "reopened list ended")
         // The first opening goes out on the login the latest refresh had
         // found (spec 4.15); each login is asked once.
-        #expect(listReads(bearer: "old") <= 1)
+        #expect(listReads(bearer: "old") - oldReadsBefore <= 1)
         #expect(listReads(bearer: "new") == 1)
     }
 }

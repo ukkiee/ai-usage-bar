@@ -64,6 +64,9 @@ public actor UsageEngine {
     private var grantsAskedAt: [String: TimeInterval] = [:]
     /// When each Codex Account's credit list was last read whole (uptime).
     private var creditListReadAt: [String: TimeInterval] = [:]
+    /// When each Codex Account's credit list was last asked for (uptime),
+    /// whether the answer came or not: only a read that went out counts.
+    private var creditListAskedAt: [String: TimeInterval] = [:]
     /// Each Claude Account's organization, which a claim is addressed to.
     /// Kept for the run only, never on disk, and only for the login it was read with.
     private var organizations: [String: String] = [:]
@@ -167,6 +170,7 @@ public actor UsageEngine {
             // 2. credentials and 3. limits
             await read(Set(accounts.map(\.id)).subtracting(shownAgain))
             await readDueResetGrants()
+            await readDueCreditLists()
             // 4. token ledger, by the logins the limit reads used: renewed, or
             // read again after a CLI wrote a new one meanwhile, so the round's
             // limits and tokens belong to the same login.
@@ -547,6 +551,7 @@ public actor UsageEngine {
         unverified[id] = nil
         grantsAskedAt[id] = nil
         creditListReadAt[id] = nil
+        creditListAskedAt[id] = nil
         creditReads[id, default: 0] += 1
         updateCredits(id) { account in
             let claiming = account.resetCreditList.claimingID
@@ -688,9 +693,7 @@ public actor UsageEngine {
         }
         for result in results where result.asked && isLatest(result.id, serial: result.serial, login: result.login) {
             updateCredits(result.id) { account in
-                account.resetCredits = result.items.map { items in
-                    items.reduce(0) { total, item in total.addingReportingOverflow(item.count).overflow ? Int.max : total + item.count }
-                }
+                account.resetCredits = result.items?.resetCount
                 account.resetCreditList.items = result.items
             }
         }
@@ -698,12 +701,13 @@ public actor UsageEngine {
     }
 
     /// Opening an Account's Reset Credit line. Codex's list is read unless one
-    /// read within 15 minutes is at hand; Claude's rows come with its grants,
-    /// so nothing is asked for. A Hidden Account is never asked.
+    /// read within 15 minutes is at hand and no read failed since; Claude's
+    /// rows come with its grants, so nothing is asked for. A Hidden Account is
+    /// never asked.
     public func loadResetCredits(_ id: String) async -> Snapshot {
         guard let account = accounts.first(where: { $0.id == id }), account.provider == .codex, !account.isHidden,
               !account.resetCreditList.isLoading, case .codex(let auth)? = logins[id] else { return snapshot }
-        if let readAt = creditListReadAt[id], account.resetCreditList.items != nil,
+        if let readAt = creditListReadAt[id], account.resetCreditList.items != nil, !account.resetCreditList.loadFailed,
            environment.clock.uptime() - readAt < ResetClaimRules.listKeptFor {
             return snapshot
         }
@@ -711,22 +715,67 @@ public actor UsageEngine {
         return snapshot
     }
 
-    private func readCreditList(_ id: String, auth: CodexAuth) async {
+    /// Codex's list is read with no line opened, so the chip knows what the
+    /// count alone does not. An Account is due at the first refresh of a run,
+    /// an hour after its last whole read, or 15 minutes after its last ask
+    /// while it has no list or its list disagrees with the usage answer's
+    /// count; never more than once in 15 minutes. Only an Account with one or
+    /// more left and a Codex login is read. A read the line started that is
+    /// still out keeps the refresh's read from going (`readCreditList`).
+    private func readDueCreditLists() async {
+        let now = environment.clock.uptime()
+        let due: [(id: String, auth: CodexAuth)] = accounts.compactMap { account in
+            guard account.provider == .codex, !account.isHidden, !shownAgain.contains(account.id),
+                  account.problem != .loginExpired, let left = account.resetCredits, left > 0,
+                  case .codex(let auth)? = logins[account.id] else { return nil }
+            if let asked = creditListAskedAt[account.id], now - asked < ResetClaimRules.listRetryInterval { return nil }
+            guard let items = account.resetCreditList.items, let readAt = creditListReadAt[account.id] else {
+                return (account.id, auth)
+            }
+            guard items.resetCount != left || now - readAt >= ResetClaimRules.listReadInterval else { return nil }
+            return (account.id, auth)
+        }
+        await withTaskGroup(of: Void.self) { group in
+            for read in due {
+                group.addTask { await self.readCreditList(read.id, auth: read.auth, quietly: true) }
+            }
+        }
+    }
+
+    /// A quiet read (`readDueCreditLists`) shows neither "불러오는 중…" nor a
+    /// failure. A read that fails leaves the list as it was; one the line
+    /// started says it failed, and the popover shows that in place of the rows.
+    private func readCreditList(_ id: String, auth: CodexAuth, quietly: Bool = false) async {
+        // Checked as the read starts, not when it was chosen: the line may have
+        // started a read in between, and a quiet read started after it would
+        // take the rows from it, so the line's "불러오는 중…" would never end.
+        if quietly, accounts.first(where: { $0.id == id })?.resetCreditList.isLoading == true { return }
         let serial = startCreditRead(id)
         let login = Self.creditLogin(.codex(auth))
-        updateCredits(id) { $0.resetCreditList.isLoading = true; $0.resetCreditList.loadFailed = false }
-        publish()
+        if !quietly {
+            updateCredits(id) { $0.resetCreditList.isLoading = true; $0.resetCreditList.loadFailed = false }
+            publish()
+        }
         var items: [ResetCreditItem]?
         if mayAskCredits(id) {
+            creditListAskedAt[id] = environment.clock.uptime()
             items = await ResetCreditReads.codexList(auth: auth, environment: environment)
         }
         // A read started later, or for another login, owns the rows now.
         guard isLatest(id, serial: serial, login: login) else { return }
         if items != nil { creditListReadAt[id] = environment.clock.uptime() }
-        updateCredits(id) { account in
-            account.resetCreditList.isLoading = false
-            account.resetCreditList.items = items
-            account.resetCreditList.loadFailed = items == nil
+        if quietly {
+            guard let items else { return }
+            updateCredits(id) { account in
+                account.resetCreditList.items = items
+                account.resetCreditList.loadFailed = false
+            }
+        } else {
+            updateCredits(id) { account in
+                account.resetCreditList.isLoading = false
+                if let items { account.resetCreditList.items = items }
+                account.resetCreditList.loadFailed = items == nil
+            }
         }
         publish()
     }
