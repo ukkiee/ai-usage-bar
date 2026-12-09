@@ -10,17 +10,25 @@ struct CodexTokenRefresh {
     static let clientID = "app_EMoamEEZ73f0CkXaXp7hrann"
     /// Refresh when the token has this long or less left.
     static let margin: TimeInterval = 5 * 60
-
-    let environment: Environment
+    /// The token request's whole time limit, not only between packets.
+    static let requestTimeout: TimeInterval = 15
     /// How long to wait for Codex to let go of `auth.lock`. Codex holds it only
     /// to re-read, compare and write, never across a request.
-    var lockWait: TimeInterval = 2
+    static let defaultLockWait: TimeInterval = 2
+    /// The latest a refresh lets its home go (`RenewalGate.leave`), counted
+    /// from when it entered: the request, then the wait for `auth.lock`
+    /// before the save. The save itself is one local file write.
+    static let latestEnd = requestTimeout + defaultLockWait
+
+    let environment: Environment
+    var lockWait: TimeInterval = Self.defaultLockWait
 
     /// The login the limit read should use. A copy is never refreshed:
     /// refreshing a copy rotates the real login out from under it. `mayAsk` is
     /// the engine's check that the Account is not hidden by now; it is asked
     /// last, after the record is written, so nothing is awaited between it and
-    /// the request.
+    /// the request. A home being removed (`RenewalGate`) sends nothing; one
+    /// sent holds the removal's sign-out until its answer is saved or given up.
     ///
     /// A login whose rotation was lost comes back with an empty access token,
     /// which the limit read takes as an expired login without sending anything.
@@ -49,6 +57,13 @@ struct CodexTokenRefresh {
             lost.release(home: account.home, sent: refreshToken)
             return auth
         }
+        let gate = RenewalGate.shared
+        guard gate.enter(account.home) else {
+            lost.release(home: account.home, sent: refreshToken)
+            environment.log.log("codex \(account.home): token not refreshed while the Account is being removed")
+            return auth
+        }
+        defer { gate.leave(account.home) }
         guard let answer = await requestRefresh(account, refreshToken: refreshToken) else {
             lost.release(home: account.home, sent: refreshToken)
             return auth
@@ -149,7 +164,7 @@ struct CodexTokenRefresh {
             url: Self.url,
             headers: ["Content-Type": "application/x-www-form-urlencoded"],
             body: Data(body.utf8),
-            timeout: 15
+            timeout: Self.requestTimeout
         )
         let response: HTTPResponse
         do {

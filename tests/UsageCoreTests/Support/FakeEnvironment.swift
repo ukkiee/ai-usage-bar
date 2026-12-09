@@ -289,13 +289,22 @@ final class FakeProcessRunner: ProcessRunner, @unchecked Sendable {
     private let lock = NSLock()
     private var recorded: [ProcessRequest] = []
     var handler: @Sendable (ProcessRequest) throws -> ProcessResult = { _ in ProcessResult(exitCode: 0, stdout: Data()) }
+    /// When set, a run it refuses is a test issue, whatever `handler` is.
+    var allows: (@Sendable (ProcessRequest) -> Bool)? {
+        get { lock.withLock { allowed } }
+        set { lock.withLock { allowed = newValue } }
+    }
+    private var allowed: (@Sendable (ProcessRequest) -> Bool)?
 
     var runs: [ProcessRequest] { lock.withLock { recorded } }
 
     func run(_ request: ProcessRequest) async throws -> ProcessResult {
-        let handler = lock.withLock { () -> @Sendable (ProcessRequest) throws -> ProcessResult in
+        let (handler, allows) = lock.withLock { () -> (@Sendable (ProcessRequest) throws -> ProcessResult, (@Sendable (ProcessRequest) -> Bool)?) in
             recorded.append(request)
-            return self.handler
+            return (self.handler, allowed)
+        }
+        if let allows, !allows(request) {
+            Issue.record("the app ran a process it may not: \(request.executable) \(request.arguments)")
         }
         return try handler(request)
     }

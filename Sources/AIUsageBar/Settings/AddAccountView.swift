@@ -212,7 +212,7 @@ struct AddAccountNameView: View {
                     .font(.system(size: 14))
                     .focused($nameFocused)
             ), isFocused: nameFocused) { EmptyView() }
-                .disabled(sheet.phase == .running)
+                .disabled(sheet.phase == .running || sheet.phase == .clearingLeftoverLogin)
             if !sheet.hint.isEmpty {
                 Text(sheet.hint).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 8)
@@ -223,10 +223,10 @@ struct AddAccountNameView: View {
             if case .failed(let reason) = sheet.phase {
                 WarningText(text: reason).padding(.top, 8)
             }
-            if sheet.waitsForEarlierFlow {
+            if let waiting {
                 HStack(spacing: 6) {
                     ActivitySpinner()
-                    Text(AddAccountSheet.earlierFlowText).font(.caption).foregroundStyle(.secondary)
+                    Text(waiting).font(.caption).foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
                 .padding(.top, 8)
@@ -235,11 +235,17 @@ struct AddAccountNameView: View {
             Button(AddAccountScreens.continueTitle, action: actions.logIn)
                 .buttonStyle(SheetButtonStyle(prominent: true))
                 .keyboardShortcut(.defaultAction)
-                .disabled(!sheet.canLogIn || sheet.phase == .running || sheet.waitsForEarlierFlow)
+                .disabled(!sheet.canLogIn || sheet.phase == .running || waiting != nil)
                 .padding(.top, 16)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .preference(key: SubscreenOwnsTitle.self, value: true)
+    }
+
+    /// What the press waits for before anything is made, with "계속" off.
+    private var waiting: String? {
+        if sheet.phase == .clearingLeftoverLogin { return AddAccountSheet.clearingLeftoverText }
+        return sheet.waitsForEarlierFlow ? AddAccountSheet.earlierFlowText : nil
     }
 }
 

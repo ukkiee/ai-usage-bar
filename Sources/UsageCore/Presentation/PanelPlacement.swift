@@ -90,22 +90,55 @@ public struct PanelPlacement: Equatable, Sendable {
     /// The item and the visible frame of the screen under it, as the panel
     /// opening from `click` should hang. The item's window reports one
     /// screen (`itemScreen`), but the system draws the item in every
-    /// screen's menu bar at the same distance from that screen's right and top
-    /// edges; a click on another screen's copy opens the panel there, under
-    /// that copy as a whole, wherever in it the click landed. A click on no
-    /// screen (or none at all) leaves the item where its window has it.
+    /// screen's menu bar; a click on another screen's copy opens the panel
+    /// there, under that copy as a whole, wherever in it the click landed.
+    /// That copy is where `seen` last saw the item on that screen, with the
+    /// item's width now and the right edge it had there. Never seen there, it
+    /// is taken at the same distance from that screen's right and top edges,
+    /// which holds only while both menu bars hold the same items to its right.
+    /// A click on no screen (or none at all) leaves the item where its window
+    /// has it.
     public static func itemPlace(
         item: CGRect,
         itemScreen: (frame: CGRect, visible: CGRect),
         screens: [(frame: CGRect, visible: CGRect)],
-        click: CGPoint?
+        click: CGPoint?,
+        seen: ItemSightings = ItemSightings()
     ) -> (item: CGRect, visible: CGRect) {
         guard let click, !holds(itemScreen.frame, click),
               let clicked = screens.first(where: { holds($0.frame, click) }) else {
             return (item, itemScreen.visible)
         }
+        if let last = seen.lastSeen(onScreen: clicked.frame) {
+            // A status item keeps its right edge as its title changes width.
+            return (CGRect(x: last.maxX - item.width, y: last.minY, width: item.width, height: item.height), clicked.visible)
+        }
         let copy = item.offsetBy(dx: clicked.frame.maxX - itemScreen.frame.maxX, dy: clicked.frame.maxY - itemScreen.frame.maxY)
         return (copy, clicked.visible)
+    }
+
+    /// Where the item's window was last seen on each screen, by the screen's
+    /// frame. The window sits in one screen's menu bar at a time and moves to
+    /// another's as that one becomes active; the menu bars can hold different
+    /// items, so the item is not at the same place on every screen.
+    public struct ItemSightings: Equatable, Sendable {
+        private struct Sighting: Equatable, Sendable {
+            var screen: CGRect
+            var item: CGRect
+        }
+
+        private var sightings: [Sighting] = []
+
+        public init() {}
+
+        public mutating func saw(_ item: CGRect, onScreen screen: CGRect) {
+            sightings.removeAll { $0.screen == screen }
+            sightings.append(Sighting(screen: screen, item: item))
+        }
+
+        public func lastSeen(onScreen screen: CGRect) -> CGRect? {
+            sightings.last { $0.screen == screen }?.item
+        }
     }
 
     /// The top edge counts, as in `PanelClickMap`: a click pushed to the top

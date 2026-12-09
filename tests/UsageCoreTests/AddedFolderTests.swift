@@ -133,13 +133,18 @@ import Testing
     // MARK: removing
 
     @Test func removingAnAddedFolderTakesItOffTheListAndLeavesTheFolder() async throws {
-        let kept = makeKeptCodex()
+        // Outside the home: a folder that never goes to the Trash, so taken
+        // off with "로그아웃 없이 제거" it is forgotten with its login left.
+        let kept = machine.root + "/elsewhere/codex-kept"
+        try FileManager.default.createDirectory(atPath: kept, withIntermediateDirectories: true)
+        machine.writeJSON(Codex.auth(token: "kept", refreshToken: "kept-refresh", accountID: "kept"), to: kept + "/auth.json")
         try store.update { $0.addFolder(kept) }
         let engine = UsageEngine(environment: machine.environment)
         let account = try #require(await engine.refresh().accounts.first { $0.id == kept })
         try store.update { $0.setName("my backup", for: kept) }
 
-        #expect(AccountRemoval(environment: machine.environment).remove(account, trash: false, trasher: FakeTrash()) == .removed)
+        #expect(AccountRemoval(environment: machine.environment).removeWithoutSignOut(account, trasher: FakeTrash()) == .removed)
+        #expect(machine.processes.runs.isEmpty)
         let snapshot = await engine.rediscover()
 
         #expect(snapshot.accounts.map(\.name) == ["claude", "claude-sub", "codex"])

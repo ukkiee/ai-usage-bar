@@ -11,7 +11,7 @@ import Testing
 
     /// A login whose CLI runs on in `home` until cancelled.
     func holdLogin(in home: String) async throws -> (Task<CLILoginOutcome, Never>, Environment) {
-        m.installCommand("codex", in: "/opt/homebrew/bin")
+        FakeSignOutCLI(m).install([.codex])
         let terminals = FakeLoginTerminal(clock: m.clock)
         terminals.hangs = true
         var env = m.environment
@@ -36,12 +36,12 @@ import Testing
         let trash = FakeTrash()
 
         #expect(!removal.mayRemove(real, loginFolder: nil))
-        #expect(removal.remove(real, trash: true, trasher: trash) == .failed(RemovalConfirmation.loggingIn))
-        #expect(removal.remove(real, trash: false, trasher: trash) == .failed(RemovalConfirmation.loggingIn))
+        #expect(await removal.remove(real, trasher: trash) == .loggingIn)
+        #expect(m.processes.runs.isEmpty)
         #expect(trash.trashed.isEmpty)
         #expect(SettingsStore(environment: env).load() == before)
         #expect(removal.mayRemove(work, loginFolder: nil))
-        #expect(removal.remove(work, trash: true, trasher: trash) == .removed)
+        #expect(await removal.remove(work, trasher: trash) == .removed)
         #expect(trash.trashed == [work.home])
         login.cancel()
         _ = await login.value
@@ -60,10 +60,10 @@ import Testing
         let trash = FakeTrash()
 
         #expect(!removal.mayRemove(outer, loginFolder: nil))
-        #expect(removal.remove(outer, trash: true, trasher: trash) == .failed(RemovalConfirmation.loggingIn))
+        #expect(await removal.remove(outer, trasher: trash) == .loggingIn)
         #expect(trash.trashed.isEmpty)
         #expect(FileManager.default.fileExists(atPath: m.path(".codex-outer/inner")))
-        #expect(removal.remove(work, trash: true, trasher: trash) == .removed)
+        #expect(await removal.remove(work, trasher: trash) == .removed)
         #expect(trash.trashed == [work.home])
         login.cancel()
         _ = await login.value

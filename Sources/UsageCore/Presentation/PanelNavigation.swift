@@ -53,7 +53,26 @@ public enum PanelLogin: Hashable, Sendable {
 /// opening starts.
 public struct PanelNavigation: Equatable, Sendable {
     /// From the usage screen to the screen shown. Never empty.
-    public private(set) var path: [PanelScreen] = [.usage]
+    public private(set) var path: [PanelScreen] = [.usage] {
+        // A card lives only as long as the screen it is drawn on is shown:
+        // any move off it (‹, ⌘,, the card's 확인, a login screen on top, the
+        // next opening's `reopen`) loses the card, so both records go. A
+        // later screen of the same id is drawn afresh, without the card.
+        didSet {
+            if let id = removalOnScreen, screen != .account(id) { removalOnScreen = nil }
+            if let held = heldRemoval, screen != .account(held) { heldRemoval = nil }
+        }
+    }
+    /// The Account whose removal was started from the card of the screen
+    /// shown, while that screen stays shown and the removal runs. Only that
+    /// screen has a card to show how the removal ended.
+    public private(set) var removalOnScreen: String?
+    /// The Account screen kept on after its removal forgot the Account
+    /// because its card still has something to say
+    /// (`RemovalResult.holdsAccountScreen`, app-login spec 4.5): the
+    /// discovery that no longer lists the Account leaves it up until the user
+    /// closes the card.
+    public private(set) var heldRemoval: String?
     /// The last move went deeper: the new screen slides in from the right.
     /// False after a move back, when the old screen leaves to the right.
     public private(set) var isForward = true
@@ -70,6 +89,35 @@ public struct PanelNavigation: Equatable, Sendable {
     public init() {}
 
     public var screen: PanelScreen { path.last ?? .usage }
+
+    /// "제거" (or "로그아웃 없이 제거") was pressed on the card of `id`'s
+    /// screen.
+    public mutating func removalStarted(_ id: String) {
+        guard screen == .account(id) else { return }
+        removalOnScreen = id
+    }
+
+    /// A removal of `id` ended. Its screen is held only when the result
+    /// asks for it and the card it was started from is still in sight: a
+    /// closed panel shows no card (app-login spec 4.12-7), and a screen moved
+    /// away from, or opened again since, has none. Without its card the
+    /// screen would leave the forgotten Account's fields on, so the list
+    /// takes it as it takes every other gone Account.
+    public mutating func removalEnded(_ id: String, _ result: RemovalResult, panelOpen: Bool) {
+        guard removalOnScreen == id else { return }
+        removalOnScreen = nil
+        guard panelOpen, result.holdsAccountScreen else { return }
+        heldRemoval = id
+    }
+
+    /// The card a removal ended on was closed ("확인", Return, Esc): the
+    /// settings screen, the one the Account screen was opened from.
+    public mutating func closeRemovalEnding(_ id: String) {
+        guard screen == .account(id) else { return }
+        isForward = false
+        path = Array(path.prefix { $0 != .account(id) })
+        if path.isEmpty { path = [.usage, .settings] }
+    }
 
     /// "‹ 뒤로" is there on every screen but the usage screen.
     public var canGoBack: Bool { path.count > 1 }
@@ -181,8 +229,10 @@ public struct PanelNavigation: Equatable, Sendable {
     /// login ends, so its progress and 취소 stay in reach; the gone screens on
     /// its way back go.
     public mutating func keepAccounts(_ ids: Set<String>, running: PanelLogin?) {
+        let held = heldRemoval
         let gone: (PanelScreen) -> Bool = { screen in
             guard screen != running?.screen else { return false }
+            if let held, screen == .account(held) { return false }
             switch screen {
             case .account(let id), .relogin(let id): return !ids.contains(id)
             default: return false
@@ -200,4 +250,11 @@ public struct PanelNavigation: Equatable, Sendable {
             path = Array(path.prefix { !gone($0) })
         }
     }
+}
+
+extension RemovalResult {
+    /// The Account is forgotten, so the next discovery no longer lists it,
+    /// yet the card has a line to show: its screen and card stay until the
+    /// user closes the card, whose one button is "확인" (app-login spec 4.5).
+    public var holdsAccountScreen: Bool { forgetsAccount && failureText != nil }
 }

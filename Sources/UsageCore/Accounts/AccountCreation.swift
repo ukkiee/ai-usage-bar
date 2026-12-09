@@ -155,6 +155,9 @@ public struct AddAccountSheet: Equatable, Sendable {
         case editing
         /// The CLI is running: "브라우저에서 로그인을 마쳐 주세요" and 취소.
         case running
+        /// A login left under the folder's name is being signed out before
+        /// anything is made (spec 4.8): "이전 로그인을 정리하는 중…", "계속" off.
+        case clearingLeftoverLogin
         case failed(String)
     }
 
@@ -172,6 +175,10 @@ public struct AddAccountSheet: Equatable, Sendable {
     public static let planChanged = "폴더 상태가 바뀌었어요. 확인하고 다시 눌러 주세요"
     /// Under the name while a press waits for the try before to end.
     public static let earlierFlowText = "이전 시도를 정리하는 중…"
+    /// Under the name while a login left at the path is signed out (spec 4.8).
+    public static let clearingLeftoverText = "이전 로그인을 정리하는 중…"
+    /// The sign-out of a left login did not count: no CLI login starts.
+    public static let leftoverNotCleared = "이전 로그인을 지우지 못했어요"
 
     public static func commandMissing(_ provider: Provider) -> String { provider.rawValue + " 명령을 찾지 못했어요" }
 
@@ -490,6 +497,15 @@ public struct AccountCreation: Sendable {
     /// appeared while the press was checked refuses it. A folder the plan makes
     /// needs no look, since making it fails when anything is there by then.
     /// What appears between this look and the first link is not seen.
+    /// Whether a new Claude Account's path holds a login left behind with no
+    /// folder (spec 4.8): nothing is at the path, and Claude's Keychain has,
+    /// or may have, an item under the path as written. Codex keeps its login
+    /// only in the folder, so it never has one.
+    public func leftoverLogin(_ plan: AccountCreationPlan) async -> Bool {
+        guard plan.provider == .claude, plan.createsFolder, environment.files.presence(atPath: plan.folder) == .absent else { return false }
+        return await ClaudeCredentialStore(environment: environment).keychainMayHoldLogin(home: plan.folder)
+    }
+
     public func refusalBeforeMaking(_ plan: AccountCreationPlan, accounts: [AccountSnapshot]) -> String? {
         plan.createsFolder ? nil : loginRefusal(folder: plan.folder, accounts: accounts)?.message
     }
@@ -550,8 +566,10 @@ public final class MadeFolder: Equatable, @unchecked Sendable {
     public static func == (lhs: MadeFolder, rhs: MadeFolder) -> Bool { lhs === rhs }
 
     /// What is at `path` right after it was made, or nil when that is a link,
-    /// not a folder, or a folder that already holds something.
-    static func open(_ path: String) -> MadeFolder? {
+    /// not a folder, or a folder that already holds something. `holding`: a
+    /// folder made by someone else for the flow (`claude auth logout` remakes
+    /// one with `.claude.json` and `backups`) may hold things.
+    static func open(_ path: String, holding: Bool = false) -> MadeFolder? {
         let parent = Darwin.open((path as NSString).deletingLastPathComponent, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard parent >= 0 else { return nil }
         let descriptor = openat(parent, (path as NSString).lastPathComponent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
@@ -560,7 +578,7 @@ public final class MadeFolder: Equatable, @unchecked Sendable {
             return nil
         }
         var info = stat()
-        guard fstat(descriptor, &info) == 0, names(in: descriptor)?.isEmpty == true else {
+        guard fstat(descriptor, &info) == 0, let names = names(in: descriptor), holding || names.isEmpty else {
             Darwin.close(descriptor)
             Darwin.close(parent)
             return nil
@@ -708,6 +726,20 @@ public final class NewAccountFolder: AccountFolderMaker, @unchecked Sendable {
     private var told = false
     private var lastOutcome: CLILoginOutcome = .cancelled
     private var groupsEnded = true
+    /// The folder a sign-out of a left login made at the plan's path, which
+    /// `createDirectory` uses in place of making one.
+    private var signedOut: MadeFolder?
+
+    /// What clearing a left login before the folder is made came to.
+    public enum LeftoverLogin: Equatable, Sendable {
+        /// None was there: the plan goes on as it was.
+        case none
+        /// Signed out. The folder the CLI made, if any, is this flow's own.
+        case cleared
+        /// Not signed out: no CLI login may start. `trashed`: the folder the
+        /// sign-out made went to the Trash.
+        case notCleared(SignOutFailure, trashed: Bool)
+    }
 
     public init(creation: AccountCreation, maker: any AccountFolderMaker = LocalAccountFolderMaker()) {
         self.creation = creation
@@ -728,6 +760,14 @@ public final class NewAccountFolder: AccountFolderMaker, @unchecked Sendable {
     /// `UnconfirmedFolder`, before any link.
     public func createDirectory(atPath path: String) throws {
         lock.withLock { prepared = nil }
+        // A sign-out made the folder in place of this one: it is used as made.
+        if let signedOut = lock.withLock({ signedOut }), signedOut.path == path, signedOut.isAtItsPath() {
+            lock.withLock {
+                made = signedOut
+                prepared = Prepared(path: path, identity: signedOut.identity, follows: false)
+            }
+            return
+        }
         try base.createDirectory(atPath: path)
         guard let opened = MadeFolder.open(path) else { throw UnconfirmedFolder() }
         lock.withLock {
@@ -762,6 +802,52 @@ public final class NewAccountFolder: AccountFolderMaker, @unchecked Sendable {
 
     private func identityNow(of prepared: Prepared) -> FolderIdentity? {
         prepared.follows ? FolderIdentity.following(prepared.path) : base.folderIdentity(atPath: prepared.path)
+    }
+
+    /// Before anything of `plan` is made: a login left at its path
+    /// (`AccountCreation.leftoverLogin`) is signed out through
+    /// `claude auth logout` and counted the way a removal counts it
+    /// (`CLISignOut`). `clearing` is told just before the CLI runs.
+    ///
+    /// The CLI remakes the missing folder. Signed out, that folder is the
+    /// flow's, made by it: the usual rule moves it to the Trash if the flow
+    /// ends without a login. Not signed out, it goes to the Trash at once when
+    /// no login file is anywhere in it; the Keychain is not asked, since the
+    /// item it may name was there before the flow.
+    public func clearLeftoverLogin(before plan: AccountCreationPlan, clearing: @Sendable () async -> Void = {}) async -> LeftoverLogin {
+        guard await creation.leftoverLogin(plan) else { return .none }
+        await clearing()
+        let path = plan.folder
+        let log = creation.environment.log
+        switch await CLISignOut(environment: creation.environment).run(.claude, home: path) {
+        case .signedOut:
+            if let folder = MadeFolder.open(path, holding: true) {
+                lock.withLock {
+                    signedOut = folder
+                    made = folder
+                }
+            }
+            return .cleared
+        case .failed(let failure):
+            // No CLI login starts in this flow after a sign-out that did not count.
+            lock.withLock { ending = true }
+            guard let folder = MadeFolder.open(path, holding: true) else { return .notCleared(failure, trashed: false) }
+            let trashed = FolderLogins.shared.whileHeld { held -> Bool in
+                guard folder.isAtItsPath(), !held.contains(where: { $0.lowercased() == path.lowercased() }) else { return false }
+                guard case .looked = folder.lookInside() else {
+                    log.log("add account: \(path) kept after the sign-out failed, a login file may be there")
+                    return false
+                }
+                do {
+                    try base.trashFolder(atPath: path)
+                    return true
+                } catch {
+                    log.log("add account: \(path) kept after the sign-out failed: \(error)")
+                    return false
+                }
+            }
+            return .notCleared(failure, trashed: trashed)
+        }
     }
 
     /// A CLI run of the flow is about to start. A switch takes its run before
@@ -1046,5 +1132,47 @@ enum AccountLogins {
         if await mayHoldLogin(.codex, home: home, environment: environment) { return .codex }
         if await mayHoldLogin(.claude, home: home, environment: environment) { return .claude }
         return nil
+    }
+}
+
+/// "이전 로그인을 정리하는 중…" on the name screen (app-login spec 4.8) belongs
+/// to the press that started that sign-out. The name screen keeps one press at
+/// a time: a press it let go (the screen left, a new form, "다시 로그인", an
+/// edit, another press) changes no sheet when its sign-out starts or ends, so
+/// a later screen never shows it with its name field and "계속" off.
+public struct LeftoverClearingScreen: Sendable {
+    private var press: UUID?
+    /// What the press's sheet showed before its sign-out started.
+    private var before: AddAccountSheet.Phase?
+
+    public init() {}
+
+    /// A press of "계속" on the form shown now. Any earlier press is let go.
+    public mutating func begin() -> UUID {
+        let id = UUID()
+        press = id
+        before = nil
+        return id
+    }
+
+    /// The press in hand is let go: its task stops and its form may be gone.
+    public mutating func letGo() {
+        press = nil
+        before = nil
+    }
+
+    /// The sign-out of `press` started. `form` is the name screen's form now.
+    public mutating func started(_ press: UUID, on form: inout NewAccountForm) {
+        guard press == self.press, form.sheet.phase != .clearingLeftoverLogin else { return }
+        before = form.sheet.phase
+        form.setPhase(.clearingLeftoverLogin)
+    }
+
+    /// The sign-out of `press` ended, whichever way: the sheet shows again what
+    /// it showed before, unless something else took its phase meanwhile.
+    public mutating func ended(_ press: UUID, on form: inout NewAccountForm) {
+        guard press == self.press, let shown = before else { return }
+        before = nil
+        if form.sheet.phase == .clearingLeftoverLogin { form.setPhase(shown) }
     }
 }

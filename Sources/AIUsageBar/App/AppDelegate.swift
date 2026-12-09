@@ -17,6 +17,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let liveEnvironment: UsageCore.Environment
     /// False when `main` could not make or open the state folder's lock.
     private let renewsLogins: Bool
+    /// Accounts whose removal has not ended, by id: their screen offers no
+    /// second one meanwhile, the panel closed and opened again included.
+    private var removing: Set<String> = []
 
     init(environment: UsageCore.Environment, renewsLogins: Bool) {
         liveEnvironment = environment
@@ -149,18 +152,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AccountRemoval.loginFolder(running: addAccount?.running, newAccountFolder: addAccount?.sheet?.plan?.folder, accounts: state.snapshot.accounts)
     }
 
-    /// "계정 제거": the Account goes from the list, the menu bar, the totals
-    /// and the chart once discovery runs again without it.
-    private func removeAccount(_ id: String, trash: Bool) -> String? {
-        guard let environment, let settings, let engine, let account = account(id) else { return nil }
-        switch AccountRemoval(environment: environment).remove(account, trash: trash, trasher: SystemFolderTrash(), loginFolder: loginFolder) {
-        case .removed:
-            state.settings = settings.load()
-            Task { _ = await engine.rediscover() }
-            return nil
-        case .failed(let message):
-            return message
+    /// "계정 제거": the folder signed out and moved to the Trash, then the
+    /// Account goes from the list, the menu bar, the totals and the chart once
+    /// discovery runs again without it. The removal runs in a task of its own,
+    /// so the panel closing does not stop it; a failure nobody sees then is in
+    /// the log. `signsOut` false: "로그아웃 없이 제거", offered once a
+    /// sign-out failed. The home stays closed to login renewals until the
+    /// Accounts are found again without it: a refresh round that found it
+    /// before the removal would otherwise renew its login afterwards.
+    private func removeAccount(_ id: String, signsOut: Bool = true) async -> RemovalResult? {
+        guard let environment, let account = account(id), !removing.contains(id) else { return nil }
+        removing.insert(id)
+        defer { removing.remove(id) }
+        RenewalGate.shared.close(account.home)
+        let removal = AccountRemoval(environment: environment)
+        let loginFolder = loginFolder
+        let result = await Task {
+            signsOut
+                ? await removal.remove(account, trasher: SystemFolderTrash(), loginFolder: loginFolder)
+                : removal.removeWithoutSignOut(account, trasher: SystemFolderTrash(), loginFolder: loginFolder)
+        }.value
+        if result != .removed { environment.log.log("removal: \(account.home): \(result)") }
+        // Before the Account is forgotten: the discovery that drops it must
+        // find its screen held already.
+        panel?.removalEnded(id, result)
+        let rediscovery = result.forgetsAccount ? forgetRemovedAccount(account) : nil
+        Task {
+            await rediscovery?.value
+            RenewalGate.shared.open(account.home)
         }
+        return result
+    }
+
+    /// Every removal that forgets an Account ends here: the settings read
+    /// again, the Accounts found again without it, and its share out of the
+    /// token ledger (app-login spec 4.9). An Account merely missing from a
+    /// discovery never comes here, so the ledger keeps its share.
+    @discardableResult
+    private func forgetRemovedAccount(_ account: AccountSnapshot) -> Task<Void, Never>? {
+        guard let settings, let engine else { return nil }
+        state.settings = settings.load()
+        return Task { _ = await engine.accountRemoved(account.id) }
     }
 
     private func settingsActions() -> SettingsActions {
@@ -195,9 +227,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             mayRemove: { [weak self] id in
                 guard let self, let environment = self.environment, let account = self.account(id) else { return false }
-                return AccountRemoval(environment: environment).mayRemove(account, loginFolder: self.loginFolder)
+                return !self.removing.contains(id) && AccountRemoval(environment: environment).mayRemove(account, loginFolder: self.loginFolder)
             },
-            remove: { [weak self] id, trash in self?.removeAccount(id, trash: trash) }
+            remove: { [weak self] id in await self?.removeAccount(id) },
+            removeWithoutSignOut: { [weak self] id in await self?.removeAccount(id, signsOut: false) }
         )
     }
 }

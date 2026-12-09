@@ -205,12 +205,13 @@ final class LateCleanupTerminal: TerminalLauncher, TerminalSession, TerminalExit
         machine.symlink(".codex-alias", to: machine.path(".codex-other"))
         let removal = AccountRemoval(environment: machine.environment)
         let trash = FakeTrash()
+        FakeSignOutCLI(machine).install([.codex])
 
         #expect(!removal.mayRemove(real, loginFolder: nil))
-        #expect(removal.remove(real, trash: true, trasher: trash) == .failed(RemovalConfirmation.loggingIn))
+        #expect(await removal.remove(real, trasher: trash) == .loggingIn)
         #expect(trash.trashed.isEmpty)
         #expect(FileManager.default.fileExists(atPath: machine.path(".codex-real")))
-        #expect(removal.remove(work, trash: true, trasher: trash) == .removed)
+        #expect(await removal.remove(work, trasher: trash) == .removed)
         #expect(trash.trashed == [work.home])
         held.cancel()
         _ = await held.value

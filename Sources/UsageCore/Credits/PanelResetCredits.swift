@@ -28,6 +28,11 @@ public struct PanelResetCredits: Equatable, Sendable {
     public var isChipEnabled: Bool { canExpand }
     /// The chip's VoiceOver name, "한도 재설정 2회 사용 가능" (`spokenName`).
     public var accessibilityLabel: String
+    /// The chip text's colour step: that of the live credit that expires
+    /// first, green when none of them expires. Nil, the default text colour,
+    /// when no expiry is known: a list not read yet, a failed read with no
+    /// list before it, a count with an empty list, or none left ("0회").
+    public var chipLevel: UsageLevel?
     /// Empty until the rows are read.
     public var rows: [PanelResetCreditRow]
     /// "불러오는 중…" or "목록을 불러오지 못했어요" in place of the rows.
@@ -58,10 +63,16 @@ public struct PanelResetCredits: Equatable, Sendable {
         func target(_ credit: String, requestID: String?) -> ResetClaimTarget {
             ResetClaimTarget(account: account.id, service: account.provider, owner: list.owner, login: list.owner == nil ? list.login : nil, credit: credit, requestID: requestID)
         }
-        rows = Self.live(list.items ?? [], provider: account.provider, now: now).enumerated().map { index, item in
+        let live = Self.live(list.items ?? [], provider: account.provider, now: now)
+        // After a failed read the list from before still gives the chip its
+        // step, but the popover shows the failure and none of its rows.
+        rows = list.loadFailed ? [] : live.enumerated().map { index, item in
             var row = PanelResetCreditRow(item: item, target: target(item.id, requestID: nil), accountName: account.name, provider: account.provider, claiming: claiming, hold: hold, timeZone: timeZone)
             row.number(index + 1, now: now, timeZone: timeZone)
             return row
+        }
+        if canExpand, !live.isEmpty {
+            chipLevel = ResetCreditStage.level(expiresAt: live.compactMap(\.expiresAt).min(), now: now)
         }
         if let unconfirmed = list.unconfirmed, let requestID = list.unconfirmedRequestID {
             var row = PanelResetCreditRow(item: unconfirmed, target: target(unconfirmed.id, requestID: requestID), accountName: account.name, provider: account.provider, claiming: claiming, hold: nil, timeZone: timeZone)
@@ -70,6 +81,7 @@ public struct PanelResetCredits: Equatable, Sendable {
                 row.useAccessibilityName = Self.recheckTitle
             }
             row.isUseEnabled = claiming == nil && !list.isReadingAfterClaim
+            row.level = ResetCreditStage.level(expiresAt: unconfirmed.expiresAt, now: now)
             recheck = row
         }
         if list.isLoading {
@@ -97,7 +109,7 @@ public struct PanelResetCredits: Equatable, Sendable {
     /// given. Codex's is the count its usage answer gave.
     static func count(_ account: AccountSnapshot, now: Date) -> Int? {
         guard account.provider == .claude, let items = account.resetCreditList.items else { return account.resetCredits }
-        return live(items, provider: .claude, now: now).reduce(0) { total, item in total.addingReportingOverflow(item.count).overflow ? Int.max : total + item.count }
+        return live(items, provider: .claude, now: now).resetCount
     }
 
     static func text(_ outcome: ResetClaimOutcome, at: Date?, now: Date) -> String? {
@@ -155,6 +167,9 @@ public struct PanelResetCreditRow: Equatable, Sendable, Identifiable {
     public var timeLeftText = ""
     /// "1, 주간 재설정, 12월 11일 07:00까지, 8일 5시간 남음".
     public var accessibilityLabel = ""
+    /// The colour of its number's circle, from the time left until it expires
+    /// (`ResetCreditStage`). Set with the time left, by `number`.
+    public var level: UsageLevel = .green
     /// "사용", or "재설정 중…" on the row whose claim is out.
     public var useTitle: String
     public var isUseEnabled: Bool
@@ -189,6 +204,7 @@ public struct PanelResetCreditRow: Equatable, Sendable, Identifiable {
 
     mutating func number(_ number: Int, now: Date, timeZone: TimeZone) {
         self.number = number
+        level = ResetCreditStage.level(expiresAt: expiresAt, now: now)
         var spoken = ["\(number)", kindText, expiryText]
         if let expiry = expiresAt {
             timeLeftText = Self.timeLeft(until: expiry, now: now, timeZone: timeZone)
