@@ -14,11 +14,17 @@ A native macOS menu-bar app that shows, for each **Claude Code** and **Codex** a
 
 ## Install
 
-You need:
+You need macOS 14 or later and the `claude` or `codex` CLI. The app signs accounts in and out through it.
 
-- macOS 14 or later.
-- Xcode 27.2 (Swift 6.4.2). The Command Line Tools alone cannot build it.
-- The `claude` or `codex` CLI. The app signs accounts in and out through it.
+### Download
+
+Download `AI-Usage-Bar-<version>.zip` from [the latest release](https://github.com/ukkiee/ai-usage-bar/releases/latest), unzip it, and move "AI Usage Bar.app" to `~/Applications`.
+
+**Not notarized.** macOS blocks the first launch of a downloaded copy. Allow it under **System Settings > Privacy & Security**, or run `xattr -dr com.apple.quarantine ~/Applications/"AI Usage Bar.app"`. There is no auto-update: download the next release the same way.
+
+### Build from source
+
+This needs Xcode 27.2 (Swift 6.4.2). The Command Line Tools alone cannot build it.
 
 ```sh
 git clone https://github.com/ukkiee/ai-usage-bar
@@ -29,7 +35,7 @@ scripts/bundle.sh ~/some/folder   # or into another folder
 
 `scripts/bundle.sh` builds a universal (arm64 + x86_64), ad-hoc signed app with today's [LiteLLM price table](https://github.com/BerriAI/litellm) bundled (the repository's copy if the download fails). The app lives in the menu bar with no Dock icon, and "launch at login" is on by default.
 
-**Not notarized.** It opens as is on the Mac that built it. On another Mac, allow it under **System Settings > Privacy & Security**. There is no auto-update: pull and run `scripts/bundle.sh` again.
+A build opens as is on the Mac that built it. To update, pull and run `scripts/bundle.sh` again.
 
 ## What you see
 
