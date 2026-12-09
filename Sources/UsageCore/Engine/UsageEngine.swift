@@ -638,8 +638,9 @@ public actor UsageEngine {
     /// An Account whose login is not usable now or not verified yet
     /// (`unverified`), or that is hidden by the time its read would go out, is
     /// not asked, and is due again at the next refresh. With no `claude` to take a version from nothing is asked and no
-    /// line shows.
-    private func readResetGrants(_ ids: Set<String>) async {
+    /// line shows. A read that fails keeps the count and rows the last one
+    /// that worked found, except `afterClaim`: the claim just changed them.
+    private func readResetGrants(_ ids: Set<String>, afterClaim: Bool = false) async {
         let now = environment.clock.now()
         let asks: [(id: String, oauth: ClaudeOAuth)] = accounts.compactMap { account in
             guard ids.contains(account.id), account.problem != .loginExpired, unverified[account.id] == nil,
@@ -661,6 +662,9 @@ public actor UsageEngine {
             return results
         }
         for result in results where result.asked && isLatest(result.id, serial: result.serial, login: result.login) {
+            // The grants are refused now and then (429); clearing on that would
+            // hide the line for the hour until the next ask.
+            guard result.items != nil || afterClaim else { continue }
             updateCredits(result.id) { account in
                 account.resetCredits = result.items.map { items in
                     items.reduce(0) { total, item in total.addingReportingOverflow(item.count).overflow ? Int.max : total + item.count }
@@ -970,9 +974,9 @@ public actor UsageEngine {
             await readCreditList(id, auth: auth)
         case (.claude?, .claimed):
             await read([id])
-            await readResetGrants([id])
+            await readResetGrants([id], afterClaim: true)
         case (.claude?, .noLongerAvailable):
-            await readResetGrants([id])
+            await readResetGrants([id], afterClaim: true)
         default:
             break
         }

@@ -86,7 +86,7 @@ scripts/bundle.sh ~/some/folder   # 다른 폴더에 생성
 앱은 재설정 크레딧을 **표시만 하고 사용하지 않습니다.** 계정마다 한도 아래에 "한도 재설정" 항목과 "N회 사용 가능"(남은 게 없으면 흐린 "0회")이 있고, 누르면 크레딧별 종류와 만료 시각을 볼 수 있습니다.
 
 - **Codex:** 남은 횟수는 사용량 응답에 함께 옵니다. 목록은 열 때 `GET https://chatgpt.com/backend-api/wham/rate-limit-reset-credits`로 조회하고 15분간 캐시합니다.
-- **Claude:** 남은 횟수와 목록은 `GET https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1`로 조회하며, 계정마다 최대 1시간에 한 번입니다. 남은 횟수를 모르는 동안에는 항목을 표시하지 않습니다.
+- **Claude:** 남은 횟수와 목록은 `GET https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1`로 조회하며, 계정마다 최대 1시간에 한 번입니다. 남은 횟수를 처음 읽어 오기 전에는 항목을 표시하지 않고, 그 뒤 읽기에 실패하면 직전에 읽은 횟수와 목록을 그대로 둡니다.
 
 **Claude 크레딧 조회에는 Claude Code의 User-Agent를 씁니다**: `claude-cli/<설치된 claude 버전> (external, cli)`. 이 방식이 이용 약관에 맞는지는 확인하지 않았습니다.
 

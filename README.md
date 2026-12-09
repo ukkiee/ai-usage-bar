@@ -86,7 +86,7 @@ The login keeps running up to 15 minutes after the panel closes; the X cancels i
 The app only **shows** reset credits, never spends them. Each account ends with a "한도 재설정" (limit reset) line and a chip, "N회 사용 가능" (N available) or a dimmed "0회". Click it for each credit's kind and expiry.
 
 - **Codex:** the count comes with the usage answer. The list is read from `GET https://chatgpt.com/backend-api/wham/rate-limit-reset-credits` when opened and kept for 15 minutes.
-- **Claude:** the count and list come from `GET https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1`, at most once an hour per account. No line is shown while the count is unknown.
+- **Claude:** the count and list come from `GET https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1`, at most once an hour per account. No line is shown until a read of the count works; a later read that fails keeps the last count and list.
 
 **Claude's credits are asked for with a Claude Code User-Agent**, `claude-cli/<installed claude version> (external, cli)`. Whether this is allowed by the terms of service has not been checked.
 

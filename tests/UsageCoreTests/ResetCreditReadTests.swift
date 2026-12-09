@@ -174,6 +174,32 @@ import Testing
         #expect(machine.panel(snapshot).accounts.first?.resetCreditLine == nil)
     }
 
+    /// An hourly read that fails after one that worked leaves the count and
+    /// rows as they were, until a read works again.
+    @Test(arguments: ["refused", "malformed"])
+    func aFailedReadKeepsWhatTheLastGoodOneFound(_ failure: String) async throws {
+        let engine = UsageEngine(environment: machine.environment)
+        await engine.refresh()
+        if failure == "refused" {
+            machine.http.reply(to: Credits.claudeGrants, status: 429, body: Data())
+        } else {
+            grants("null")
+        }
+        machine.clock.advance(by: 60 * 60)
+        let failed = await engine.refresh()
+
+        #expect(machine.requests(to: Credits.claudeGrants).count == 2)
+        #expect(failed.accounts.first?.resetCredits == 2)
+        let line = try #require(machine.panel(failed).accounts.first?.resetCreditLine)
+        #expect(line.countText == "2개 남음")
+        #expect(line.rows.map(\.text) == ["주간 재설정 · 12월 16일 13:59까지", "Fable 재설정 · 3월 9일 16:59까지"])
+
+        grants(#"{"eligible":false,"ineligible_reason":"surface","grants":[]}"#)
+        machine.clock.advance(by: 60 * 60)
+        let worked = await engine.refresh()
+        #expect(machine.panel(worked).accounts.first?.resetCreditLine?.countText == "0개 남음")
+    }
+
     @Test func withoutClaudeNothingIsAskedAndNoLineIsDrawn() async {
         try? FileManager.default.removeItem(atPath: machine.home + "/.local/bin/claude")
         let snapshot = await UsageEngine(environment: machine.environment).refresh()
