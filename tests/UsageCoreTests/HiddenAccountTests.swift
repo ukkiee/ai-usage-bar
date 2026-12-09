@@ -22,6 +22,12 @@ import Testing
         machine.http.requests.filter { $0.headers["Authorization"] == "Bearer " + token }.count
     }
 
+    /// Requests with this bearer other than Codex's list, which a refresh
+    /// also reads (reset-highlight spec 4.4): the reads of limits and logins.
+    func limitReads(bearer token: String) -> Int {
+        machine.http.requests.filter { $0.headers["Authorization"] == "Bearer " + token && $0.url.absoluteString != Credits.codexList }.count
+    }
+
     func hide(_ folder: String, _ hidden: Bool = true) throws {
         try store.update { $0.accounts[machine.path(folder), default: AccountSettings()].isHidden = hidden }
     }
@@ -33,7 +39,7 @@ import Testing
 
         #expect(requests(bearer: "sub") == 0)
         #expect(requests(bearer: "main") == 1)
-        #expect(requests(bearer: "cx") == 1)
+        #expect(limitReads(bearer: "cx") == 1)
         #expect(snapshot.accounts[1].reading == nil)
     }
 
@@ -50,8 +56,8 @@ import Testing
 
         #expect(requests(bearer: "sub") == 1)
         #expect(requests(bearer: "main") == 2)
-        #expect(requests(bearer: "cx") == 2)
-        #expect(machine.http.requestCount == before + 3)
+        #expect(limitReads(bearer: "cx") == 2)
+        #expect(machine.http.requests.dropFirst(before).filter { $0.url.absoluteString != Credits.codexList }.count == 3)
         #expect(!snapshot.accounts[1].isHidden)
         #expect(MenuBarModel(snapshot: snapshot, now: FakeMachine.sampleMoment).items.map(\.text) == ["69%", "8%", "0%"])
     }
@@ -109,7 +115,7 @@ import Testing
 
         // The second refresh reads every shown Account again.
         #expect(requests(bearer: "sub") == 2)
-        #expect(requests(bearer: "cx") == 1)
+        #expect(limitReads(bearer: "cx") == 1)
         #expect(snapshot.accounts.map { $0.reading != nil } == [true, true, true])
     }
 

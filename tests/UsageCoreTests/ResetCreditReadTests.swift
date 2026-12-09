@@ -2,10 +2,13 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Reading Reset Credits (spec 4.15, AC-15, AC-39): Codex's count from its
-/// usage answer and its list only when the line is opened; Claude's grants at
-/// most once an hour, with Claude Code's User-Agent. Answers are client
-/// fixture shapes, not measured ones.
+/// Reading Reset Credits (native-menubar spec 4.15, AC-15; reset-highlight spec
+/// 4.4, AC-7, AC-8): Codex's count from its usage answer, its list read quietly
+/// at the first refresh and then once an hour (every 15 minutes while a read
+/// fails or the list and the count disagree), and when the line is opened
+/// unless a list read within 15 minutes is at hand; Claude's grants at most
+/// once an hour, with Claude Code's User-Agent. Answers are client fixture
+/// shapes, not measured ones.
 @Suite(.timeLimit(.minutes(1))) struct CodexResetCreditReadTests {
     let machine = FakeMachine()
     var id: String { machine.path(".codex") }
@@ -21,10 +24,13 @@ import Testing
         machine.http.reply(to: Codex.usageURL, body: Fixture.body(CodexUsageTests.answer(extra: extra)))
     }
 
-    @Test func theCountComesFromUsageAndTheListIsAskedForOnlyWhenOpened() async throws {
+    /// The list is read at the first refresh, with no line opened (spec 4.4),
+    /// with the same request opening the line sends; opening it right after
+    /// asks nothing.
+    @Test func theCountComesFromUsageAndTheListIsReadAtTheFirstRefresh() async throws {
         let engine = UsageEngine(environment: machine.environment)
         let refreshed = await engine.refresh()
-        #expect(machine.requests(to: Credits.codexList).isEmpty)
+        #expect(machine.requests(to: Credits.codexList).count == 1)
         let line = try #require(machine.panel(refreshed).accounts.first?.resetCreditLine)
         #expect(line.countText == "2개 남음")
         #expect(line.canExpand)
@@ -47,10 +53,13 @@ import Testing
         #expect(rows.first?.confirmMessage == "5시간·주간 한도를 지금 채워요. 되돌릴 수 없어요.")
     }
 
+    /// The list the refresh read is the one opening the line uses for 15 minutes.
     @Test func aListReadWithinFifteenMinutesIsUsedAgain() async {
         let engine = UsageEngine(environment: machine.environment)
         await engine.refresh()
+        #expect(machine.requests(to: Credits.codexList).count == 1)
         await engine.loadResetCredits(id)
+        #expect(machine.requests(to: Credits.codexList).count == 1)
         machine.clock.advance(by: 15 * 60 - 1)
         await engine.loadResetCredits(id)
         #expect(machine.requests(to: Credits.codexList).count == 1)
@@ -60,17 +69,20 @@ import Testing
         #expect(machine.requests(to: Credits.codexList).count == 2)
     }
 
+    /// The refresh's failed read says nothing (spec 4.4); opening the line
+    /// reads again at once and says so when that fails too.
     @Test func aListThatCannotBeReadSaysSoAndIsAskedForAgain() async throws {
         machine.http.reply(to: Credits.codexList, status: 500, body: Data())
         let engine = UsageEngine(environment: machine.environment)
         await engine.refresh()
+        #expect(machine.requests(to: Credits.codexList).count == 1)
         let failed = await engine.loadResetCredits(id)
         let line = try #require(machine.panel(failed).accounts.first?.resetCreditLine)
         #expect(line.statusText == "목록을 불러오지 못했어요")
         #expect(line.rows.isEmpty)
 
         await engine.loadResetCredits(id)
-        #expect(machine.requests(to: Credits.codexList).count == 2)
+        #expect(machine.requests(to: Credits.codexList).count == 3)
     }
 
     @Test func noneLeftIsZeroAndDoesNotOpen() async throws {
@@ -87,15 +99,197 @@ import Testing
         #expect(machine.panel(snapshot).accounts.first?.resetCreditLine == nil)
     }
 
+    /// Once hidden, neither opening the line nor a refresh an hour later asks.
     @Test func aHiddenAccountsListIsNeverAskedFor() async throws {
         let engine = UsageEngine(environment: machine.environment)
         await engine.refresh()
+        let before = machine.requests(to: Credits.codexList).count
         try machine.hide(".codex")
         await engine.settingsChanged()
 
         await engine.loadResetCredits(id)
+        machine.clock.advance(by: 60 * 60)
+        await engine.refresh()
 
-        #expect(machine.requests(to: Credits.codexList).isEmpty)
+        #expect(machine.requests(to: Credits.codexList).count == before)
+    }
+}
+
+/// Codex's list read with no line opened (reset-highlight spec 4.4, AC-7,
+/// AC-8): at the first refresh, then at the first refresh an hour after the
+/// last read; 15 minutes after the last try while a read fails or the list
+/// and the count disagree. It never shows "불러오는 중…" or a failure, and a
+/// failed one leaves the rows it had. Expected counts follow the spec's
+/// timeline of refreshes five minutes apart.
+@Suite(.timeLimit(.minutes(1))) struct CodexResetCreditBackgroundReadTests {
+    let machine = FakeMachine()
+    var id: String { machine.path(".codex") }
+    var listReads: Int { machine.requests(to: Credits.codexList).count }
+
+    init() {
+        machine.makeCodexAccount(".codex", token: "cx")
+        usage(credits: 2)
+        machine.http.reply(to: Credits.codexList, body: Fixture.capturedBody("codex-reset-credits.json"))
+    }
+
+    func usage(credits: Int) {
+        machine.http.reply(to: Codex.usageURL, body: Fixture.body(CodexUsageTests.answer(extra: ["rate_limit_reset_credits": ["available_count": credits]])))
+    }
+
+    func line(_ snapshot: Snapshot) throws -> PanelResetCredits {
+        try #require(machine.panel(snapshot).accounts.first?.resetCreditLine)
+    }
+
+    /// Refreshes `times` times, five minutes apart, the first five minutes from now.
+    func refreshEveryFiveMinutes(_ engine: UsageEngine, times: Int) async {
+        for _ in 0..<times {
+            machine.clock.advance(by: 5 * 60)
+            await engine.refresh()
+        }
+    }
+
+    @Test func theListIsReadAtTheFirstRefreshThenOnceAnHour() async throws {
+        let engine = UsageEngine(environment: machine.environment)
+        let first = await engine.refresh()
+        #expect(listReads == 1, "first refresh")
+        #expect(try line(first).rows.map(\.id) == ["credit-a", "credit-b"])
+        #expect(try line(first).statusText == nil)
+
+        await refreshEveryFiveMinutes(engine, times: 11)
+        machine.clock.advance(by: 4 * 60)
+        await engine.refresh()
+        #expect(listReads == 1, "59 minutes")
+
+        machine.clock.advance(by: 60)
+        await engine.refresh()
+        #expect(listReads == 2, "60 minutes")
+    }
+
+    @Test func noneLeftIsNeverRead() async {
+        usage(credits: 0)
+        let engine = UsageEngine(environment: machine.environment)
+        await engine.refresh()
+        await refreshEveryFiveMinutes(engine, times: 12)
+        #expect(listReads == 0)
+    }
+
+    @Test func aHiddenAccountIsNeverRead() async throws {
+        try machine.hide(".codex")
+        let engine = UsageEngine(environment: machine.environment)
+        await engine.refresh()
+        await refreshEveryFiveMinutes(engine, times: 12)
+        #expect(listReads == 0)
+    }
+
+    /// The list says 2, the usage answer 3: read again 15 minutes after the try.
+    @Test func aListThatDisagreesWithTheCountIsReadAgainFifteenMinutesLater() async {
+        usage(credits: 3)
+        let engine = UsageEngine(environment: machine.environment)
+        await engine.refresh()
+        await refreshEveryFiveMinutes(engine, times: 2)
+        #expect(listReads == 1, "10 minutes")
+
+        await refreshEveryFiveMinutes(engine, times: 1)
+        #expect(listReads == 2, "15 minutes")
+    }
+
+    @Test func aFailedReadSaysNothingAndIsTriedAgainFifteenMinutesLater() async throws {
+        machine.http.reply(to: Credits.codexList, status: 500, body: Data())
+        let engine = UsageEngine(environment: machine.environment)
+        let failed = await engine.refresh()
+        #expect(listReads == 1)
+        let list = try #require(failed.accounts.first?.resetCreditList)
+        #expect(!list.isLoading && !list.loadFailed)
+        #expect(try line(failed).statusText != "목록을 불러오지 못했어요")
+
+        await refreshEveryFiveMinutes(engine, times: 2)
+        #expect(listReads == 1, "10 minutes")
+
+        await refreshEveryFiveMinutes(engine, times: 1)
+        #expect(listReads == 2, "15 minutes")
+    }
+
+    /// While the hour's read is out and after it fails, the line keeps the
+    /// rows it had, with no "불러오는 중…" or failure.
+    @Test func aReadOutOrFailedKeepsTheRowsItHad() async throws {
+        let engine = UsageEngine(environment: machine.environment)
+        await engine.refresh()
+        machine.clock.advance(by: 60 * 60)
+        machine.http.reply(to: Credits.codexList, .stall(machine.clock))
+
+        let refresh = Task { await engine.refresh() }
+        try await machine.waitUntil("the hour's read is out") { machine.clock.sleeperCount == 1 }
+        let reading = try line(await engine.snapshot)
+        #expect(reading.statusText == nil)
+        #expect(reading.rows.map(\.id) == ["credit-a", "credit-b"])
+
+        machine.clock.wakeEveryone()
+        let failed = try line(try await machine.finish(refresh, "the read times out"))
+        #expect(listReads == 2)
+        #expect(failed.statusText == nil)
+        #expect(failed.rows.map(\.id) == ["credit-a", "credit-b"])
+    }
+
+    /// A refresh while opening the line reads the list leaves that read alone:
+    /// it asks nothing, and the opening's answer is the one shown.
+    @Test func aRefreshWhileTheLineReadsItsListAsksNothing() async throws {
+        let engine = UsageEngine(environment: machine.environment)
+        await engine.refresh()
+        machine.clock.advance(by: 60 * 60)
+        machine.http.reply(to: Credits.codexList, .stall(machine.clock))
+        let opening = Task { await engine.loadResetCredits(id) }
+        try await machine.waitUntil("the opening's read is out") { machine.clock.sleeperCount == 1 }
+
+        await engine.refresh()
+        #expect(listReads == 2)
+
+        machine.clock.wakeEveryone()
+        let opened = try line(try await machine.finish(opening, "the opening's read times out"))
+        #expect(opened.statusText == "목록을 불러오지 못했어요")
+    }
+
+    /// Another Codex account on the same folder drops the old list and its
+    /// read times; the next refresh reads the new owner's list at once.
+    @Test func anotherOwnersListIsDroppedAndReadAtTheNextRefresh() async throws {
+        let engine = UsageEngine(environment: machine.environment)
+        await engine.refresh()
+        machine.clock.advance(by: 60)
+        machine.makeCodexAccount(".codex", token: "after", accountID: "second")
+        machine.http.reply(to: Credits.codexList, bearer: "after", body: Credits.json(#"{"credits":[{"id":"credit-z","status":"available"}]}"#))
+
+        let next = await engine.refresh()
+
+        #expect(machine.requests(to: Credits.codexList).filter { $0.headers["Authorization"] == "Bearer after" }.count == 1)
+        #expect(try line(next).rows.map(\.id) == ["credit-z"])
+    }
+
+    /// An Account shown again while a round runs is not read in that round:
+    /// its list goes out only after its usage was read on its login now.
+    @Test func anAccountShownAgainIsReadOnlyAfterItsUsage() async throws {
+        machine.makeCodexAccount(".codex-work", token: "work")
+        let engine = UsageEngine(environment: machine.environment)
+        await engine.refresh()
+        try machine.hide(".codex")
+        await engine.settingsChanged()
+        machine.clock.advance(by: 60 * 60)
+        let before = machine.http.requestCount
+        let held = Box<Bool>()
+        let http = machine.http
+        machine.http.onSend { request in
+            if request.url.absoluteString == Codex.usageURL && request.headers["Authorization"] == "Bearer work" && held.value == nil {
+                held.set(true)
+                http.holdReplies()
+            }
+        }
+        let refresh = Task { await engine.refresh() }
+        try await machine.waitUntil("the other account's usage read is out") { machine.http.heldCount == 1 }
+        try SettingsStore(environment: machine.environment).update { $0.setShown(true, for: machine.path(".codex")) }
+        await engine.settingsChanged()
+        machine.http.releaseReplies()
+        _ = try await machine.finish(refresh, "the refresh ends")
+
+        let sent = Array(machine.http.requests.dropFirst(before)).filter { $0.headers["Authorization"] == "Bearer cx" }.map(\.url.absoluteString)
+        #expect(sent == [Codex.usageURL, Credits.codexList])
     }
 }
 

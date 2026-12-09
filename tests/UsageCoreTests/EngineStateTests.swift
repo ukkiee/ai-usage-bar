@@ -21,6 +21,12 @@ import Testing
         machine.http.requests.filter { $0.headers["Authorization"] == "Bearer " + token }.count
     }
 
+    /// Requests with this bearer other than Codex's list, which a refresh
+    /// also reads (reset-highlight spec 4.4): the reads of limits and logins.
+    func limitReads(bearer token: String) -> Int {
+        machine.http.requests.filter { $0.headers["Authorization"] == "Bearer " + token && $0.url.absoluteString != Credits.codexList }.count
+    }
+
     func requests(to url: String) -> Int {
         machine.http.requests.filter { $0.url.absoluteString == url }.count
     }
@@ -69,7 +75,7 @@ import Testing
 
         #expect(requests(to: Self.tokenURL) == 1)
         #expect(requests(bearer: old) == 0)
-        #expect(requests(bearer: new) == 2)
+        #expect(limitReads(bearer: new) == 2)
         #expect(account(snapshot, ".codex")?.problem == nil)
     }
 

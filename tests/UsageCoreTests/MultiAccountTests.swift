@@ -104,6 +104,7 @@ import Testing
 
         #expect(snapshot.accounts.map(\.problem) == [.connectionFailed, nil, nil, nil])
         #expect(menuBar(snapshot).items.map(\.text) == ["–", "8%", "0%", "60%"])
-        #expect(machine.http.requests.map(\.timeout) == [15, 15, 15, 15])
+        // Codex's list, which the refresh also reads (reset-highlight spec 4.4), is left out.
+        #expect(machine.http.requests.filter { $0.url.absoluteString != Credits.codexList }.map(\.timeout) == [15, 15, 15, 15])
     }
 }

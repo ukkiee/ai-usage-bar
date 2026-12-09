@@ -371,7 +371,8 @@ import Testing
             let (during, finished) = (panel(again).footer, await first.value)
 
             #expect(requestsWhileRunning == 4)
-            #expect(machine.http.requestCount == 4)
+            // Codex's list, which the refresh reads after the limits (reset-highlight spec 4.4), is left out.
+            #expect(machine.http.requests.filter { $0.url.absoluteString != Credits.codexList }.count == 4)
             #expect(during.status == "갱신 중…" && during.isRefreshing)
             #expect(panel(finished).footer.status == "방금 갱신")
             #expect(!panel(finished).footer.isRefreshing)

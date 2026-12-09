@@ -164,6 +164,13 @@ enum ResetClaimRules {
     static let listKeptFor: TimeInterval = 15 * 60
     /// Claude's grants are asked for at most this often per Account.
     static let grantInterval: TimeInterval = 60 * 60
+    /// Codex's list is read again with no line opened this long after its
+    /// last whole read.
+    static let listReadInterval: TimeInterval = 60 * 60
+    /// The least time between two asks for one Codex list with no line
+    /// opened, and how soon one that failed or disagrees with the count is
+    /// asked for again.
+    static let listRetryInterval: TimeInterval = 15 * 60
 
     /// What the status says on its own; nil for a 2xx, whose body says. Any
     /// status other than 401 and 403 (429, 5xx, an unexpected 4xx) leaves
