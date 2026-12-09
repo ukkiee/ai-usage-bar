@@ -291,7 +291,9 @@ import Testing
     /// and once the read ends the ledger is the one read afresh. The Account
     /// here shares `.claude/projects`, so its old share would stay with it if
     /// the removal were not taken out after the read.
-    @Test func aRemovalDuringTheFirstReadLetsTheAccountMadeAgainBeFoundAtOnce() async throws {
+    // Given by hand: the hold is in the first read of the logs, a detached task
+    // where HoldsAThread.check does not see this test.
+    @Test(.holdsAThread) func aRemovalDuringTheFirstReadLetsTheAccountMadeAgainBeFoundAtOnce() async throws {
         let cli = FakeSignOutCLI(machine)
         cli.install()
         let hold = FirstReadHold()
@@ -364,6 +366,7 @@ final class FirstReadHold: @unchecked Sendable {
             return true
         }
         guard first else { return }
+        HoldsAThread.check()
         gate.wait()
     }
 

@@ -19,10 +19,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      # The runner has 3 cores. Some tests hold a thread on purpose (a slow disk,
-      # a held reply); run side by side, they leave too few threads for others
-      # to finish within their time limits. One at a time, every test passes.
-      - run: swift test --no-parallel
+      - run: swift test
 
   release:
     runs-on: xcode-27

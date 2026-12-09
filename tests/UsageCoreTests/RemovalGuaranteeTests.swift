@@ -130,7 +130,7 @@ import Testing
         #expect(await UsageEngine(environment: m.environment).restore().accounts.isEmpty)
     }
 
-    @Test func aDiscoveryUnderwayDuringTheRemovalLeavesNoOrderOrRow() async throws {
+    @Test(.holdsAThread) func aDiscoveryUnderwayDuringTheRemovalLeavesNoOrderOrRow() async throws {
         m.makeClaudeAccount("Backups/.claude-sub")
         m.symlink(".claude-sub", to: m.path("Backups/.claude-sub"))
         var env = m.environment
