@@ -18,9 +18,9 @@ macOS 14 이상과 `claude` 또는 `codex` CLI가 필요합니다. CLI는 계정
 
 ### 내려받기
 
-[최신 릴리스](https://github.com/ukkiee/ai-usage-bar/releases/latest)에서 `AI-Usage-Bar-<버전>.zip`을 내려받아 압축을 풀고, "AI Usage Bar.app"을 `~/Applications`로 옮기세요.
+[최신 릴리스](https://github.com/ukkiee/ai-usage-bar/releases/latest)에서 `AI-Usage-Bar-<버전>.dmg`를 내려받아 열고, "AI Usage Bar.app"을 Applications로 끌어다 놓으세요.
 
-**공증(notarization)을 받지 않은 앱입니다.** 내려받은 앱은 처음 열 때 macOS가 막습니다. **시스템 설정 > 개인정보 보호 및 보안**에서 허용하거나 `xattr -dr com.apple.quarantine ~/Applications/"AI Usage Bar.app"`을 실행하세요. 자동 업데이트는 없으니 새 릴리스를 같은 방법으로 받으세요.
+**공증(notarization)을 받지 않은 앱입니다.** 내려받은 앱은 처음 열 때 macOS가 막습니다. **시스템 설정 > 개인정보 보호 및 보안**에서 허용하거나 `xattr -dr com.apple.quarantine /Applications/"AI Usage Bar.app"`을 실행하세요. 자동 업데이트는 없으니 새 릴리스를 같은 방법으로 받으세요.
 
 ### 직접 빌드
 

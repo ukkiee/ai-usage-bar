@@ -18,9 +18,9 @@ You need macOS 14 or later and the `claude` or `codex` CLI. The app signs accoun
 
 ### Download
 
-Download `AI-Usage-Bar-<version>.zip` from [the latest release](https://github.com/ukkiee/ai-usage-bar/releases/latest), unzip it, and move "AI Usage Bar.app" to `~/Applications`.
+Download `AI-Usage-Bar-<version>.dmg` from [the latest release](https://github.com/ukkiee/ai-usage-bar/releases/latest), open it, and drag "AI Usage Bar.app" onto Applications.
 
-**Not notarized.** macOS blocks the first launch of a downloaded copy. Allow it under **System Settings > Privacy & Security**, or run `xattr -dr com.apple.quarantine ~/Applications/"AI Usage Bar.app"`. There is no auto-update: download the next release the same way.
+**Not notarized.** macOS blocks the first launch of a downloaded copy. Allow it under **System Settings > Privacy & Security**, or run `xattr -dr com.apple.quarantine /Applications/"AI Usage Bar.app"`. There is no auto-update: download the next release the same way.
 
 ### Build from source
 
