@@ -248,6 +248,24 @@ import Testing
         #expect(opened.statusText == "목록을 불러오지 못했어요")
     }
 
+    /// A read the line started counts as a try (spec 4.4 (1)): with no list
+    /// yet, the refreshes 5 and 10 minutes after the line's failed read ask
+    /// nothing, and the one 15 minutes after asks.
+    @Test func theLinesFailedReadCountsAsATry() async {
+        machine.http.reply(to: Credits.codexList, status: 500, body: Data())
+        let engine = UsageEngine(environment: machine.environment)
+        await engine.refresh()
+        machine.clock.advance(by: 15 * 60)
+        await engine.loadResetCredits(id)
+        #expect(listReads == 2)
+
+        await refreshEveryFiveMinutes(engine, times: 2)
+        #expect(listReads == 2, "10 minutes after the line's read")
+
+        await refreshEveryFiveMinutes(engine, times: 1)
+        #expect(listReads == 3, "15 minutes after the line's read")
+    }
+
     /// Opening the line reads the list, and that read is still out when a
     /// refresh comes due for one (an hour since the list was read, 16 minutes
     /// since the opening asked). Overlapping reads show only the one started
