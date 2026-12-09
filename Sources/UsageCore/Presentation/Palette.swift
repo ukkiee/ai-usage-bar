@@ -93,6 +93,14 @@ public enum Palette {
         appearance == .dark ? RGB(hex: "000000") : RGB(hex: "FFFFFF")
     }
 
+    /// The primary opacity of a Reset Credit chip's capsule when its text
+    /// has a step colour, open or not. The default-coloured chip keeps 10%
+    /// (20% open): at those, red text falls under 4.5:1 (reset-highlight spec 7).
+    public static let stagedChipFill = 0.05
+    /// Points of the step-coloured border an open coloured chip wears in
+    /// place of a darker capsule.
+    public static let stagedChipOpenBorder = 1.0
+
     /// The warning triangle beside a login or connection problem.
     public static func warning(_ appearance: Appearance) -> RGB {
         text(.orange, appearance)
