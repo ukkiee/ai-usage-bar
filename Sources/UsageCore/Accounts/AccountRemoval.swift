@@ -15,15 +15,27 @@ public struct SystemFolderTrash: FolderTrash {
     }
 }
 
-/// What the "계정 제거" confirmation shows (spec 4.15). Cancel is the
-/// default button and the checkbox starts off.
+/// What the "계정 제거" confirmation shows (spec 4.15, app-login spec 4.2).
+/// Cancel is the default button; nothing is asked beyond the one confirmation.
 public struct RemovalConfirmation: Equatable, Sendable {
-    public static let trashTitle = "폴더도 휴지통으로 옮기기"
     public static let cancelTitle = "취소"
     /// The Account screen's button that brings the confirmation up.
     public static let openTitle = "계정 제거"
     public static let removeTitle = "제거"
-    public static let keychainNoteText = "Claude 로그인 정보는 키체인에 남아요."
+    public static let signOutNote = "로그아웃되고, 폴더는 휴지통으로 옮겨요."
+    public static let copyNote = "다른 계정과 같은 로그인 사본이라 로그아웃하지 않아요."
+    /// After `copyNote` when the copy's folder goes to the Trash.
+    public static let copyTrashNote = "폴더만 휴지통으로 옮겨요."
+    /// Before the `trashLock` reason when a folder that stays is signed out.
+    public static let keptSignOutNote = "로그아웃돼요."
+    public static let signingOut = "로그아웃하는 중…"
+    public static let signOutFailed = "로그아웃하지 못했어요"
+    /// The failed card's second button (`AccountRemoval.removeWithoutSignOut`).
+    public static let removeWithoutSignOutTitle = "로그아웃 없이 제거"
+    public static let signedOutNotMoved = "로그아웃은 됐지만 휴지통으로 옮기지 못했어요"
+    /// The one button of a card a removal ended on with the Account forgotten
+    /// (`RemovalResult.holdsAccountScreen`); also its spoken name.
+    public static let acknowledgeTitle = "확인"
     public static let linkedNote = "링크된 폴더라 휴지통으로 옮기지 않아요."
     public static let outsideHomeNote = "홈 폴더 밖이라 휴지통으로 옮기지 않아요."
     public static let protectedNote = "이 폴더는 휴지통으로 옮기지 않아요."
@@ -36,32 +48,81 @@ public struct RemovalConfirmation: Equatable, Sendable {
     public static func openName(_ spokenName: String) -> String { spokenName + " " + openTitle }
     /// The confirmation's "제거" button's name, by the Account's spoken name.
     public static func removeName(_ spokenName: String) -> String { spokenName + " " + removeTitle }
+    /// "로그아웃 없이 제거"'s name, by the Account's spoken name.
+    public static func removeWithoutSignOutName(_ spokenName: String) -> String { spokenName + " " + removeWithoutSignOutTitle }
 
     public var accountID: String
     /// "<이름> 계정 제거".
     public var title: String
-    /// For a Claude Account: the app never writes or deletes a credential (ADR 0001).
-    public var keychainNote: String?
-    /// Why the checkbox stays off and locked; nil when it may be ticked.
+    /// What "제거" does, in the one line the card shows (app-login spec 4.2),
+    /// `trashLock` included.
+    public var note: String
+    /// Why the folder stays where it is; nil when it goes to the Trash.
     public var trashLock: String?
+    /// Whether "제거" signs the folder out first ("로그아웃하는 중…" meanwhile):
+    /// every Account but a copy, whether or not its folder may go to the Trash.
+    public var signsOut: Bool
 
-    public init(accountID: String, title: String, keychainNote: String?, trashLock: String?) {
+    /// `isCopy`: the Account holds another Account's login, or may (app-login
+    /// spec 4.7), and a sign-out would end it for both (`codex logout` revokes
+    /// the token on the server).
+    public init(accountID: String, title: String, isCopy: Bool, trashLock: String?) {
         self.accountID = accountID
         self.title = title
-        self.keychainNote = keychainNote
         self.trashLock = trashLock
+        signsOut = !isCopy
+        let first = isCopy ? Self.copyNote : (trashLock == nil ? Self.signOutNote : Self.keptSignOutNote)
+        let second = trashLock ?? (isCopy ? Self.copyTrashNote : nil)
+        note = [first, second].compactMap { $0 }.joined(separator: " ")
     }
 }
 
+/// How a removal ended, for the caller to tell apart; `failureText` is the
+/// card's line.
 public enum RemovalResult: Equatable, Sendable {
     case removed
-    /// Nothing changed: the folder and the settings are as they were.
-    case failed(String)
+    /// Nothing changed: the folder, its login and the settings are as they were.
+    /// The card offers "로그아웃 없이 제거".
+    case signOutFailed(SignOutFailure)
+    /// Signed out and forgotten, but the folder stays where it was: with no
+    /// login left, discovery passes it by without `removedFolders`.
+    case signedOutNotMoved
+    /// Not moved and nothing forgotten; not signed out either.
+    case trashFailed
+    /// The settings still hold the Account; its folder may be in the Trash.
+    case saveFailed
+    case notRemovable
+    case loggingIn
+
+    /// The settings no longer hold the Account: the app forgets it too.
+    public var forgetsAccount: Bool { self == .removed || self == .signedOutNotMoved }
+
+    /// Whether the card offers "로그아웃 없이 제거": only once a sign-out failed.
+    public var offersRemovalWithoutSignOut: Bool {
+        if case .signOutFailed = self { return true }
+        return false
+    }
+
+    /// One line whatever the sign-out failure was; the reason is in the log.
+    public var failureText: String? {
+        switch self {
+        case .removed: nil
+        case .signOutFailed: RemovalConfirmation.signOutFailed
+        case .signedOutNotMoved: RemovalConfirmation.signedOutNotMoved
+        case .trashFailed: RemovalConfirmation.trashFailed
+        case .saveFailed: RemovalConfirmation.saveFailed
+        case .notRemovable: RemovalConfirmation.notRemovable
+        case .loggingIn: RemovalConfirmation.loggingIn
+        }
+    }
 }
 
-/// "계정 제거": the app forgets an Account, and with the box ticked moves its
-/// folder to the Trash first. The login stays wherever it is: no Keychain item
-/// or login file is written or deleted (ADR 0001).
+/// "계정 제거": the app signs the Account's folder out through its Provider
+/// CLI, reads it back, moves the folder to the Trash and forgets the Account,
+/// each step only once the one before it worked (app-login spec 4.3). The CLI
+/// deletes the login; the app writes or deletes no credential itself (ADR
+/// 0001, ADR 0004). A folder that may not go to the Trash is signed out and
+/// forgotten where it is; a copy is never signed out.
 public struct AccountRemoval: Sendable {
     let environment: Environment
 
@@ -70,6 +131,12 @@ public struct AccountRemoval: Sendable {
     }
 
     private var files: any FileSystem { environment.files }
+
+    /// How long a sign-out waits for a login renewal of the home already
+    /// running: the latest either kind of renewal can end, plus two seconds
+    /// (app-login spec 4.10). One still running then fails the sign-out, so
+    /// nothing changes.
+    static let renewalWait = max(DelegatedRefreshTiming().latestEnd, CodexTokenRefresh.latestEnd) + 2
 
     /// Asked by the Account screen's button and again by `remove`: never a
     /// Default Account under any name, nor an Account whose folder holds a
@@ -115,9 +182,16 @@ public struct AccountRemoval: Sendable {
         RemovalConfirmation(
             accountID: account.id,
             title: account.name + " " + RemovalConfirmation.openTitle,
-            keychainNote: account.provider == .claude ? RemovalConfirmation.keychainNoteText : nil,
+            isCopy: treatsAsCopy(account),
             trashLock: trashRefusal(account)
         )
+    }
+
+    /// Whether the removal takes the Account for a copy and never signs it out:
+    /// one, or one the last look could not tell apart from one, or any while
+    /// the record of copies cannot be read now (app-login spec 4.7).
+    public func treatsAsCopy(_ account: AccountSnapshot) -> Bool {
+        account.isCopy || account.isCopyUnconfirmed || !LoginCopies(environment: environment).recordReads
     }
 
     /// Why the folder may not go to the Trash, or nil. Never: a link (the Trash
@@ -149,50 +223,136 @@ public struct AccountRemoval: Sendable {
         return [".claude", ".codex"].contains { files.resolvingSymlinks(inPath: environment.homeDirectory + "/" + $0) == real }
     }
 
-    /// Forgets the Account: off the added list, its name, badge, hiding and place
-    /// in the order gone. A folder that stays and that discovery would find in the
-    /// home again is remembered by real path in `removedFolders`. With `trash`,
-    /// the folder goes to the Trash first; when it cannot, nothing changes.
-    public func remove(_ account: AccountSnapshot, trash: Bool, trasher: any FolderTrash, loginFolder: String? = nil) -> RemovalResult {
-        guard !account.isDefault, !isDefaultHome(account.home) else { return .failed(RemovalConfirmation.notRemovable) }
-        guard mayRemove(account, loginFolder: loginFolder) else { return .failed(RemovalConfirmation.loggingIn) }
+    /// Signs the folder out, moves it to the Trash, then forgets the Account:
+    /// off the added list, its name, badge, hiding and place in the order gone.
+    /// A step that fails stops the ones after it, but for the Trash: a folder
+    /// signed out that cannot be moved is forgotten where it is
+    /// (`signedOutNotMoved`). A folder that may not go to the Trash
+    /// (`trashRefusal`) is signed out and forgotten without the Trash, and when
+    /// discovery would find it in the home again it is remembered by real path
+    /// in `removedFolders`. A copy (`treatsAsCopy`) is never signed out: its
+    /// folder goes to the Trash, or stays when it may not, and it is forgotten.
+    /// No login renewal starts for the home while this runs (`RenewalGate`),
+    /// and the sign-out waits for one already running (app-login spec 4.10).
+    public func remove(_ account: AccountSnapshot, trasher: any FolderTrash, loginFolder: String? = nil) async -> RemovalResult {
+        RenewalGate.shared.close(account.home)
+        defer { RenewalGate.shared.open(account.home) }
+        guard !account.isDefault, !isDefaultHome(account.home) else { return .notRemovable }
+        guard mayRemove(account, loginFolder: loginFolder) else { return .loggingIn }
         // Before the Trash: a path that is gone resolves to itself.
         let real = files.resolvingSymlinks(inPath: account.home)
-        // A home that cannot be listed now may still hold it: remembered then,
-        // so it cannot come back once the home lists again.
-        let foundInHome = isFoundInHome(real) ?? true
-        if trash {
-            // Asked again here: the folder may have become a link, or something
-            // other than a folder, since the confirmation was drawn.
-            let refusal = trashRefusal(account) ?? (files.isDirectory(atPath: account.home) ? nil : RemovalConfirmation.protectedNote)
-            if let refusal {
-                environment.log.log("removal: \(account.home) not moved to the Trash: \(refusal)")
-                return .failed(RemovalConfirmation.trashFailed)
-            }
-            // Asked again with the move, while no login may take a folder: one
-            // that started since the first look stops it.
-            let failure: RemovalResult? = FolderLogins.shared.whileHeld { held in
-                if isLoggingIn(account.home, loginFolder: loginFolder, held: held) { return .failed(RemovalConfirmation.loggingIn) }
-                do {
-                    try trasher.trashItem(atPath: account.home)
-                } catch {
-                    environment.log.log("removal: could not move \(account.home) to the Trash: \(error)")
-                    return .failed(RemovalConfirmation.trashFailed)
-                }
-                return nil
-            }
-            if let failure { return failure }
+        let confirmation = confirmation(for: account)
+        guard confirmation.signsOut else {
+            environment.log.log("removal: \(account.home) taken for a copy: not signed out")
+            guard confirmation.trashLock == nil else { return forget(account, real: real, keepsFolder: true) }
+            return moveThenForget(account, real: real, trasher: trasher, loginFolder: loginFolder, signedOut: false)
         }
+        // Asked before the sign-out, so a folder that is gone is not signed out
+        // for nothing; a folder that may be moved is asked again with the move.
+        guard files.isDirectory(atPath: account.home) else {
+            environment.log.log("removal: \(account.home) not removed: no folder there")
+            return .trashFailed
+        }
+        let waited = await RenewalGate.shared.waitForRenewals(account.home, clock: environment.clock, limit: Self.renewalWait) {
+            environment.log.log("removal: \(account.home) waiting for a login renewal to end")
+        }
+        guard waited else {
+            environment.log.log("removal: \(account.home) kept: a login renewal was still running after \(Self.renewalWait) s")
+            return .signOutFailed(.couldNotStart("a login renewal was still running"))
+        }
+        // Asked again: a login may have started in the folder during the wait,
+        // and the sign-out would end it.
+        guard mayRemove(account, loginFolder: loginFolder) else {
+            environment.log.log("removal: \(account.home) kept: a login started in it before the sign-out")
+            return .loggingIn
+        }
+        if case .failed(let failure) = await CLISignOut(environment: environment).run(account.provider, home: account.home) {
+            environment.log.log("removal: \(account.home) kept: the sign-out failed (\(failure))")
+            return .signOutFailed(failure)
+        }
+        guard let lock = confirmation.trashLock else {
+            return moveThenForget(account, real: real, trasher: trasher, loginFolder: loginFolder, signedOut: true)
+        }
+        environment.log.log("removal: \(account.home) signed out and kept where it is: \(lock)")
+        return forgetKept(account, real: real, loginFolder: loginFolder)
+    }
+
+    /// "로그아웃 없이 제거", offered once a sign-out failed: no CLI runs and no
+    /// second confirmation is asked. The folder goes to the Trash with its
+    /// login left as it is (a Claude Keychain item stays), then the Account is
+    /// forgotten; a Trash that fails changes nothing. A folder that may not go
+    /// to the Trash is only forgotten (app-login spec 4.5).
+    public func removeWithoutSignOut(_ account: AccountSnapshot, trasher: any FolderTrash, loginFolder: String? = nil) -> RemovalResult {
+        RenewalGate.shared.close(account.home)
+        defer { RenewalGate.shared.open(account.home) }
+        guard !account.isDefault, !isDefaultHome(account.home) else { return .notRemovable }
+        guard mayRemove(account, loginFolder: loginFolder) else { return .loggingIn }
+        let real = files.resolvingSymlinks(inPath: account.home)
+        guard trashRefusal(account) == nil else { return forget(account, real: real, keepsFolder: true) }
+        environment.log.log("removal: \(account.home) taken off without a sign-out")
+        return moveThenForget(account, real: real, trasher: trasher, loginFolder: loginFolder, signedOut: false)
+    }
+
+    /// The folder to the Trash, then the Account forgotten. While no login may
+    /// take a folder: one that started since the first look stops it, as does
+    /// the folder having become a link or something other than a folder
+    /// meanwhile. `signedOut`: a folder that is not moved then is forgotten
+    /// all the same, as nothing of its login is left to find it by.
+    private func moveThenForget(_ account: AccountSnapshot, real: String, trasher: any FolderTrash, loginFolder: String?, signedOut: Bool) -> RemovalResult {
+        let state = signedOut ? "signed out" : "not signed out"
+        let moved: Bool? = FolderLogins.shared.whileHeld { held in
+            if isLoggingIn(account.home, loginFolder: loginFolder, held: held) { return nil }
+            if let refusal = moveRefusal(account) {
+                environment.log.log("removal: \(account.home) \(state) but not moved to the Trash: \(refusal)")
+                return false
+            }
+            do {
+                try trasher.trashItem(atPath: account.home)
+            } catch {
+                environment.log.log("removal: \(account.home) \(state) but could not be moved to the Trash: \(error)")
+                return false
+            }
+            return true
+        }
+        switch moved {
+        case nil: return .loggingIn
+        case true?: return forget(account, real: real, keepsFolder: false)
+        case false?:
+            guard signedOut else { return .trashFailed }
+            let result = forget(account, real: real, keepsFolder: false)
+            return result == .removed ? .signedOutNotMoved : result
+        }
+    }
+
+    /// A folder that stays, forgotten once no login has started in it since
+    /// the first look.
+    private func forgetKept(_ account: AccountSnapshot, real: String, loginFolder: String?) -> RemovalResult {
+        if FolderLogins.shared.whileHeld({ isLoggingIn(account.home, loginFolder: loginFolder, held: $0) }) { return .loggingIn }
+        return forget(account, real: real, keepsFolder: true)
+    }
+
+    /// Why the folder may not be moved now: `trashRefusal`, or nothing that
+    /// is a folder at its path any more.
+    private func moveRefusal(_ account: AccountSnapshot) -> String? {
+        trashRefusal(account) ?? (files.isDirectory(atPath: account.home) ? nil : RemovalConfirmation.protectedNote)
+    }
+
+    /// The settings without the Account. `keepsFolder`: its folder stays, so a
+    /// folder of the home's naming is remembered by real path. A home that
+    /// cannot be listed now may still hold it: remembered then, so it cannot
+    /// come back once the home lists again.
+    private func forget(_ account: AccountSnapshot, real: String, keepsFolder: Bool) -> RemovalResult {
+        let remember = keepsFolder && (isFoundInHome(real) ?? true)
         do {
             try SettingsStore(environment: environment).update { settings in
                 settings.addedFolders.removeAll { $0 == account.id || files.resolvingSymlinks(inPath: $0) == real }
-                if !trash, foundInHome, !settings.removedFolders.contains(real) { settings.removedFolders.append(real) }
+                if remember, !settings.removedFolders.contains(real) { settings.removedFolders.append(real) }
                 settings.order.removeAll { $0 == account.id }
                 settings.accounts[account.id] = nil
             }
         } catch {
             environment.log.log("removal: could not save the settings: \(error)")
-            return .failed(RemovalConfirmation.saveFailed)
+            return .saveFailed
         }
         return .removed
     }

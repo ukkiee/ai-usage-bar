@@ -393,6 +393,19 @@ final class PanelController {
         actions.openAccount = { [weak self] id in self?.navigate { $0.show(.account(id)) } }
         actions.addAccount = { [weak self] in self?.openAddAccount() }
         actions.relogin = { [weak self] id in self?.startLogin(.relogin(id)) }
+        actions.closeRemovalEnding = { [weak self] id in self?.navigate { $0.closeRemovalEnding(id) } }
+        // Only the Account screen's card starts these: its screen is the one
+        // whose card shows how the removal ended (`PanelNavigation.removalStarted`).
+        let remove = actions.remove
+        let removeWithoutSignOut = actions.removeWithoutSignOut
+        actions.remove = { [weak self] id in
+            self?.navigate { $0.removalStarted(id) }
+            return await remove(id)
+        }
+        actions.removeWithoutSignOut = { [weak self] id in
+            self?.navigate { $0.removalStarted(id) }
+            return await removeWithoutSignOut(id)
+        }
         return actions
     }
 
@@ -430,8 +443,11 @@ final class PanelController {
         case .settings:
             return sub(SettingsModel.title, SettingsScreenView(model: settingsModel, logo: logo, accountsEmptyText: SettingsModel.emptyListText(state.snapshot), actions: actions))
         case .account(let id):
+            // A held screen draws the Account as its removal found it: the
+            // forgotten settings would rename it, and the list soon drops it.
+            let held = navigation.heldRemoval == id ? heldRow.flatMap { $0.id == id ? $0 : nil } : nil
             // A gone Account's screen slides away as `pages` kept it.
-            guard let row = settingsModel.account(id) else {
+            guard let row = held ?? settingsModel.account(id) else {
                 let settings = page(.settings, maxHeight: maxHeight)
                 return (settings.page, settings.height, false)
             }
@@ -461,6 +477,19 @@ final class PanelController {
             // `loginView` stands in a blank form once the flow holds no login.
             return (AnyView(view), height, flow.sheet != nil && flow.loginScreen != nil)
         }
+    }
+
+    /// The row of the Account whose screen `navigation` holds after its
+    /// removal (`PanelNavigation.heldRemoval`), read as the removal ended.
+    private var heldRow: SettingsAccountRow?
+
+    /// A removal ended, before the app forgets anything of the Account: the
+    /// screen may stay on it (`PanelNavigation.removalEnded`).
+    func removalEnded(_ id: String, _ result: RemovalResult) {
+        var next = navigation
+        next.removalEnded(id, result, panelOpen: isOpen)
+        if next.heldRemoval == id { heldRow = settingsModel.account(id) }
+        navigate { $0 = next }
     }
 
     /// An Account's screen asks these while it draws. While its screen is

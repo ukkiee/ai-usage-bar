@@ -218,6 +218,31 @@ public actor UsageEngine {
         return snapshot
     }
 
+    /// Finds the Accounts again after `id` was removed and takes its share out
+    /// of the token ledger at once (app-login spec 4.9), so the ledger is the
+    /// one read afresh with the Accounts left. A first read of the logs still
+    /// running was given the Accounts from before the removal, so the share
+    /// comes out once it ends. That wait holds no job: the first read can take
+    /// a minute, and a new Account found after its login must not wait for it.
+    public func accountRemoved(_ id: String) async -> Snapshot {
+        while job != nil { await waitUntilIdle() }
+        begin(.other)
+        _ = await discoverAccounts()
+        publish()
+        if let firstLedgerRead {
+            await readShownAgain()
+            end()
+            await firstLedgerRead.value
+            while job != nil { await waitUntilIdle() }
+            begin(.other)
+        }
+        await ledgerReader.forget(id)
+        if tokenLedger != nil { await updateTokenLedger(logins) }
+        await readShownAgain()
+        end()
+        return snapshot
+    }
+
     /// The id discovery listed the folder `path` under: `path` itself, or
     /// the one name it kept for the same real folder.
     private func listedID(_ path: String) -> String? {
@@ -423,7 +448,8 @@ public actor UsageEngine {
         let copies = LoginCopies(environment: environment).ids(in: logins, onDisk: AccountDiscovery(environment: environment).scanLoginFiles())
         setAccounts(merge(found.map { found in
             var account = AccountIdentity.snapshot(for: found, settings: settings.accounts[found.home])
-            account.isCopy = copies.contains(found.home)
+            account.isCopy = copies.copies.contains(found.home)
+            account.isCopyUnconfirmed = copies.unconfirmed.contains(found.home)
             if found.provider == .claude { account.email = ClaudeAccountEmail.read(found, environment: environment) }
             return account
         }))

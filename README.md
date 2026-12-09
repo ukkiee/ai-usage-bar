@@ -18,7 +18,7 @@ You need:
 
 - macOS 14 or later.
 - Xcode 27.2 (Swift 6.4.2). The Command Line Tools alone cannot build it.
-- The `claude` or `codex` CLI. The app signs accounts in through it.
+- The `claude` or `codex` CLI. The app signs accounts in and out through it.
 
 ```sh
 git clone https://github.com/ukkiee/ai-usage-bar
@@ -79,7 +79,14 @@ The login keeps running up to 15 minutes after the panel closes; the X cancels i
 
 ### Removing an account
 
-"계정 제거" is on every account but the two defaults, and asks first. By default the folder and login stay and the app forgets the account; adding the folder again brings it back. With "폴더도 휴지통으로 옮기기" (also move the folder to the Trash) ticked, the folder goes to the Trash first, and nothing changes if that fails. A linked folder, a default account's folder and anything outside your home never go to the Trash. A Claude login stays in the Keychain either way.
+"계정 제거" (remove account) is on every account but the two defaults, and asks first; the card says in one line what will happen. "제거" (remove) signs the folder out with `claude auth logout` or `codex logout`, checks that no login is left, moves the folder to the Trash, and forgets the account. The folder is never deleted: put back from the Trash, it is signed out. The account's tokens leave the token table and chart at once.
+
+- **Folders that stay.** A linked folder, one outside your home, or one holding a default account's folder or the app's state never goes to the Trash. It is signed out and stays where it is.
+- **Copies are not signed out**, since signing one out can end the other account's login too (`codex logout` tries to revoke the token on the server). The folder goes to the Trash, or stays when it may not be moved, with its login still valid. An account the app cannot confirm is not a copy is treated as one, for example while it cannot read another login of the same service; the card then says it will not sign out.
+- **A failed sign-out changes nothing.** No CLI found, the CLI still running after 30 seconds, an exit code other than 0, or a login still there afterwards: the card shows "로그아웃하지 못했어요" (could not sign out) and offers "로그아웃 없이 제거" (remove without signing out). That moves the folder to the Trash with its login left as it is (a Claude Keychain item stays) and asks nothing more.
+- **Token refreshes wait.** No token refresh starts for the account while it is removed. One already running is waited for until the latest it could still stop, plus two seconds; past that the sign-out fails as above.
+- **Signed out but not moved.** If the Trash fails after a sign-out, the app says so ("로그아웃은 됐지만 휴지통으로 옮기지 못했어요") and still forgets the account. The folder stays, with no login, so it is not listed again.
+- **Leftover logins are cleared.** A Claude login can be left in the Keychain with no folder, by an account removed with an older version, removed without signing out, or removed as a copy. A new Claude account under that name signs it out first ("이전 로그인을 정리하는 중…", clearing the previous login). If that fails, the login does not start ("이전 로그인을 지우지 못했어요", could not clear the previous login), and the folder the sign-out made goes to the Trash if no login file is in it.
 
 ## Reset credits
 
@@ -102,7 +109,9 @@ The app only **shows** reset credits, never spends them. Each account ends with 
 
 **Codex logins are refreshed by the app** when the access token has 300 seconds or less left. Just before saving, it reads `auth.json` again and keeps Codex's own token if it changed meanwhile. It replaces the file atomically and changes only the refreshed tokens and `last_refresh`. A refresh token already sent is never sent again.
 
-**Writes to account folders** are only that Codex refresh, the folders and links a new-account login creates, and the Trash moves above. Everything else lives in `~/Library/Application Support/AI Usage Bar/`. Tokens go only to each provider's own endpoints.
+**Removing an account signs it out through its CLI.** The app runs `claude auth logout` or `codex logout` with `CLAUDE_CONFIG_DIR` or `CODEX_HOME` set to the account's folder exactly as written, without a pseudo-terminal, and stops it after 30 seconds. The CLI deletes its own login; the app still writes or deletes no credential itself. Both CLIs exit 0 even when nothing was signed in, so a sign-out counts only when the usual read-only check then finds no login: for Claude no Keychain item under that path and no token in `.credentials.json`, for Codex no `tokens` in `auth.json`. A Keychain or login file that cannot be read counts as a failure. Why the app signs in and out only through the CLIs: [ADR 0004](docs/adr/0004-provider-cli-signs-in-and-out.md).
+
+**Writes to account folders** are only that Codex refresh, the folders and links a new-account login creates, and the Trash moves above; the CLIs the app runs to sign in or out write their own files. Everything else lives in `~/Library/Application Support/AI Usage Bar/`. Tokens go only to each provider's own endpoints.
 
 ## Where the numbers come from
 
@@ -124,7 +133,13 @@ The app only **shows** reset credits, never spends them. Each account ends with 
 - **This Mac only.** Tokens spent on another machine are not counted.
 - **Untested platforms.** Glass is used on macOS 26 and later, with a translucent fallback below that has not been checked on macOS 14–25. The Intel (x86_64) build has not been run on an Intel Mac.
 - **No keyring or API-key Codex logins.** Codex set to keep its login in the system keyring, or logged in with `OPENAI_API_KEY`, is not found.
-- **Reusing a removed Claude account's name.** Its login stays in the Keychain, so a new account under the same name is refused with "이미 로그인된 폴더예요", and the folder it made shows up as the old account. Use another name.
+- **Open sessions lose their login.** A Claude Code or Codex session still running in a removed account's folder is signed out with it.
+- **A copy's login stays valid.** A removed copy is not signed out, so its token stays valid in the Trash or the Keychain. A new Claude account under the same name clears the Keychain one.
+- **Folders that stay can't be added back at once.** A folder kept out of the Trash is left signed out, and "기존 폴더 추가…" refuses it until you sign in there with the CLI.
+- **Shared Codex settings.** With an Amazon Bedrock setting, `codex logout` edits the account's `config.toml`. If that file is a shared link, other Codex accounts' settings change too.
+- **Removal with the panel closed.** A removal goes on to the end if the panel closes, but its result line is not shown (it is logged).
+- **Settings that fail to save.** If saving fails after the folder went to the Trash, the card shows "설정을 저장하지 못했어요", and the old name and badge may stay with a new account made under the same name.
+- **A removed account's shared logs move.** Its sessions in a log folder shared with another account now count for the account that owns that folder (usually `~/.claude`).
 - **Copies across a restart.** If the app cannot write its state folder when it finds a copy, and quits before it can, it may refresh that copy's old token after a restart.
 - **A full menu bar** can hide the item.
 

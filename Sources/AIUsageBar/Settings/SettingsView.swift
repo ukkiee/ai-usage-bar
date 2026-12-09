@@ -29,9 +29,17 @@ struct SettingsActions {
     var offersRemoval: (String) -> Bool = { _ in true }
     /// False while a login works in the Account's folder: the button is off.
     var mayRemove: (String) -> Bool = { _ in true }
-    /// Takes the Account off; true moves its folder to the Trash first. The
-    /// failure to show, or nil once it is off.
-    var remove: (String, Bool) -> String? = { _, _ in nil }
+    /// Takes the Account off (`AccountRemoval.remove`): signs its folder out,
+    /// moves it to the Trash and forgets it. How it ended, or nil when it did
+    /// not run.
+    var remove: (String) async -> RemovalResult? = { _ in nil }
+    /// "로그아웃 없이 제거" (`AccountRemoval.removeWithoutSignOut`), offered
+    /// once a sign-out failed. How it ended, or nil when it did not run.
+    var removeWithoutSignOut: (String) async -> RemovalResult? = { _ in nil }
+    /// "확인" (or Return, Esc) on the card a removal ended on with the
+    /// Account forgotten (`RemovalResult.holdsAccountScreen`): the panel
+    /// leaves the Account screen (`PanelNavigation.closeRemovalEnding`).
+    var closeRemovalEnding: (String) -> Void = { _ in }
 }
 
 /// The settings screen (spec 4.15): the Account list, the display menus and
@@ -525,8 +533,13 @@ struct AccountScreenView: View {
     @State private var badge: String
     /// The "계정 제거" confirmation while it is up.
     @State private var confirming: RemovalConfirmation?
-    @State private var trashTicked: Bool
+    /// "제거" was pressed and the removal has not ended.
+    @State private var removing: Bool
     @State private var removalFailure: String?
+    /// The sign-out failed: the card offers "로그아웃 없이 제거".
+    @State private var offersWithoutSignOut: Bool
+    /// How the last removal from this card ended, while its card is up.
+    @State private var ending: RemovalResult?
     /// Where the keys go on the screen: the card takes them while it is up,
     /// and gives them back to "계정 제거" when it is cancelled.
     @FocusState private var focus: Field?
@@ -539,17 +552,25 @@ struct AccountScreenView: View {
         case name, badge, remove
     }
 
-    /// `confirming`, `trashTicked` and `removalFailure` draw a confirmation
-    /// as it stands, for a still picture of the screen.
-    init(row: SettingsAccountRow, actions: SettingsActions, confirming: RemovalConfirmation? = nil, trashTicked: Bool = false, removalFailure: String? = nil) {
+    /// `confirming`, `removing` and `removalFailure` draw a confirmation
+    /// as it stands, for a still picture of the screen; `removalEnding`
+    /// draws the card a removal ended on, its line and buttons as it says.
+    init(row: SettingsAccountRow, actions: SettingsActions, confirming: RemovalConfirmation? = nil, removing: Bool = false,
+         removalFailure: String? = nil, removalEnding: RemovalResult? = nil) {
         self.row = row
         self.actions = actions
         _name = State(initialValue: row.info.name)
         _badge = State(initialValue: row.info.badge)
         _confirming = State(initialValue: confirming)
-        _trashTicked = State(initialValue: trashTicked)
-        _removalFailure = State(initialValue: removalFailure)
+        _removing = State(initialValue: removing)
+        _removalFailure = State(initialValue: removalEnding?.failureText ?? removalFailure)
+        _offersWithoutSignOut = State(initialValue: removalEnding?.offersRemovalWithoutSignOut ?? false)
+        _ending = State(initialValue: removalEnding)
     }
+
+    /// The removal forgot the Account and the card says what went wrong: its
+    /// only way on is "확인", whatever the Account's buttons would offer now.
+    private var endsWithAcknowledgement: Bool { ending?.holdsAccountScreen == true }
 
     private var info: SettingsAccountInfo { row.info }
     private var offersRemoval: Bool { info.canRemove && actions.offersRemoval(row.id) }
@@ -621,8 +642,9 @@ struct AccountScreenView: View {
                     }
                     if offersRemoval {
                         Button(RemovalConfirmation.openTitle) {
-                            trashTicked = false
                             removalFailure = nil
+                            offersWithoutSignOut = false
+                            ending = nil
                             // A field still editing under the card would go on taking keys.
                             focus = nil
                             confirming = actions.removalConfirmation(row.id)
@@ -635,7 +657,9 @@ struct AccountScreenView: View {
                 }
             }
         }
-        .subscreenCard(offersRemoval ? confirming.map { SubscreenCard(view: AnyView(removalCard($0)), cancel: cancelRemoval) } : nil)
+        // The Account is gone from the app once its removal forgot it, and
+        // with it the button: the card stays on its own say.
+        .subscreenCard(offersRemoval || endsWithAcknowledgement ? confirming.map { SubscreenCard(view: AnyView(removalCard($0)), cancel: cancelRemoval) } : nil)
         .onChange(of: underCard) { _, up in
             guard !up, refocusRemove else { return }
             refocusRemove = false
@@ -662,46 +686,100 @@ struct AccountScreenView: View {
     /// the card layer (`SubscreenCard.cancel`) rather than a key shortcut on
     /// the button: no key takes an Account off, only pressing "제거" itself
     /// does. The two buttons are the login screens' grey buttons side by side
-    /// at one width, "제거" in red.
+    /// at one width, "제거" in red. While the removal runs both are off and
+    /// Return and Esc do nothing (`cancelRemoval`). A removal that forgot
+    /// the Account yet ends with a line (`RemovalResult.holdsAccountScreen`)
+    /// leaves only "확인", which Return and Esc press too.
     private func removalCard(_ confirmation: RemovalConfirmation) -> some View {
-        let locked = confirmation.trashLock != nil
-        return VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
                 Text(confirmation.title).font(.headline)
                     .lineLimit(2).truncationMode(.middle)
                     .accessibilityAddTraits(.isHeader)
-                Toggle(RemovalConfirmation.trashTitle, isOn: locked ? .constant(false) : $trashTicked)
-                    .toggleStyle(CardCheckboxStyle())
-                    .disabled(locked)
-                if let lock = confirmation.trashLock {
-                    Text(lock).font(.caption).foregroundStyle(CardStyle.note).fixedSize(horizontal: false, vertical: true)
-                }
-                if let note = confirmation.keychainNote {
-                    Text(note).font(.caption).foregroundStyle(CardStyle.note).fixedSize(horizontal: false, vertical: true)
-                }
-                if let failure = removalFailure { CardFailureText(text: failure) }
-                HStack(spacing: 8) {
-                    Button(RemovalConfirmation.cancelTitle, action: cancelRemoval)
-                        .buttonStyle(SheetButtonStyle())
-                    Button(RemovalConfirmation.removeTitle, role: .destructive) {
-                        if let failure = actions.remove(row.id, trashTicked && !locked) {
-                            removalFailure = failure
-                        } else {
-                            confirming = nil
-                        }
+                Text(confirmation.note).font(.callout).fixedSize(horizontal: false, vertical: true)
+                if removing && !offersWithoutSignOut && confirmation.signsOut {
+                    HStack(spacing: 6) {
+                        ActivitySpinner()
+                        Text(RemovalConfirmation.signingOut).font(.caption).foregroundStyle(CardStyle.note)
                     }
-                    .buttonStyle(SheetButtonStyle())
-                    .disabled(!actions.mayRemove(row.id))
-                    .accessibilityLabel(RemovalConfirmation.removeName(row.spokenName))
+                    .accessibilityElement(children: .combine)
+                } else if let failure = removalFailure {
+                    CardFailureText(text: failure)
                 }
-                .padding(.top, 4)
+                if endsWithAcknowledgement {
+                    // Its own grey button, as wide as the two it stands in for.
+                    Button(RemovalConfirmation.acknowledgeTitle, action: cancelRemoval)
+                        .buttonStyle(SheetButtonStyle())
+                        .accessibilityLabel(RemovalConfirmation.acknowledgeTitle)
+                        .padding(.top, 4)
+                } else {
+                    HStack(spacing: 8) {
+                        Button(RemovalConfirmation.cancelTitle, action: cancelRemoval)
+                            .buttonStyle(SheetButtonStyle())
+                            .disabled(removing)
+                        Button(RemovalConfirmation.removeTitle, role: .destructive, action: startRemoval)
+                            .buttonStyle(SheetButtonStyle())
+                            .disabled(removing || !actions.mayRemove(row.id))
+                            .accessibilityLabel(RemovalConfirmation.removeName(row.spokenName))
+                    }
+                    .padding(.top, 4)
+                    if offersWithoutSignOut {
+                        // A grey button of its own row, not the default: no key
+                        // presses it, as no key presses "제거".
+                        Button(RemovalConfirmation.removeWithoutSignOutTitle, action: startRemovalWithoutSignOut)
+                            .buttonStyle(SheetButtonStyle())
+                            .disabled(removing || !actions.mayRemove(row.id))
+                            .accessibilityLabel(RemovalConfirmation.removeWithoutSignOutName(row.spokenName))
+                    }
+                }
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(confirmation.title)
     }
 
+    /// The removal belongs to the app (`SettingsActions.remove`): the panel
+    /// closing, and this screen with it, does not stop it halfway.
+    private func startRemoval() {
+        guard !removing else { return }
+        removalFailure = nil
+        offersWithoutSignOut = false
+        ending = nil
+        run(actions.remove)
+    }
+
+    /// No second confirmation (app-login spec 4.12-3). The failure line and
+    /// the buttons stay, all off, while the folder is moved; nothing is signed
+    /// out, so no "로그아웃하는 중…".
+    private func startRemovalWithoutSignOut() {
+        run(actions.removeWithoutSignOut)
+    }
+
+    private func run(_ removal: @escaping (String) async -> RemovalResult?) {
+        guard !removing else { return }
+        removing = true
+        let id = row.id
+        Task { @MainActor in
+            let result = await removal(id)
+            removing = false
+            if let text = result?.failureText {
+                removalFailure = text
+                offersWithoutSignOut = result?.offersRemovalWithoutSignOut ?? false
+                ending = result
+            } else {
+                confirming = nil
+            }
+        }
+    }
+
+    /// Also what Return and Esc do on the card. Nothing while the removal runs:
+    /// the card stays until it ends, and the key goes nowhere else. On a card
+    /// that ends with "확인" the Account is already forgotten: the panel
+    /// leaves its screen, card and all, so the card is not taken down first.
     private func cancelRemoval() {
+        guard !removing else { return }
+        if endsWithAcknowledgement { return actions.closeRemovalEnding(row.id) }
         confirming = nil
         removalFailure = nil
+        offersWithoutSignOut = false
         refocusRemove = true
     }
 }
@@ -726,43 +804,10 @@ private struct CardFailureText: View {
 }
 
 /// The "계정 제거" card sits on glass over a dimmed screen, where the system's
-/// secondary text and control edges fall under 4.5:1 and 3:1. The checkbox
-/// takes the plan chip's tokens (fill primary 0.10, edge 1pt primary 0.6).
+/// secondary text falls under 4.5:1.
 private enum CardStyle {
-    static let fill = Color.primary.opacity(0.10)
-    static let edge = Color.primary.opacity(0.6)
-    /// Small notes under the checkbox: still below the title by size, but
-    /// darker than `.secondary` so they hold 4.5:1 on the light card.
+    /// Small notes on the card: still below the title by size, but darker
+    /// than `.secondary` so they hold 4.5:1 on the light card.
     static let note = Color.primary.opacity(0.78)
 }
 
-/// A checkbox whose box edge holds 3:1 on the card. VoiceOver still meets a
-/// checkbox.
-private struct CardCheckboxStyle: ToggleStyle {
-    @SwiftUI.Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        let box = RoundedRectangle(cornerRadius: 3.5, style: .continuous)
-        Button { configuration.isOn.toggle() } label: {
-            HStack(spacing: 6) {
-                box.fill(configuration.isOn ? Color.accentColor : CardStyle.fill)
-                    // The edge stays on when ticked: the accent fill alone falls under
-                    // 3:1 on the light card.
-                    .overlay(box.strokeBorder(CardStyle.edge, lineWidth: 1))
-                    .overlay {
-                        if configuration.isOn {
-                            Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
-                        }
-                    }
-                    .frame(width: 14, height: 14)
-                configuration.label
-            }
-            .contentShape(Rectangle())
-            .opacity(isEnabled ? 1 : 0.45)
-        }
-        .buttonStyle(.plain)
-        .accessibilityRepresentation {
-            Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.checkbox)
-        }
-    }
-}

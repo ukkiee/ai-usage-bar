@@ -50,6 +50,11 @@ public struct AccountSnapshot: Equatable, Sendable, Identifiable {
     /// Holds the same login as another Account (equal refresh-token fingerprints).
     /// A copy's login is never refreshed: refreshing it would rotate the real one.
     public var isCopy = false
+    /// Whether the last look could not tell if this Account is a copy: the
+    /// record of copies could not be read, its own refresh token is unknown,
+    /// or a login of its Provider could not be read. A removal treats such an
+    /// Account as a copy and does not sign it out (app-login spec 4.7).
+    public var isCopyUnconfirmed = false
     /// Reset Credits left: Codex's from its usage answer, Claude's from its
     /// grants. nil when the count is not known, and then no line is drawn.
     public var resetCredits: Int?

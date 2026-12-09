@@ -7,9 +7,27 @@ import Testing
 /// through a discovery that overlapped the removal or could not list the home,
 /// a folder picked again comes back and is read at once, and a login that
 /// worked brings its folder back even when the settings could not be saved.
-/// Nothing here touches the real Trash.
+/// A folder kept in place is a link (`keptCodex`); where a test needs its
+/// login to stay, it is taken off with "로그아웃 없이 제거", which forgets
+/// such a folder without a sign-out. Every CLI is `FakeSignOutCLI`; nothing here touches the real
+/// Trash, Keychain or a CLI.
 @Suite(.timeLimit(.minutes(1))) struct RemovalGuaranteeTests {
     let m = FakeMachine()
+    let cli: FakeSignOutCLI
+
+    init() {
+        cli = FakeSignOutCLI(m)
+        cli.install()
+    }
+
+    /// A found Codex Account at `<home>/name` that is a link to a folder kept
+    /// elsewhere in the home, so it is forgotten and stays where it is.
+    @discardableResult
+    func keptCodex(_ name: String, token: String? = nil) -> String {
+        m.makeCodexAccount("Backups/" + name, token: token)
+        m.symlink(name, to: m.path("Backups/" + name))
+        return m.path(name)
+    }
 
     var store: SettingsStore { SettingsStore(environment: m.environment) }
     var removal: AccountRemoval { AccountRemoval(environment: m.environment) }
@@ -31,17 +49,18 @@ import Testing
         let snapshot = await UsageEngine(environment: env).restore()
         let new = try #require(snapshot.accounts.first { $0.name == "codex-new" })
         let work = try #require(snapshot.accounts.first { $0.name == "codex-work" })
-        let cli = CLILogin(environment: env), home = new.home
-        let login = Task { await cli.run(.codex, home: home) }
+        let loginCLI = CLILogin(environment: env), home = new.home
+        let login = Task { await loginCLI.run(.codex, home: home) }
         defer { login.cancel() }
         try await m.waitUntil("the login's CLI started") { terminals.requests.count == 1 }
         let before = store.load()
         let trash = FakeTrash()
 
-        #expect(AccountRemoval(environment: env).remove(new, trash: true, trasher: trash) != .removed)
+        #expect(await AccountRemoval(environment: env).remove(new, trasher: trash) == .loggingIn)
         #expect(trash.trashed.isEmpty)
         #expect(store.load() == before)
-        #expect(AccountRemoval(environment: env).remove(work, trash: true, trasher: trash) == .removed)
+        #expect(cli.signOuts.isEmpty)
+        #expect(await AccountRemoval(environment: env).remove(work, trasher: trash) == .removed)
         #expect(trash.trashed == [work.home])
         login.cancel()
         _ = await login.value
@@ -58,7 +77,7 @@ import Testing
 
         #expect(!removal.mayRemove(new, loginFolder: folder))
         #expect(removal.mayRemove(work, loginFolder: folder))
-        #expect(removal.remove(new, trash: false, trasher: FakeTrash(), loginFolder: folder) != .removed)
+        #expect(await removal.remove(new, trasher: FakeTrash(), loginFolder: folder) == .loggingIn)
         #expect(AccountRemoval.loginFolder(running: .relogin(work.id), newAccountFolder: nil, accounts: accounts) == work.home)
         #expect(!removal.mayRemove(work, loginFolder: work.home))
         #expect(AccountRemoval.loginFolder(running: nil, newAccountFolder: m.path(".codex-alias"), accounts: accounts) == nil)
@@ -71,8 +90,9 @@ import Testing
         let trash = FakeTrash()
 
         #expect(!removal.mayRemove(account, loginFolder: nil))
-        #expect(removal.remove(account, trash: true, trasher: trash) != .removed)
+        #expect(await removal.remove(account, trasher: trash) == .notRemovable)
         #expect(trash.trashed.isEmpty)
+        #expect(cli.signOuts.isEmpty)
     }
 
     // MARK: what is moved to the Trash
@@ -86,22 +106,24 @@ import Testing
         let before = store.load()
         let trash = FakeTrash()
 
-        #expect(removal.remove(account, trash: true, trasher: trash) != .removed)
+        #expect(await removal.remove(account, trasher: trash) == .trashFailed)
         #expect(trash.trashed.isEmpty)
         #expect(store.load() == before)
+        // Asked before the sign-out: nothing that may not be moved is signed out.
+        #expect(cli.signOuts.isEmpty)
     }
 
     // MARK: staying off
 
     @Test func aRemovalWhileTheHomeCannotBeListedStaysOff() async throws {
-        m.makeCodexAccount(".codex-test")
+        keptCodex(".codex-test")
         let account = try #require(await UsageEngine(environment: m.environment).restore().accounts.first)
         let fm = FileManager.default
         try fm.setAttributes([.posixPermissions: 0o111], ofItemAtPath: m.home)
         defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: m.home) }
         try #require((try? fm.contentsOfDirectory(atPath: m.home)) == nil)
 
-        let result = removal.remove(account, trash: false, trasher: FakeTrash())
+        let result = removal.removeWithoutSignOut(account, trasher: FakeTrash())
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: m.home)
 
         #expect(result == .removed)
@@ -109,7 +131,8 @@ import Testing
     }
 
     @Test func aDiscoveryUnderwayDuringTheRemovalLeavesNoOrderOrRow() async throws {
-        m.makeClaudeAccount(".claude-sub")
+        m.makeClaudeAccount("Backups/.claude-sub")
+        m.symlink(".claude-sub", to: m.path("Backups/.claude-sub"))
         var env = m.environment
         let key = KeychainThatActsFirst(m.keychain), gate = Gate()
         env.keychain = key
@@ -120,7 +143,7 @@ import Testing
         defer { gate.open() }
         try await m.waitUntil("the discovery is reading the login") { gate.reached }
 
-        #expect(AccountRemoval(environment: env).remove(account, trash: false, trasher: FakeTrash()) == .removed)
+        #expect(await AccountRemoval(environment: env).remove(account, trasher: FakeTrash()) == .removed)
         gate.open()
         let ended = await underway.value
         let again = await engine.rediscover()
@@ -133,15 +156,14 @@ import Testing
     // MARK: picked again
 
     @Test func aFolderPickedAgainUnderTheOtherServicesNameComesBack() async throws {
-        let path = m.path(".claude-spare")
-        m.makeCodexAccount(".claude-spare", token: "spare")
+        let path = keptCodex(".claude-spare", token: "spare")
         m.http.reply(to: Codex.usageURL, bearer: "spare", body: Fixture.capturedBody("codex-usage-1.json"))
         let engine = UsageEngine(environment: m.environment)
         let creation = AccountCreation(environment: m.environment)
         #expect(await creation.checkExistingFolder(path, accounts: [], settings: store.load()) == .accepted(.codex))
         try store.update { removal.bringBack(path, as: .codex, in: &$0) }
         let account = try #require(await engine.restore().accounts.first { $0.id == path })
-        #expect(removal.remove(account, trash: false, trasher: FakeTrash()) == .removed)
+        #expect(removal.removeWithoutSignOut(account, trasher: FakeTrash()) == .removed)
         let gone = await engine.rediscover()
         #expect(gone.accounts.isEmpty)
 
@@ -160,7 +182,7 @@ import Testing
         m.http.reply(to: Codex.usageURL, bearer: "alias", body: Fixture.capturedBody("codex-usage-1.json"))
         let engine = UsageEngine(environment: m.environment)
         let account = try #require(await engine.restore().accounts.first)
-        #expect(removal.remove(account, trash: false, trasher: FakeTrash()) == .removed)
+        #expect(removal.removeWithoutSignOut(account, trasher: FakeTrash()) == .removed)
         let gone = await engine.rediscover()
         #expect(await AccountCreation(environment: m.environment).checkExistingFolder(real, accounts: gone.accounts, settings: store.load()) == .accepted(.codex))
 
@@ -174,12 +196,11 @@ import Testing
     // MARK: a login that worked
 
     @Test func aLoginThatWorkedWhileTheSettingsCannotBeSavedStillBringsTheFolderBack() async throws {
-        m.makeCodexAccount(".codex-2", token: "two")
+        let path = keptCodex(".codex-2", token: "two")
         m.http.reply(to: Codex.usageURL, bearer: "two", body: Fixture.capturedBody("codex-usage-1.json"))
-        let path = m.path(".codex-2")
         let engine = UsageEngine(environment: m.environment)
         let account = try #require(await engine.restore().accounts.first)
-        #expect(removal.remove(account, trash: false, trasher: FakeTrash()) == .removed)
+        #expect(removal.removeWithoutSignOut(account, trasher: FakeTrash()) == .removed)
         #expect(await engine.rediscover().accounts.isEmpty)
         let fm = FileManager.default
         try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: m.state)
@@ -197,18 +218,17 @@ import Testing
     }
 
     @Test func aRemovalAfterAnUnsavedLoginStaysOff() async throws {
-        m.makeCodexAccount(".codex-2")
-        let path = m.path(".codex-2")
+        let path = keptCodex(".codex-2")
         let engine = UsageEngine(environment: m.environment)
         let account = try #require(await engine.restore().accounts.first)
-        #expect(removal.remove(account, trash: false, trasher: FakeTrash()) == .removed)
+        #expect(removal.removeWithoutSignOut(account, trasher: FakeTrash()) == .removed)
         let fm = FileManager.default
         try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: m.state)
         _ = try? removal.afterLogin(.loggedIn, home: path)
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: m.state)
         let back = try #require(await engine.rediscover().accounts.first)
 
-        #expect(removal.remove(back, trash: false, trasher: FakeTrash()) == .removed)
+        #expect(await removal.remove(back, trasher: FakeTrash()) == .removed)
 
         #expect(await engine.rediscover().accounts.isEmpty)
         #expect(await UsageEngine(environment: m.environment).restore().accounts.isEmpty)
@@ -218,9 +238,11 @@ import Testing
 
     /// The shown Account's read is held; the hidden one is taken off (or shown
     /// again) meanwhile; then the refresh ends and a discovery follows.
-    func shownRequests(during change: (AccountSnapshot) throws -> Void) async throws -> Int {
+    /// `keptInPlace`: the hidden one is a link, forgotten where it is with
+    /// its login left ("로그아웃 없이 제거").
+    func shownRequests(keptInPlace: Bool = false, during change: (AccountSnapshot) async throws -> Void) async throws -> Int {
         m.makeCodexAccount(".codex", token: "shown")
-        m.makeCodexAccount(".codex-spare", token: "hidden")
+        if keptInPlace { keptCodex(".codex-spare", token: "hidden") } else { m.makeCodexAccount(".codex-spare", token: "hidden") }
         m.http.reply(to: Codex.usageURL, bearer: "shown", body: Fixture.capturedBody("codex-usage-1.json"))
         m.http.reply(to: Codex.usageURL, bearer: "hidden", body: Fixture.capturedBody("codex-usage-1.json"))
         let engine = UsageEngine(environment: m.environment)
@@ -230,7 +252,7 @@ import Testing
         defer { m.http.releaseReplies() }
         let run = Task { await engine.refresh() }
         try await m.waitUntil("the shown account's request is out") { m.http.heldCount == 1 }
-        try change(hidden)
+        try await change(hidden)
         let settled = Task { await engine.settingsChanged() }
         let again = Task { await engine.rediscover() }
         m.http.releaseReplies()
@@ -241,8 +263,8 @@ import Testing
     }
 
     @Test func aHiddenAccountTakenOffDuringARefreshAddsNoRound() async throws {
-        let calls = try await shownRequests { hidden in
-            #expect(removal.remove(hidden, trash: false, trasher: FakeTrash()) == .removed)
+        let calls = try await shownRequests(keptInPlace: true) { hidden in
+            #expect(removal.removeWithoutSignOut(hidden, trasher: FakeTrash()) == .removed)
         }
         #expect(calls == 1)
         #expect(usageRequests(bearer: "hidden") == 0)
@@ -251,7 +273,7 @@ import Testing
     @Test func aHiddenAccountMovedToTheTrashDuringARefreshAddsNoRound() async throws {
         let bin = m.path("Bin")
         let calls = try await shownRequests { hidden in
-            #expect(removal.remove(hidden, trash: true, trasher: FakeTrash(bin: bin)) == .removed)
+            #expect(await removal.remove(hidden, trasher: FakeTrash(bin: bin)) == .removed)
         }
         #expect(calls == 1)
         #expect(usageRequests(bearer: "hidden") == 0)

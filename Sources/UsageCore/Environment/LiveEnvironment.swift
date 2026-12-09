@@ -79,6 +79,10 @@ public struct SecurityCLIKeychain: KeychainReader {
     public static let securityPath = "/usr/bin/security"
     /// `security`'s "The specified item could not be found in the keychain."
     static let itemNotFound: Int32 = 44
+    /// Seconds a read waits for `security`, which a prompt nobody answers can hold.
+    public static let readTimeout: Double = 15
+    /// The longest a read can take: its time limit, then the runner's stop.
+    static let longestRead = readTimeout + FoundationProcessRunner.longestStop
 
     let processes: any ProcessRunner
 
@@ -90,7 +94,7 @@ public struct SecurityCLIKeychain: KeychainReader {
         let request = ProcessRequest(
             executable: Self.securityPath,
             arguments: ["find-generic-password", "-s", service, "-w"],
-            timeout: 15
+            timeout: Self.readTimeout
         )
         do {
             let result = try await processes.run(request)
@@ -150,10 +154,47 @@ public struct FoundationProcessRunner: ProcessRunner {
             DispatchQueue.global().asyncAfter(deadline: .now() + request.timeout) {
                 let first = finished.withLock { done -> Bool in defer { done = true }; return !done }
                 if first {
-                    process.terminate()
+                    Self.stop(process)
                     continuation.resume(throwing: ProcessError.timedOut)
                 }
             }
+        }
+    }
+
+    /// Seconds a stopped process group gets to end before it is killed.
+    static let killGrace: Double = 2
+    /// Seconds a killed group gets to be gone before the runner stops waiting.
+    static let killWait: Double = 1
+    /// The longest `stop` takes, so the longest a timed-out run takes past its limit.
+    static let longestStop = killGrace + killWait
+
+    /// Foundation starts the child as the leader of its own process group, and
+    /// what it starts itself joins that group: the whole group is asked to
+    /// stop, then killed if any of it is left after `killGrace` (a hung CLI
+    /// may ignore SIGTERM). Returns once nothing of the group is left, so a
+    /// caller told the command timed out never sees it act afterwards; past
+    /// `killWait` after the kill only a process that cannot be killed is left.
+    /// A child that leads no group of its own gets the signals alone, so the
+    /// app's own group is never signalled.
+    private static func stop(_ process: Process) {
+        guard process.isRunning else { return }
+        let pid = process.processIdentifier
+        let target = getpgid(pid) == pid ? -pid : pid
+        kill(target, SIGTERM)
+        if isGone(target, within: killGrace) { return }
+        kill(target, SIGKILL)
+        _ = isGone(target, within: killWait)
+    }
+
+    /// Polls, blocking the calling thread: whether nothing answers to
+    /// `target` (a pid, or a group as its negative) within `seconds` of uptime.
+    /// A pid is not handed out again while a group of that id has members.
+    private static func isGone(_ target: pid_t, within seconds: Double) -> Bool {
+        let end = ProcessInfo.processInfo.systemUptime + seconds
+        while true {
+            if kill(target, 0) != 0 && errno == ESRCH { return true }
+            if ProcessInfo.processInfo.systemUptime >= end { return false }
+            usleep(20_000)
         }
     }
 }
