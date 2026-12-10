@@ -158,9 +158,11 @@ struct SwitchRow: View {
     }
 }
 
-/// "여러 Mac 합산" and the line under it. Turning it on asks first, inside the
-/// section: that is when macOS asks for iCloud Drive, and a denial may not be
-/// undone (ADR 0005). Turning it off asks nothing; the local logs can write
+/// "여러 Mac 합산" and the line under it. Turning it on asks first, on a card
+/// over the whole screen as "계정 제거" does: that is when macOS asks for
+/// iCloud Drive, and a denial may not be undone (ADR 0005). A card in the
+/// row would grow the screen past the height the panel measured, which cuts
+/// off its buttons. Turning it off asks nothing; the local logs can write
 /// this Mac's file again.
 struct MacTotalsRow: View {
     let model: SettingsMacTotals
@@ -183,31 +185,35 @@ struct MacTotalsRow: View {
                     set(false)
                 }
             }
-            if confirming {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(SettingsMacTotals.confirmText).fixedSize(horizontal: false, vertical: true)
-                    Text(SettingsMacTotals.confirmDetail).font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 8) {
-                        Button(SettingsMacTotals.cancelTitle) { confirming = false }
-                            .buttonStyle(SheetButtonStyle())
-                        Button(SettingsMacTotals.confirmTitle) {
-                            confirming = false
-                            set(true)
-                        }
-                        .buttonStyle(SheetButtonStyle())
-                    }
-                    .padding(.top, 2)
-                }
-                .padding(10)
-                .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .accessibilityElement(children: .contain)
-            } else if model.isWarning {
+            if model.isWarning {
                 WarningText(text: model.note)
             } else {
                 Text(model.note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
+        .subscreenCard(confirming ? SubscreenCard(view: AnyView(card), cancel: { confirming = false }) : nil)
+    }
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(SettingsMacTotals.title).font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            Text(SettingsMacTotals.confirmText).font(.callout).fixedSize(horizontal: false, vertical: true)
+            Text(SettingsMacTotals.confirmDetail).font(.caption).foregroundStyle(CardStyle.note)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Button(SettingsMacTotals.cancelTitle) { confirming = false }
+                    .buttonStyle(SheetButtonStyle())
+                Button(SettingsMacTotals.confirmTitle) {
+                    confirming = false
+                    set(true)
+                }
+                .buttonStyle(SheetButtonStyle())
+            }
+            .padding(.top, 4)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(SettingsMacTotals.title)
     }
 }
 
