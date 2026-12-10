@@ -27,7 +27,7 @@ import Testing
     }
 
     func copyWarnings(_ snapshot: Snapshot) -> [String: String?] {
-        let rows = SettingsModel(snapshot: snapshot, settings: AppSettings(), launchAtLogin: true, version: "0.1.0", homeDirectory: machine.home).accounts
+        let rows = SettingsModel(snapshot: snapshot, settings: AppSettings(), launchAtLogin: true, version: "0.1.0", homeDirectory: machine.home, now: .now).accounts
         return Dictionary(uniqueKeysWithValues: rows.map { ($0.name, $0.copyWarning) })
     }
 

@@ -36,7 +36,7 @@ import Testing
     }
 
     func model(_ snapshot: Snapshot) -> SettingsModel {
-        SettingsModel(snapshot: snapshot, settings: store.load(), launchAtLogin: true, version: "0.1.0", homeDirectory: machine.home)
+        SettingsModel(snapshot: snapshot, settings: store.load(), launchAtLogin: true, version: "0.1.0", homeDirectory: machine.home, now: .now)
     }
 
     // MARK: telling the Provider

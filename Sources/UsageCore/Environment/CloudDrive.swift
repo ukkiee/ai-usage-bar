@@ -67,10 +67,16 @@ public protocol ThisMac: Sendable {
     func hardwareUUID() -> String?
     /// The computer name from Sharing settings; nil when it cannot be read.
     func computerName() -> String?
+    /// nil when it cannot be told.
+    func kind() -> MacKind?
+    /// The app's version ("0.3.0"); nil for a build without one.
+    func appVersion() -> String?
 }
 
 public struct UnknownMac: ThisMac {
     public init() {}
     public func hardwareUUID() -> String? { nil }
     public func computerName() -> String? { nil }
+    public func kind() -> MacKind? { nil }
+    public func appVersion() -> String? { nil }
 }

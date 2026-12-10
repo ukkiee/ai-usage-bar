@@ -389,7 +389,7 @@ final class PanelController {
         SettingsModel(
             snapshot: state.snapshot, settings: state.settings, launchAtLogin: state.launchAtLogin,
             version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "개발 빌드",
-            homeDirectory: NSHomeDirectory()
+            homeDirectory: NSHomeDirectory(), now: Date()
         )
     }
 

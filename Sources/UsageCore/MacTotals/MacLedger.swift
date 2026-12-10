@@ -1,6 +1,11 @@
 import CryptoKit
 import Foundation
 
+/// Whether a Mac is a laptop or a desktop, for the icon its row in settings gets.
+public enum MacKind: String, Equatable, Sendable {
+    case laptop, desktop
+}
+
 /// One Mac's Token Usage by day, Login Identity and model, as it goes to iCloud
 /// Drive (Mac Ledger, ADR 0005). Only the Mac it names writes it. It holds no
 /// credential, token, email, prompt or path: an Account is its Login Identity
@@ -11,14 +16,20 @@ public struct MacLedger: Equatable, Sendable {
 
     public var macID: String
     public var macName: String
+    /// nil from an app that did not write it yet.
+    public var kind: MacKind?
+    /// The app version that wrote it ("0.3.0"); nil from an app that did not write it yet.
+    public var appVersion: String?
     public var writtenAt: Date
     /// The zone its days are in, that Mac's own.
     public var timeZone: String
     public var accounts: [MacLedgerAccount]
 
-    public init(macID: String, macName: String, writtenAt: Date, timeZone: String, accounts: [MacLedgerAccount]) {
+    public init(macID: String, macName: String, writtenAt: Date, timeZone: String, accounts: [MacLedgerAccount], kind: MacKind? = nil, appVersion: String? = nil) {
         self.macID = macID
         self.macName = macName
+        self.kind = kind
+        self.appVersion = appVersion
         self.writtenAt = writtenAt
         self.timeZone = timeZone
         self.accounts = accounts
@@ -39,7 +50,8 @@ public struct MacLedger: Equatable, Sendable {
                     loginIdentity: account.loginIdentity, provider: account.provider, name: account.name, isHidden: account.isHidden,
                     rows: (byAccount[account.id] ?? []).sorted { $0.order.lexicographicallyPrecedes($1.order) }
                 )
-            }
+            },
+            kind: mac.kind, appVersion: mac.appVersion
         )
     }
 
@@ -87,9 +99,18 @@ public struct MacLedgerRow: Equatable, Sendable {
 }
 
 /// This Mac as its Mac Ledger names it.
-struct MacTotalsMac: Equatable, Sendable {
-    var id: String
-    var name: String
+public struct MacTotalsMac: Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var kind: MacKind?
+    public var appVersion: String?
+
+    public init(id: String, name: String, kind: MacKind? = nil, appVersion: String? = nil) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+        self.appVersion = appVersion
+    }
 
     /// The id is 16 hex digits of SHA-256 over the hardware UUID: the same after
     /// a reinstall or a wiped state folder, and the UUID never leaves the Mac.
@@ -99,7 +120,11 @@ struct MacTotalsMac: Equatable, Sendable {
         guard let uuid = environment.thisMac.hardwareUUID(), !uuid.isEmpty else { return nil }
         let hash = SHA256.hash(data: Data(("ai-usage-bar mac id 1\n" + uuid).utf8)).map { String(format: "%02x", $0) }.joined()
         let name = environment.thisMac.computerName()?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return MacTotalsMac(id: String(hash.prefix(16)), name: String((name.isEmpty ? "Mac" : name).prefix(MacLedgerCoding.longestText)))
+        let version = environment.thisMac.appVersion()?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return MacTotalsMac(
+            id: String(hash.prefix(16)), name: String((name.isEmpty ? "Mac" : name).prefix(MacLedgerCoding.longestText)),
+            kind: environment.thisMac.kind(), appVersion: version.isEmpty ? nil : String(version.prefix(MacLedgerCoding.longestText))
+        )
     }
 }
 
@@ -124,7 +149,7 @@ enum MacLedgerCoding {
 
     static func encode(_ ledger: MacLedger) throws -> Data {
         let file = File(
-            format: MacLedger.format, mac: .init(id: ledger.macID, name: ledger.macName),
+            format: MacLedger.format, mac: .init(id: ledger.macID, name: ledger.macName, kind: ledger.kind?.rawValue, app: ledger.appVersion),
             writtenAt: ledger.writtenAt.timeIntervalSince1970.rounded(.down), timeZone: ledger.timeZone,
             accounts: ledger.accounts.map { account in
                 File.Account(
@@ -158,7 +183,7 @@ enum MacLedgerCoding {
         guard isMacID(file.mac.id) else { return .unreadable("mac id") }
         guard file.writtenAt.isFinite, abs(file.writtenAt) < 1e11 else { return .unreadable("writtenAt") }
         guard file.accounts.count <= mostAccounts else { return .unreadable("too many accounts") }
-        guard [file.mac.name, file.timeZone].allSatisfy(isShortText) else { return .unreadable("text too long") }
+        guard [file.mac.name, file.timeZone, file.mac.app ?? ""].allSatisfy(isShortText) else { return .unreadable("text too long") }
         var accounts: [MacLedgerAccount] = []
         for account in file.accounts {
             guard let provider = Provider(rawValue: account.provider) else { return .unreadable("provider") }
@@ -177,7 +202,12 @@ enum MacLedgerCoding {
             }
             accounts.append(MacLedgerAccount(loginIdentity: account.loginIdentity, provider: provider, name: account.name, isHidden: account.hidden, rows: rows))
         }
-        return .ledger(MacLedger(macID: file.mac.id, macName: file.mac.name, writtenAt: Date(timeIntervalSince1970: file.writtenAt), timeZone: file.timeZone, accounts: accounts))
+        // A kind this version does not know only costs the icon, not the file.
+        let kind = file.mac.kind.flatMap(MacKind.init(rawValue:))
+        return .ledger(MacLedger(
+            macID: file.mac.id, macName: file.mac.name, writtenAt: Date(timeIntervalSince1970: file.writtenAt), timeZone: file.timeZone,
+            accounts: accounts, kind: kind, appVersion: file.mac.app
+        ))
     }
 
     private static func isShortText(_ text: String) -> Bool { text.count <= longestText }
@@ -214,9 +244,12 @@ enum MacLedgerCoding {
         var timeZone: String
         var accounts: [Account]
 
+        /// `kind` and `app` are left out by older apps, which also skip them when reading.
         struct Mac: Codable {
             var id: String
             var name: String
+            var kind: String?
+            var app: String?
         }
 
         struct Account: Codable {

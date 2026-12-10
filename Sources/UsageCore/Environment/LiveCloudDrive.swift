@@ -1,4 +1,5 @@
 import Foundation
+import IOKit.ps
 import SystemConfiguration
 
 /// The real iCloud Drive folder, reached with plain file calls: CloudKit and the
@@ -129,5 +130,21 @@ public struct LocalMac: ThisMac {
     public func computerName() -> String? {
         guard let name = SCDynamicStoreCopyComputerName(nil, nil) as String?, !name.isEmpty else { return nil }
         return name
+    }
+
+    /// A Mac with an internal battery is a laptop. The model id cannot tell:
+    /// recent ones read "Mac17,8", not "MacBookPro…".
+    public func kind() -> MacKind? {
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let sources = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return nil }
+        let hasBattery = sources.contains { source in
+            let description = IOPSGetPowerSourceDescription(info, source)?.takeUnretainedValue() as? [String: Any]
+            return description?[kIOPSTypeKey] as? String == kIOPSInternalBatteryType
+        }
+        return hasBattery ? .laptop : .desktop
+    }
+
+    public func appVersion() -> String? {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
     }
 }

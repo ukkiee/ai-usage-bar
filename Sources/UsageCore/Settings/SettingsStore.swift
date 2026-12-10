@@ -582,8 +582,9 @@ public struct SettingsModel: Equatable, Sendable {
     public var accounts: [SettingsAccountRow]
     public var display: PanelDisplay
 
-    public init(snapshot: Snapshot, settings: AppSettings, launchAtLogin: Bool, version: String, homeDirectory: String) {
-        general = SettingsGeneral(launchAtLogin: launchAtLogin, version: version, macTotals: settings.macTotals, macTotalsState: snapshot.macTotals)
+    /// `now` ages the Other Macs in the "iCloud 동기화" list.
+    public init(snapshot: Snapshot, settings: AppSettings, launchAtLogin: Bool, version: String, homeDirectory: String, now: Date) {
+        general = SettingsGeneral(launchAtLogin: launchAtLogin, version: version, macTotals: settings.macTotals, macTotalsState: snapshot.macTotals, now: now)
         let spoken = AccountSpokenName.names(snapshot.accounts, homeDirectory: homeDirectory)
         accounts = snapshot.accounts.map { account in
             let twins = snapshot.accounts.filter { $0.provider == account.provider && $0.badge != nil && $0.badge == account.badge }
@@ -612,10 +613,10 @@ public struct SettingsGeneral: Equatable, Sendable {
     public var versionText: String
     public var macTotals: SettingsMacTotals
 
-    init(launchAtLogin: Bool, version: String, macTotals: Bool = false, macTotalsState: MacTotalsState? = nil) {
+    init(launchAtLogin: Bool, version: String, macTotals: Bool = false, macTotalsState: MacTotalsState? = nil, now: Date) {
         self.launchAtLogin = launchAtLogin
         versionText = version
-        self.macTotals = SettingsMacTotals(isOn: macTotals, state: macTotalsState)
+        self.macTotals = SettingsMacTotals(isOn: macTotals, state: macTotalsState, now: now)
     }
 }
 
@@ -623,20 +624,24 @@ public struct SettingsGeneral: Equatable, Sendable {
 /// and the confirmation turning it on asks for first, since that is when macOS
 /// asks for iCloud Drive and a denial may not be undone.
 public struct SettingsMacTotals: Equatable, Sendable {
-    public static let title = "iCloud 동기화"
+    public static let title = PanelMacTotalsLine.title
     public static let confirmText = "켜면 macOS가 iCloud Drive 접근을 허용할지 물어요. 허용해야 합산돼요. 거절하면 시스템 설정에서 되돌리지 못할 수도 있어요."
-    public static let confirmDetail = "iCloud Drive에는 날짜·계정·모델별 토큰 수와 이 Mac의 이름만 올려요. 로그인 정보, 이메일, 프롬프트, 폴더 경로는 올리지 않아요."
+    public static let confirmDetail = "iCloud Drive에는 날짜·계정·모델별 토큰 수, 이 Mac의 이름과 앱 버전, 노트북인지 데스크톱인지만 올려요. 로그인 정보, 이메일, 프롬프트, 폴더 경로는 올리지 않아요."
     public static let confirmTitle = "켜기"
     public static let cancelTitle = "취소"
 
     public var isOn: Bool
-    /// Under the switch: what it does while off, how it is going while on.
-    public var note: String
+    /// Under the switch: what it does while off, how it is going while on; nil
+    /// when the list of Macs says it all.
+    public var note: String?
     /// The note is about something that keeps Macs out: drawn with the warning colour.
     public var isWarning: Bool
+    /// This Mac, then each Other Mac, once a pass has reached the folder.
+    public var devices: [SettingsMacDevice]
 
-    init(isOn: Bool, state: MacTotalsState?) {
+    init(isOn: Bool, state: MacTotalsState?, now: Date) {
         self.isOn = isOn
+        devices = []
         guard isOn else {
             note = "iCloud Drive로 다른 Mac의 토큰과 금액을 더해요. 더할 Mac마다 켜야 해요."
             isWarning = false
@@ -648,9 +653,11 @@ public struct SettingsMacTotals: Equatable, Sendable {
             note = "iCloud Drive를 확인하는 중…"
             warning = false
         case .ready:
-            let count = state?.others.count ?? 0
-            note = count == 0 ? "다른 Mac을 아직 찾지 못했어요. 다른 Mac에서도 켜세요." : "이 Mac과 다른 Mac \(count)대를 더하고 있어요."
+            note = state?.others.isEmpty ?? true ? "다른 Mac을 아직 찾지 못했어요. 다른 Mac에서도 켜세요." : nil
             warning = false
+            if let state {
+                devices = (state.thisMac.map { [SettingsMacDevice(thisMac: $0)] } ?? []) + state.others.map { SettingsMacDevice($0, now: now) }
+            }
         case .iCloudDriveOff:
             note = "이 Mac에서 iCloud Drive가 꺼져 있어요. 시스템 설정 > Apple 계정 > iCloud에서 켜세요."
         case .accessDenied:
@@ -661,10 +668,56 @@ public struct SettingsMacTotals: Equatable, Sendable {
             note = "iCloud Drive를 읽지 못했어요. 다음 새로 고침 때 다시 해요."
         }
         if state?.writeFailed == true {
-            note += " 이 Mac 값을 올리지 못했어요."
+            note = [note, "이 Mac 값을 올리지 못했어요."].compactMap { $0 }.joined(separator: " ")
             warning = true
         }
         isWarning = warning
+    }
+}
+
+/// A Mac in the list under "iCloud 동기화".
+public struct SettingsMacDevice: Equatable, Sendable, Identifiable {
+    public static let thisMacTag = "이 Mac"
+
+    public var id: String
+    public var name: String
+    public var isThisMac: Bool
+    /// Picks the icon; nil for a Mac whose app does not write it yet.
+    public var kind: MacKind?
+    /// "AI Usage Bar 0.3.0 · 4분 전 업데이트", or why its values are not read ("내려받는 중").
+    public var detail: String
+    public var isWarning: Bool
+    /// "MacBook Air, 이 Mac, AI Usage Bar 0.3.0, 지금 사용 중"
+    public var accessibilityLabel: String
+
+    init(thisMac mac: MacTotalsMac) {
+        self.init(id: mac.id, name: mac.name, isThisMac: true, kind: mac.kind, parts: Self.version(mac.appVersion) + ["지금 사용 중"], isWarning: false)
+    }
+
+    init(_ other: OtherMac, now: Date) {
+        let parts: [String]
+        if let problem = other.problemText {
+            parts = [problem]
+        } else if let ledger = other.ledger {
+            parts = Self.version(ledger.appVersion) + [OtherMac.ageText(now.timeIntervalSince(ledger.writtenAt)) + " 업데이트"]
+        } else {
+            parts = ["읽지 못함"]
+        }
+        self.init(id: other.id, name: other.shownName, isThisMac: false, kind: other.ledger?.kind, parts: parts, isWarning: other.problem != nil || other.ledger == nil)
+    }
+
+    private init(id: String, name: String, isThisMac: Bool, kind: MacKind?, parts: [String], isWarning: Bool) {
+        self.id = id
+        self.name = name
+        self.isThisMac = isThisMac
+        self.kind = kind
+        detail = parts.joined(separator: " · ")
+        self.isWarning = isWarning
+        accessibilityLabel = ([name] + (isThisMac ? [Self.thisMacTag] : []) + parts).joined(separator: ", ")
+    }
+
+    private static func version(_ version: String?) -> [String] {
+        version.map { ["AI Usage Bar " + $0] } ?? []
     }
 }
 

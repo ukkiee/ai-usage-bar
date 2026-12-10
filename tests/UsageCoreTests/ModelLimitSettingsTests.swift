@@ -58,11 +58,11 @@ import Testing
         let without = Snapshot(accounts: [Self.claude("claude", fable: false)])
         settings.setModelLimit(Self.fable, on: false, for: without.accounts[0].id)
 
-        #expect(SettingsModel(snapshot: without, settings: settings, launchAtLogin: true, version: "0", homeDirectory: "").accounts[0].modelLimits.isEmpty)
+        #expect(SettingsModel(snapshot: without, settings: settings, launchAtLogin: true, version: "0", homeDirectory: "", now: .now).accounts[0].modelLimits.isEmpty)
         #expect(settings.offModelLimits == [without.accounts[0].id: [Self.fable]])
 
         let with = Snapshot(accounts: [Self.claude("claude")])
-        let row = SettingsModel(snapshot: with, settings: settings, launchAtLogin: true, version: "0", homeDirectory: "").accounts[0]
+        let row = SettingsModel(snapshot: with, settings: settings, launchAtLogin: true, version: "0", homeDirectory: "", now: .now).accounts[0]
         #expect(row.modelLimits.map(\.title) == ["Fable"])
         #expect(row.modelLimits.map(\.isOn) == [false])
         #expect(Self.panel(with, settings).accounts[0].windows.map(\.name) == ["5시간", "주간"])
@@ -70,7 +70,7 @@ import Testing
 
     @Test func eachModelScopedWindowGetsASwitchOnByDefaultAndOthersNone() {
         let codex = PanelModelTests.account([UsageWindow(id: UsageWindow.weeklyID, used: 50)], name: "codex", provider: .codex)
-        let rows = SettingsModel(snapshot: Snapshot(accounts: [Self.claude("claude"), codex]), settings: AppSettings(), launchAtLogin: true, version: "0", homeDirectory: "").accounts
+        let rows = SettingsModel(snapshot: Snapshot(accounts: [Self.claude("claude"), codex]), settings: AppSettings(), launchAtLogin: true, version: "0", homeDirectory: "", now: .now).accounts
 
         #expect(rows.map { $0.modelLimits.map(\.id) } == [[Self.fable], []])
         #expect(rows[0].modelLimits.map(\.isOn) == [true])

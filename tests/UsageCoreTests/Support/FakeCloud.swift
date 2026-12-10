@@ -124,6 +124,10 @@ final class FakeCloudDrive: CloudDrive, @unchecked Sendable {
 struct FakeMac: ThisMac {
     var uuid: String? = "11111111-2222-3333-4444-555555555555"
     var name: String? = "작업용 MacBook"
+    var macKind: MacKind? = .laptop
+    var version: String? = "0.3.0"
     func hardwareUUID() -> String? { uuid }
     func computerName() -> String? { name }
+    func kind() -> MacKind? { macKind }
+    func appVersion() -> String? { version }
 }

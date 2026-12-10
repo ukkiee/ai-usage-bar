@@ -73,7 +73,7 @@ import Testing
 
         let allowed = Dictionary(uniqueKeysWithValues: snapshot.accounts.map { ($0.name, removal.mayRemove($0, loginFolder: nil)) })
         #expect(allowed == ["claude": false, "claude-sub": true, "codex": false, "codex-work": true, "codex-kept": true])
-        let rows = SettingsModel(snapshot: snapshot, settings: store.load(), launchAtLogin: true, version: "0.1.0", homeDirectory: machine.home).accounts
+        let rows = SettingsModel(snapshot: snapshot, settings: store.load(), launchAtLogin: true, version: "0.1.0", homeDirectory: machine.home, now: .now).accounts
         let shown = Dictionary(uniqueKeysWithValues: rows.map { ($0.name, $0.info.canRemove) })
         #expect(shown == allowed)
         #expect(rows.contains { $0.id == kept && $0.info.canRemove })

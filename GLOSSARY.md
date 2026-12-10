@@ -81,7 +81,7 @@ On screen it is called "iCloud 동기화", the word users know for it, though no
 _Avoid_ (in code and docs): sync, cloud backup
 
 **Mac Ledger**:
-One Mac's **Token Usage** by day, **Login Identity** and model for the last 31 days, as a file in iCloud Drive that only that Mac writes. It holds no credential, token, email, prompt or path.
+One Mac's **Token Usage** by day, **Login Identity** and model for the last 31 days, with that Mac's name, app version and kind (laptop or desktop), as a file in iCloud Drive that only that Mac writes. It holds no credential, token, email, prompt or path.
 _Avoid_: sync file, shared ledger, export
 
 **Other Mac**:
