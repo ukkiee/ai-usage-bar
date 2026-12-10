@@ -6,6 +6,8 @@ import UsageCore
 /// through its one settings writer and moves the panel between screens.
 struct SettingsActions {
     var setLaunchAtLogin: (Bool) -> Void = { _ in }
+    /// "여러 Mac 합산", after its confirmation when turned on.
+    var setMacTotals: (Bool) -> Void = { _ in }
     /// The ids as listed, then the dragged rows and where they were dropped.
     var move: ([String], IndexSet, Int) -> Void = { _, _, _ in }
     var setShown: (String, Bool) -> Void = { _, _ in }
@@ -53,6 +55,8 @@ struct SettingsScreenView: View {
     var actions = SettingsActions()
     /// A drag to draw as it stands, for a still picture of the screen.
     var drag: AccountDrag?
+    /// The "여러 Mac 합산" confirmation drawn as up, for a still picture of the screen.
+    var macTotalsConfirming = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -77,6 +81,7 @@ struct SettingsScreenView: View {
             }
             SettingsSection(title: SettingsModel.sectionTitles.general) {
                 SwitchRow(title: model.general.launchAtLoginTitle, isOn: model.general.launchAtLogin, set: actions.setLaunchAtLogin)
+                MacTotalsRow(model: model.general.macTotals, set: actions.setMacTotals, confirming: macTotalsConfirming)
                 ValueRow(title: model.general.refreshTitle, value: model.general.refreshText)
                 ValueRow(title: model.general.versionTitle, value: model.general.versionText)
             }
@@ -150,6 +155,59 @@ struct SwitchRow: View {
         .toggleStyle(.switch)
         .controlSize(.mini)
         .accessibilityLabel(name ?? title)
+    }
+}
+
+/// "여러 Mac 합산" and the line under it. Turning it on asks first, inside the
+/// section: that is when macOS asks for iCloud Drive, and a denial may not be
+/// undone (ADR 0005). Turning it off asks nothing; the local logs can write
+/// this Mac's file again.
+struct MacTotalsRow: View {
+    let model: SettingsMacTotals
+    let set: (Bool) -> Void
+    @State private var confirming: Bool
+
+    init(model: SettingsMacTotals, set: @escaping (Bool) -> Void, confirming: Bool = false) {
+        self.model = model
+        self.set = set
+        _confirming = State(initialValue: confirming)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SwitchRow(title: SettingsMacTotals.title, isOn: model.isOn || confirming) { on in
+                if on {
+                    confirming = true
+                } else {
+                    confirming = false
+                    set(false)
+                }
+            }
+            if confirming {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(SettingsMacTotals.confirmText).fixedSize(horizontal: false, vertical: true)
+                    Text(SettingsMacTotals.confirmDetail).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 8) {
+                        Button(SettingsMacTotals.cancelTitle) { confirming = false }
+                            .buttonStyle(SheetButtonStyle())
+                        Button(SettingsMacTotals.confirmTitle) {
+                            confirming = false
+                            set(true)
+                        }
+                        .buttonStyle(SheetButtonStyle())
+                    }
+                    .padding(.top, 2)
+                }
+                .padding(10)
+                .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .accessibilityElement(children: .contain)
+            } else if model.isWarning {
+                WarningText(text: model.note)
+            } else {
+                Text(model.note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 

@@ -17,7 +17,9 @@ extension Environment {
             stateDirectory: home + "/Library/Application Support/AI Usage Bar",
             log: SystemLog(),
             terminals: PTYLauncher(),
-            variables: ProcessInfo.processInfo.environment
+            variables: ProcessInfo.processInfo.environment,
+            cloudDrive: LocalCloudDrive(homeDirectory: home),
+            thisMac: LocalMac()
         )
         environment.timeZoneSource = { Self.systemTimeZone() }
         return environment

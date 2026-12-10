@@ -1,0 +1,135 @@
+import Foundation
+
+/// One row of the token table: a shown Account of this Mac, or a login found
+/// only on Other Macs.
+struct TokenRowSource: Equatable, Sendable {
+    /// The ledger's account key: the Account id, or `mac:` and the login's key
+    /// for a login found only on Other Macs.
+    var id: String
+    var name: String
+    /// The Mac a login found only on Other Macs comes from.
+    var otherMac: String?
+}
+
+/// Adds the Other Macs' Mac Ledgers to this Mac's token ledger (Mac Totals,
+/// ADR 0005), for the token table and the Usage Chart.
+enum MacTotalsSum {
+    /// `shown` in the user's order; `all` with the Hidden Accounts too.
+    /// Without Mac Totals, the ledger as it is and one row per shown Account.
+    static func combine(_ ledger: TokenLedger, shown: [AccountSnapshot], all: [AccountSnapshot], macTotals: MacTotalsState?) -> (ledger: TokenLedger, rows: [TokenRowSource]) {
+        var rows = shown.map { TokenRowSource(id: $0.id, name: $0.name) }
+        let ledgers = (macTotals?.others ?? []).compactMap(\.ledger)
+        guard !ledgers.isEmpty else { return (ledger, rows) }
+
+        // A login of this Mac takes its Other Mac tokens on its first shown
+        // Account (copies share one login); hidden on every Account here, it hides them.
+        var localLogins = Set<String>()
+        var shownLogin: [String: String] = [:]
+        for account in all {
+            if let login = account.loginIdentity { localLogins.insert(login) }
+        }
+        for account in shown {
+            if let login = account.loginIdentity, shownLogin[login] == nil { shownLogin[login] = account.id }
+        }
+
+        struct OtherLogin {
+            var name: String
+            var macs: [String]
+            var hiddenEverywhere: Bool
+        }
+        var combined = ledger
+        var otherLogins: [String: OtherLogin] = [:]
+        var otherOrder: [String] = []
+        for mac in ledgers {
+            for account in mac.accounts {
+                let key: String
+                if let login = account.loginIdentity, localLogins.contains(login) {
+                    guard let local = shownLogin[login] else { continue }
+                    key = local
+                } else {
+                    // A login with no identity is never merged: it is one Account of one Mac.
+                    key = "mac:" + (account.loginIdentity ?? mac.macID + "/" + account.provider.rawValue + "/" + account.name)
+                    if var known = otherLogins[key] {
+                        if !known.macs.contains(mac.macName) { known.macs.append(mac.macName) }
+                        known.hiddenEverywhere = known.hiddenEverywhere && account.isHidden
+                        otherLogins[key] = known
+                    } else {
+                        otherLogins[key] = OtherLogin(name: account.name, macs: [mac.macName], hiddenEverywhere: account.isHidden)
+                        otherOrder.append(key)
+                    }
+                }
+                for row in account.rows {
+                    let ledgerKey = LedgerKey(account: key, day: row.day, model: row.model, speed: row.speed, inferenceGeo: row.inferenceGeo)
+                    combined.rows[ledgerKey] = (combined.rows[ledgerKey] ?? .zero) + row.counts
+                }
+            }
+        }
+        for key in otherOrder {
+            guard let login = otherLogins[key], !login.hiddenEverywhere else { continue }
+            let from = login.macs.count == 1 ? login.macs[0] : login.macs[0] + " 외 \(login.macs.count - 1)대"
+            rows.append(TokenRowSource(id: key, name: login.name, otherMac: from))
+        }
+        return (combined, rows)
+    }
+
+    /// Every model the Other Macs used, so the price table is fetched for them too.
+    static func models(_ macTotals: MacTotalsState?) -> Set<String> {
+        Set((macTotals?.others ?? []).compactMap(\.ledger).flatMap { $0.accounts.flatMap { $0.rows.map(\.model) } })
+    }
+}
+
+/// The line under the token table while Mac Totals is on: which Macs are added
+/// and how old each one's values are, or why none are.
+public struct PanelMacTotalsLine: Equatable, Sendable {
+    public static let title = "여러 Mac 합산"
+
+    /// "여러 Mac 합산 · MacBook Air 4분 전 · Mac mini 2일 전"
+    public var text: String
+    /// A Mac's values could not be read, or this Mac's could not be written:
+    /// drawn with the warning colour.
+    public var isWarning: Bool
+
+    init(_ state: MacTotalsState, now: Date) {
+        var parts: [String] = []
+        var warning = false
+        switch state.status {
+        case .checking:
+            parts = ["확인 중…"]
+        case .iCloudDriveOff:
+            parts = ["iCloud Drive가 꺼져 있음"]
+            warning = true
+        case .accessDenied:
+            parts = ["iCloud Drive 접근 거부됨"]
+            warning = true
+        case .noMacID:
+            parts = ["이 Mac을 알아보지 못함"]
+            warning = true
+        case .failed:
+            parts = ["iCloud Drive를 읽지 못함"]
+            warning = true
+        case .ready:
+            for other in state.others {
+                let name = other.ledger?.macName ?? "이름 모를 Mac"
+                switch other.problem {
+                case .notDownloaded: parts.append(name + " 내려받는 중")
+                case .unreadable: parts.append(name + " 읽지 못함")
+                case .newerFormat: parts.append(name + " 앱 업데이트 필요")
+                case nil:
+                    if let ledger = other.ledger {
+                        // Another Mac's clock may run ahead of this one's.
+                        let age = now.timeIntervalSince(ledger.writtenAt)
+                        parts.append(name + " " + (age < 60 ? "방금" : ResetFormat.age(age)))
+                    }
+                }
+                if other.problem != nil { warning = true }
+            }
+            if parts.isEmpty { parts = ["다른 Mac 없음"] }
+            if state.writeFailed {
+                parts.append("이 Mac 값을 올리지 못함")
+                warning = true
+            }
+        }
+        text = ([Self.title] + parts).joined(separator: " · ")
+        isWarning = warning
+    }
+}

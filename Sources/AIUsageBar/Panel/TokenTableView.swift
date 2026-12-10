@@ -21,6 +21,13 @@ struct TokenSectionView: View {
             if let chart = model.usageChart {
                 UsageChartView(chart: chart, onPick: onPickChartUnit, initialHover: chartHover)
             }
+            if let line = model.macTotalsLine {
+                if line.isWarning {
+                    WarningText(text: line.text)
+                } else {
+                    Text(line.text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
     }
 }
@@ -60,10 +67,16 @@ struct TokenTableView: View {
             // The name column takes whatever width the numbers leave, so the
             // table spans the panel and the last column ends where the Account
             // blocks do.
-            Text(row.name).fontWeight(bold ? .semibold : .regular)
-                .lineLimit(1).truncationMode(.middle)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .gridColumnAlignment(.leading)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(row.name).fontWeight(bold ? .semibold : .regular)
+                    .lineLimit(1).truncationMode(.middle)
+                if let mac = row.otherMac {
+                    Text(mac).font(.system(size: 10.5)).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .gridColumnAlignment(.leading)
             ForEach(Array(zip(PanelTokenTable.columns, row.cells)), id: \.0) { column, cell in
                 VStack(alignment: .trailing, spacing: 0) {
                     Text(cell.tokens).fontWeight(bold ? .semibold : .regular)
@@ -71,7 +84,7 @@ struct TokenTableView: View {
                         .foregroundStyle(bold ? .primary : .secondary)
                 }
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel(row.name + ", " + column + ", " + cell.tokens + ", " + cell.cost)
+                .accessibilityLabel([row.name, row.otherMac, column, cell.tokens, cell.cost].compactMap { $0 }.joined(separator: ", "))
             }
         }
     }

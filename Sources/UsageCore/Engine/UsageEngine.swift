@@ -9,7 +9,7 @@ import Foundation
 ///                     login; Hidden Accounts are skipped), then Claude's Reset
 ///                     Credits for an Account not asked for them within an hour
 ///                     (after the profile of a login renewed since)
-///   4. token ledger
+///   4. token ledger, then Mac Totals in the background when it is on
 ///   5. price table
 ///   6. settings changed meanwhile; an Account shown again meanwhile gets one
 ///      more round of all six steps
@@ -52,6 +52,19 @@ public actor UsageEngine {
     private let ledgerReader = TokenLedgerReader()
     private var tokenLedger: TokenLedger?
     private var firstLedgerRead: Task<Void, Never>?
+    private let macTotalsKeeper = MacTotalsKeeper()
+    /// nil while the user has Mac Totals off.
+    private var macTotals: MacTotalsState?
+    /// The setting as the engine last loaded the settings, in a discovery or
+    /// when they changed. Kept rather than loaded again: a load can set a
+    /// broken file aside, which must happen inside a job, not whenever the
+    /// first read of the logs ends.
+    private var macTotalsOn = false
+    private var macTotalsPass: Task<Void, Never>?
+    /// Something changed while a pass ran: one more pass follows it.
+    private var macTotalsAgain = false
+    /// Deletions of this Mac's Mac Ledger not yet awaited by `waitForMacTotals`.
+    private var macTotalsTurnOffs: [Task<Void, Never>] = []
     private let priceKeeper: PriceTableKeeper?
     private var priceTable: PriceTable?
     private var priceTableStatus = PriceTableStatus()
@@ -137,7 +150,7 @@ public actor UsageEngine {
     }
 
     public var snapshot: Snapshot {
-        Snapshot(accounts: accounts.map(shown), isRefreshing: job != nil, lastRefreshAt: lastRefreshAt, tokenLedger: tokenLedger, isReadingTokenLedger: firstLedgerRead != nil, priceTable: priceTable, priceTableStatus: priceTableStatus, isFindingAccounts: !hasDiscovered)
+        Snapshot(accounts: accounts.map(shown), isRefreshing: job != nil, lastRefreshAt: lastRefreshAt, tokenLedger: tokenLedger, isReadingTokenLedger: firstLedgerRead != nil, priceTable: priceTable, priceTableStatus: priceTableStatus, isFindingAccounts: !hasDiscovered, macTotals: macTotals)
     }
 
     @discardableResult
@@ -175,6 +188,7 @@ public actor UsageEngine {
             // read again after a CLI wrote a new one meanwhile, so the round's
             // limits and tokens belong to the same login.
             await updateTokenLedger(logins)
+            updateMacTotals()
             // 5. price table
             await updatePriceTable()
             // 6. settings changed while this round ran: names, badges and
@@ -198,6 +212,8 @@ public actor UsageEngine {
     public func settingsChanged() async -> Snapshot {
         while job == .restore { await waitUntilIdle() }
         applySettings()
+        // Turned on or off, or a name or hiding that the Mac Ledger carries changed.
+        updateMacTotals()
         guard job == nil, !shownAgain.isEmpty else {
             publish()
             return snapshot
@@ -242,6 +258,7 @@ public actor UsageEngine {
         }
         await ledgerReader.forget(id)
         if tokenLedger != nil { await updateTokenLedger(logins) }
+        updateMacTotals()
         await readShownAgain()
         end()
         return snapshot
@@ -285,6 +302,7 @@ public actor UsageEngine {
 
     private func applySettings() {
         let settings = SettingsStore(environment: environment).load()
+        macTotalsOn = settings.macTotals
         // An Account taken off since its discovery is gone, not shown again.
         let discovery = AccountDiscovery(environment: environment)
         found = found.filter { discovery.isListed($0, in: settings) }
@@ -446,6 +464,7 @@ public actor UsageEngine {
             found = AccountOrder.arrange(discovered.filter { discovery.isListed($0, in: settings) }, saved: settings.order).accounts
         }
         self.found = found
+        macTotalsOn = settings.macTotals
         hasDiscovered = true
         let logins = Dictionary(found.map { ($0.home, $0.login) }, uniquingKeysWith: { first, _ in first })
         self.logins = logins
@@ -454,7 +473,10 @@ public actor UsageEngine {
             var account = AccountIdentity.snapshot(for: found, settings: settings.accounts[found.home])
             account.isCopy = copies.copies.contains(found.home)
             account.isCopyUnconfirmed = copies.unconfirmed.contains(found.home)
-            if found.provider == .claude { account.email = ClaudeAccountEmail.read(found, environment: environment) }
+            switch found.provider {
+            case .claude: (account.email, account.loginIdentity) = ClaudeOAuthAccount.read(found, environment: environment)
+            case .codex: account.loginIdentity = LoginIdentity.codex(home: found.home, files: environment.files)
+            }
             return account
         }))
         noteCreditLogins()
@@ -471,6 +493,7 @@ public actor UsageEngine {
                 fresh.reading = known.reading ?? storedReading(of: found)
                 fresh.problem = known.problem
                 fresh.email = fresh.email ?? known.email
+                fresh.loginIdentity = fresh.loginIdentity ?? known.loginIdentity
                 fresh.resetCredits = known.resetCredits
                 fresh.resetCreditList = known.resetCreditList
             } else {
@@ -1089,6 +1112,8 @@ public actor UsageEngine {
         tokenLedger = ledger
         firstLedgerRead = nil
         publish()
+        // The passes before this one had no ledger to write.
+        updateMacTotals()
     }
 
     /// The snapshot once the first read of the logs has ended (at once when none runs).
@@ -1097,11 +1122,73 @@ public actor UsageEngine {
         return snapshot
     }
 
+    // MARK: 4. Mac Totals
+
+    /// Starts a pass while the user has Mac Totals on, or deletes this Mac's
+    /// Mac Ledger once it was turned off (ADR 0005). Never awaited: a pass can
+    /// wait on macOS's permission prompt or on iCloud, and the limits and the
+    /// menu bar must not. A pass asked for while one runs follows it, once.
+    private func updateMacTotals() {
+        guard macTotalsOn else {
+            if macTotals != nil {
+                macTotals = nil
+                macTotalsAgain = false
+                let keeper = macTotalsKeeper
+                let environment = environment
+                macTotalsTurnOffs.append(Task.detached(priority: .utility) { await keeper.turnOff(environment: environment) })
+                publish()
+            }
+            return
+        }
+        if macTotals == nil {
+            macTotals = MacTotalsState(status: .checking)
+            publish()
+        }
+        guard macTotalsPass == nil else {
+            macTotalsAgain = true
+            return
+        }
+        let input = MacTotalsInput(ledger: tokenLedger, accounts: accounts)
+        let keeper = macTotalsKeeper
+        let environment = environment
+        macTotalsPass = Task.detached(priority: .utility) { [weak self] in
+            let state = await keeper.pass(input, environment: environment)
+            await self?.finishMacTotalsPass(state)
+        }
+    }
+
+    private func finishMacTotalsPass(_ state: MacTotalsState) {
+        macTotalsPass = nil
+        // Turned off while it ran: off it stays.
+        guard macTotals != nil else { return }
+        macTotals = state
+        publish()
+        if macTotalsAgain {
+            macTotalsAgain = false
+            updateMacTotals()
+        }
+    }
+
+    /// The snapshot once no Mac Totals pass or deletion runs (at once when none does).
+    public func waitForMacTotals() async -> Snapshot {
+        while true {
+            if let pass = macTotalsPass {
+                await pass.value
+            } else if !macTotalsTurnOffs.isEmpty {
+                let turnOffs = macTotalsTurnOffs
+                macTotalsTurnOffs = []
+                for turnOff in turnOffs { await turnOff.value }
+            } else {
+                return snapshot
+            }
+        }
+    }
+
     // MARK: 5. price table
 
     private func updatePriceTable() async {
         guard let priceKeeper else { return }
-        let modelsInUse = Set(tokenLedger?.rows.keys.map(\.model) ?? [])
+        let modelsInUse = Set(tokenLedger?.rows.keys.map(\.model) ?? []).union(MacTotalsSum.models(macTotals))
         (priceTable, priceTableStatus) = await priceKeeper.update(modelsInUse: modelsInUse, environment: environment)
     }
 

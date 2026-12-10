@@ -31,6 +31,9 @@ public struct Environment: Sendable {
     public var terminals: any TerminalLauncher
     /// The app's own environment variables. A login item gets no shell PATH.
     public var variables: [String: String]
+    /// iCloud Drive, touched only while Mac Totals is on (ADR 0005).
+    public var cloudDrive: any CloudDrive
+    public var thisMac: any ThisMac
 
     public init(
         homeDirectory: String,
@@ -43,7 +46,9 @@ public struct Environment: Sendable {
         stateDirectory: String,
         log: any LogSink,
         terminals: any TerminalLauncher = NoTerminals(),
-        variables: [String: String] = [:]
+        variables: [String: String] = [:],
+        cloudDrive: any CloudDrive = NoCloudDrive(),
+        thisMac: any ThisMac = UnknownMac()
     ) {
         self.homeDirectory = homeDirectory
         self.clock = clock
@@ -56,6 +61,8 @@ public struct Environment: Sendable {
         self.log = log
         self.terminals = terminals
         self.variables = variables
+        self.cloudDrive = cloudDrive
+        self.thisMac = thisMac
     }
 }
 
