@@ -21,7 +21,8 @@ public struct MenuBarEntry: Equatable, Sendable, Identifiable {
     /// One capital letter drawn on the logo, or nil for the logo alone.
     public var badge: String?
     /// The Weekly share left ("72%") or used ("28%") as the user picked, "~72%"
-    /// when stale, "–" with no Weekly Window or before the first reading.
+    /// when stale, "72%" in grey for an expired login, "–" with no Weekly
+    /// Window or before the first reading.
     public var text: String
     public var tone: MenuBarTone
 
@@ -38,7 +39,12 @@ public struct MenuBarEntry: Equatable, Sendable, Identifiable {
         }
         let left = PercentFormat.left(used: weekly.used)
         let shown = PercentFormat.shown(used: weekly.used, as: usageShown)
-        if account.isStale(at: now) {
+        if account.problem == .loginExpired {
+            // Grey alone, at once and with no "~": the panel's warning line says
+            // the login expired, and a "~" would only say the value is old.
+            text = "\(shown)%"
+            tone = .stale
+        } else if account.isStale(at: now) {
             text = "~\(shown)%"
             tone = .stale
         } else {
@@ -50,7 +56,7 @@ public struct MenuBarEntry: Equatable, Sendable, Identifiable {
 
 public enum MenuBarTone: Equatable, Sendable {
     case level(UsageLevel)
-    /// Grey, for a Stale Reading.
+    /// Grey, for a Stale Reading or an expired login.
     case stale
     /// No colour: nothing to rate yet.
     case neutral

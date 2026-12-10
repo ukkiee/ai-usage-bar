@@ -66,6 +66,23 @@ import Testing
         #expect(item?.tone == .level(.green))
     }
 
+    @Test(arguments: [1.0, 16.0])
+    func anExpiredLoginIsGreyWithoutATildeAndSaysSoAloud(minutesLater: Double) async {
+        let engine = UsageEngine(environment: machine.environment)
+        machine.http.reply(to: Claude.usageURL, body: Fixture.body(["limits": [ClaudeResponseTests.limit("weekly_all", 28, "2026-12-06T19:00:00Z")]]))
+        _ = await engine.refresh()
+        machine.clock.set(Self.t0.addingTimeInterval(60))
+        machine.http.reply(to: Claude.usageURL, .response(HTTPResponse(status: 401, body: Data())))
+        let snapshot = await engine.refresh()
+        let now = Self.t0.addingTimeInterval(minutesLater * 60)
+
+        let item = MenuBarModel(snapshot: snapshot, now: now).items.first
+
+        #expect(item?.text == "72%")
+        #expect(item?.tone == .stale)
+        #expect(MenuBarAccessibility.label(snapshot: snapshot, now: now).hasSuffix("claude 주간 72% 남음" + (minutesLater > 15 ? " 16분 전 값" : "") + " 로그인 만료"))
+    }
+
     @Test func theItemNamesItsProviderAndHasNoBadgeForTheDefaultAccount() async {
         let item = await entry(weeklyUsed: 28)
 
