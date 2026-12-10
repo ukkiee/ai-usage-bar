@@ -137,7 +137,7 @@ func today(_ row: PanelTokenRow?) -> String? {
         #expect(today(panel.row("claude")) == "35.0K $0.54")
         #expect(panel.tokenTable?.total == nil)
         #expect(panel.usageChart?.bars.last?.hoverText == "12. 1. (화) · $0.54")
-        #expect(panel.macTotalsLine?.text == "여러 Mac 합산 · MacBook Air 4분 전")
+        #expect(panel.macTotalsLine?.text == "iCloud 동기화 · MacBook Air 4분 전")
         #expect(panel.macTotalsLine?.isWarning == false)
     }
 
@@ -321,7 +321,7 @@ func today(_ row: PanelTokenRow?) -> String? {
         let snapshot = await air.refresh()
 
         #expect(snapshot.macTotals?.status == .accessDenied)
-        #expect(air.panel(snapshot).macTotalsLine?.text == "여러 Mac 합산 · iCloud Drive 접근 거부됨")
+        #expect(air.panel(snapshot).macTotalsLine?.text == "iCloud 동기화 · iCloud Drive 접근 거부됨")
         #expect(air.panel(snapshot).macTotalsLine?.isWarning == true)
         #expect(SettingsMacTotals(isOn: true, state: snapshot.macTotals).note == "iCloud Drive 접근이 거부됐어요. 시스템 설정 > 개인정보 보호 및 보안 > 파일 및 폴더에서 허용할 수 있는지 확인하세요.")
     }
@@ -351,7 +351,7 @@ func today(_ row: PanelTokenRow?) -> String? {
         let panel = mini.panel(snapshot)
 
         #expect(today(panel.row("claude")) == "30.0K $0.44")
-        #expect(panel.macTotalsLine?.text == "여러 Mac 합산 · MacBook Air 방금 · 이 Mac 값을 올리지 못함")
+        #expect(panel.macTotalsLine?.text == "iCloud 동기화 · MacBook Air 방금 · 이 Mac 값을 올리지 못함")
         #expect(panel.macTotalsLine?.isWarning == true)
         #expect(SettingsMacTotals(isOn: true, state: snapshot.macTotals).note == "이 Mac과 다른 Mac 1대를 더하고 있어요. 이 Mac 값을 올리지 못했어요.")
     }
@@ -374,14 +374,14 @@ func today(_ row: PanelTokenRow?) -> String? {
         // Asked again by every pass until iCloud brings it.
         #expect(!mini.cloud.downloadRequests.isEmpty && mini.cloud.downloadRequests.allSatisfy { $0 == path })
         #expect(today(before.row("claude")) == "0 $0.00")
-        #expect(before.macTotalsLine?.text == "여러 Mac 합산 · 이름 모를 Mac 내려받는 중")
+        #expect(before.macTotalsLine?.text == "iCloud 동기화 · 이름 모를 Mac 내려받는 중")
         #expect(before.macTotalsLine?.isWarning == true)
 
         mini.cloud.download(air.ledgerName)
         let after = mini.panel(await mini.refresh())
 
         #expect(today(after.row("claude")) == "30.0K $0.44")
-        #expect(after.macTotalsLine?.text == "여러 Mac 합산 · MacBook Air 방금")
+        #expect(after.macTotalsLine?.text == "iCloud 동기화 · MacBook Air 방금")
     }
 
     @Test func aFileThatGoesBackToTheCloudKeepsItsLastValues() async throws {
@@ -398,7 +398,7 @@ func today(_ row: PanelTokenRow?) -> String? {
         let panel = mini.panel(await mini.refresh())
 
         #expect(today(panel.row("claude")) == "30.0K $0.44")
-        #expect(panel.macTotalsLine?.text == "여러 Mac 합산 · MacBook Air 내려받는 중")
+        #expect(panel.macTotalsLine?.text == "iCloud 동기화 · MacBook Air 내려받는 중")
     }
 
     // MARK: Files that are left out
@@ -412,7 +412,7 @@ func today(_ row: PanelTokenRow?) -> String? {
 
         let panel = mini.panel(await mini.refresh())
 
-        #expect(panel.macTotalsLine?.text == "여러 Mac 합산 · 다른 Mac 없음")
+        #expect(panel.macTotalsLine?.text == "iCloud 동기화 · 다른 Mac 없음")
         #expect(mini.cloud.downloadRequests.isEmpty)
     }
 
@@ -432,7 +432,7 @@ func today(_ row: PanelTokenRow?) -> String? {
         let panel = mini.panel(await mini.refresh())
 
         #expect(today(panel.row("claude")) == "0 $0.00")
-        #expect(panel.macTotalsLine?.text == "여러 Mac 합산 · 이름 모를 Mac 읽지 못함 · 이름 모를 Mac 앱 업데이트 필요")
+        #expect(panel.macTotalsLine?.text == "iCloud 동기화 · 이름 모를 Mac 읽지 못함 · 이름 모를 Mac 앱 업데이트 필요")
     }
 
     static func idToken(user: String, workspace: String) -> String {

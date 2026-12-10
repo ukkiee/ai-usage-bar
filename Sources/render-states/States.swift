@@ -15,7 +15,7 @@ struct RenderState {
     }
 
     enum Screen {
-        /// `confirmingMacTotals`: "여러 Mac 합산" turned on and asking first.
+        /// `confirmingMacTotals`: "iCloud 동기화" turned on and asking first.
         case settings(SettingsModel, confirmingMacTotals: Bool = false)
         /// The settings screen while a row is dragged by its ≡ handle.
         case settingsDragging(SettingsModel, AccountDrag, background: PanelBackground = .glassStandIn)

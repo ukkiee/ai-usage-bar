@@ -81,9 +81,9 @@ enum MacTotalsSum {
 /// The line under the token table while Mac Totals is on: which Macs are added
 /// and how old each one's values are, or why none are.
 public struct PanelMacTotalsLine: Equatable, Sendable {
-    public static let title = "여러 Mac 합산"
+    public static let title = "iCloud 동기화"
 
-    /// "여러 Mac 합산 · MacBook Air 4분 전 · Mac mini 2일 전"
+    /// "iCloud 동기화 · MacBook Air 4분 전 · Mac mini 2일 전"
     public var text: String
     /// A Mac's values could not be read, or this Mac's could not be written:
     /// drawn with the warning colour.
