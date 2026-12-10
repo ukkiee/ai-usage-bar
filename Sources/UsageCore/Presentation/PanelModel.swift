@@ -415,10 +415,11 @@ public enum MenuBarAccessibility {
                 part = account.name + " 주간 " + entry.text.replacingOccurrences(of: "~", with: "") + " " + word(usageShown)
             }
             // Grey and "~" are not read out: a stale value says its age, with or
-            // without a Weekly Window to name.
+            // without a Weekly Window to name, and an expired login says so.
             if account.isStale(at: now), let reading = account.reading {
                 part += " " + ResetFormat.age(now.timeIntervalSince(reading.capturedAt)) + " 값"
             }
+            if account.problem == .loginExpired { part += " 로그인 만료" }
             return part
         }
         return (["AI 사용량"] + parts).joined(separator: ", ")

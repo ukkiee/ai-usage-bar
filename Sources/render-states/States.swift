@@ -219,6 +219,7 @@ extension RenderState {
             RenderState(number: 14, slug: "menu-bar", content: .menuBar([
                 Fixed.snapshot(Fixed.four()),
                 Fixed.snapshot(stale),
+                Fixed.snapshot(staleExpired),
                 Fixed.snapshot(noWeekly),
                 Fixed.snapshot([]),
             ])),

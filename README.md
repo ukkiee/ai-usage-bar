@@ -43,6 +43,7 @@ A build opens as is on the Mac that built it. To update, pull and run `scripts/b
 
 - Green at 50% left or more, yellow from 25%, orange from 10%, red below 10%.
 - Grey with `~` (`~72%`) when the last successful reading is more than 15 minutes old.
+- Grey without `~` (`72%`) as soon as a login expires; the panel says which.
 - `–` before the first reading, or for an account with no weekly limit.
 
 **Usage panel** (click the item). Per account: name, login email, plan, and every limit (5-hour session, weekly, per-model weekly, Codex windows of other lengths) with the share left and reset time. Below: tokens and API-equivalent cost for today, 7 and 30 days (with a total row for two or more accounts), and a 30-day chart in dollars or tokens.
