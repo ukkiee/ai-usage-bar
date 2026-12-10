@@ -625,14 +625,18 @@ public struct SettingsGeneral: Equatable, Sendable {
 /// asks for iCloud Drive and a denial may not be undone.
 public struct SettingsMacTotals: Equatable, Sendable {
     public static let title = PanelMacTotalsLine.title
-    public static let confirmText = "켜면 macOS가 iCloud Drive 접근을 허용할지 물어요. 허용해야 합산돼요. 거절하면 시스템 설정에서 되돌리지 못할 수도 있어요."
-    public static let confirmDetail = "iCloud Drive에는 날짜·계정·모델별 토큰 수, 이 Mac의 이름과 앱 버전, 노트북인지 데스크톱인지만 올려요. 로그인 정보, 이메일, 프롬프트, 폴더 경로는 올리지 않아요."
+    public static let confirmText = "macOS가 iCloud Drive 접근을 물으면 허용을 눌러 주세요. 거절하면 되돌리지 못할 수 있어요."
+    /// What goes to iCloud Drive and what never does, a line each.
+    public static let confirmDetails = [
+        "올리는 것: 토큰 수, Mac 이름·앱 버전·노트북 여부",
+        "올리지 않는 것: 로그인 정보, 이메일, 프롬프트, 경로",
+    ]
     public static let confirmTitle = "켜기"
     public static let cancelTitle = "취소"
 
     public var isOn: Bool
-    /// Under the switch: what it does while off, how it is going while on; nil
-    /// when the list of Macs says it all.
+    /// Under the switch: what keeps Macs out while on (iCloud Drive off, access
+    /// denied, a failed write); nil otherwise.
     public var note: String?
     /// The note is about something that keeps Macs out: drawn with the warning colour.
     public var isWarning: Bool
@@ -643,7 +647,7 @@ public struct SettingsMacTotals: Equatable, Sendable {
         self.isOn = isOn
         devices = []
         guard isOn else {
-            note = "iCloud Drive로 다른 Mac의 토큰과 금액을 더해요. 더할 Mac마다 켜야 해요."
+            note = nil
             isWarning = false
             return
         }
@@ -653,7 +657,8 @@ public struct SettingsMacTotals: Equatable, Sendable {
             note = "iCloud Drive를 확인하는 중…"
             warning = false
         case .ready:
-            note = state?.others.isEmpty ?? true ? "다른 Mac을 아직 찾지 못했어요. 다른 Mac에서도 켜세요." : nil
+            // The list says it all, this Mac alone included.
+            note = nil
             warning = false
             if let state {
                 devices = (state.thisMac.map { [SettingsMacDevice(thisMac: $0)] } ?? []) + state.others.map { SettingsMacDevice($0, now: now) }

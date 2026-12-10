@@ -202,8 +202,12 @@ struct MacTotalsRow: View {
             Text(SettingsMacTotals.title).font(.headline)
                 .accessibilityAddTraits(.isHeader)
             Text(SettingsMacTotals.confirmText).font(.callout).fixedSize(horizontal: false, vertical: true)
-            Text(SettingsMacTotals.confirmDetail).font(.caption).foregroundStyle(CardStyle.note)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(SettingsMacTotals.confirmDetails, id: \.self) { line in
+                    Text(line).font(.caption).foregroundStyle(CardStyle.note)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             HStack(spacing: 8) {
                 Button(SettingsMacTotals.cancelTitle) { confirming = false }
                     .buttonStyle(SheetButtonStyle())

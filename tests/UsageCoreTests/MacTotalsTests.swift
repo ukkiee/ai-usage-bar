@@ -97,7 +97,7 @@ func today(_ row: PanelTokenRow?) -> String? {
         #expect(air.cloud.calls.count == calls)
         #expect(snapshot.macTotals == nil)
         #expect(air.panel(snapshot).macTotalsLine == nil)
-        #expect(SettingsMacTotals(isOn: false, state: nil, now: TestMac.now).note == "iCloud Drive로 다른 Mac의 토큰과 금액을 더해요. 더할 Mac마다 켜야 해요.")
+        #expect(SettingsMacTotals(isOn: false, state: nil, now: TestMac.now).note == nil)
     }
 
     @Test func turningOffDeletesThisMacsLedgerAndStopsTouchingICloudDrive() async throws {
