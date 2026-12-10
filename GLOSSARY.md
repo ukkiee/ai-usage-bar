@@ -77,8 +77,8 @@ _Avoid_: unknown model, free model
 
 **Mac Totals**:
 **Token Usage**, **API-Equivalent Cost** and the **Usage Chart** summed over this Mac and every **Other Mac**, through iCloud Drive (ADR 0005). Off until the user turns it on; while off, the app never touches iCloud Drive. Limits need no sum: a **Window** comes from the **Provider**'s server and is the same on every Mac.
-On screen it is called "여러 Mac 합산".
-_Avoid_: sync, iCloud sync, cloud backup
+On screen it is called "iCloud 동기화", the word users know for it, though nothing is kept equal: each Mac adds the others' values to its own.
+_Avoid_ (in code and docs): sync, cloud backup
 
 **Mac Ledger**:
 One Mac's **Token Usage** by day, **Login Identity** and model for the last 31 days, as a file in iCloud Drive that only that Mac writes. It holds no credential, token, email, prompt or path.

@@ -61,7 +61,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
-    <key>NSFileProviderDomainUsageDescription</key><string>여러 Mac 합산을 켜면 iCloud Drive의 AI Usage Bar 폴더에 이 Mac의 토큰 수를 저장하고 다른 Mac의 값을 읽어요.</string>
+    <key>NSFileProviderDomainUsageDescription</key><string>iCloud 동기화를 켜면 iCloud Drive의 AI Usage Bar 폴더에 이 Mac의 토큰 수를 저장하고 다른 Mac의 값을 읽어요.</string>
 </dict>
 </plist>
 PLIST

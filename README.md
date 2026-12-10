@@ -56,7 +56,7 @@ Shortcuts: ⌘R refresh, ⌘, settings, ⌘Q quit, Esc close.
 
 - **계정** (accounts): drag ≡ to reorder, open an account's screen, add an account.
 - **표시** (display): show share left (default) or used; reset times as countdown, clock time, or auto (default: the 5-hour session counts down, the rest show weekday and time); turn the token table, chart and emails on or off. Applies to every account. The colour always follows the share left.
-- **일반** (general): launch at login, "여러 Mac 합산" (several Macs, off by default), version.
+- **일반** (general): launch at login, "iCloud 동기화" (iCloud sync, off by default), version.
 - **Account screen**: name and badge, "보이기" (show), a switch per per-model weekly limit, "다시 로그인" (sign back in), "계정 제거" (remove account).
 
 **Refresh:** every 5 minutes (fixed), at launch, on wake, and when you press refresh. A hidden account is left out everywhere and its limits are not requested.
@@ -108,7 +108,7 @@ The app only **shows** reset credits, never spends them. Each account ends with 
 
 ## Several Macs
 
-"여러 Mac 합산" (settings, 일반) adds the tokens, API-equivalent cost and chart of your other Macs through iCloud Drive. Limits need nothing: they come from the provider's server and are the same on every Mac. It is **off by default**, and while off the app never touches iCloud Drive. Turn it on on each Mac you want added. Design: [ADR 0005](docs/adr/0005-mac-totals-through-icloud-drive.md).
+"iCloud 동기화" (settings, 일반) adds the tokens, API-equivalent cost and chart of your other Macs through iCloud Drive. Limits need nothing: they come from the provider's server and are the same on every Mac. It is **off by default**, and while off the app never touches iCloud Drive. Turn it on on each Mac you want added. Design: [ADR 0005](docs/adr/0005-mac-totals-through-icloud-drive.md).
 
 - **macOS asks for iCloud Drive access** when you turn it on. Allow it: reports say a denial may not be undone in System Settings. Each new build may ask again, since the app is ad-hoc signed.
 - **One file per Mac:** `iCloud Drive/AI Usage Bar/<mac id>.json`, written only by that Mac, read by the others. It holds token counts by day, login and model for 31 days, the Mac's computer name, and account names. No credential, email, prompt or path; a login is a SHA-256 of its user and organization ids.
@@ -131,7 +131,7 @@ The app only **shows** reset credits, never spends them. Each account ends with 
 
 **Removing an account signs it out through its CLI.** The app runs `claude auth logout` or `codex logout` with `CLAUDE_CONFIG_DIR` or `CODEX_HOME` set to the account's folder exactly as written, without a pseudo-terminal, and stops it after 30 seconds. The CLI deletes its own login; the app still writes or deletes no credential itself. Both CLIs exit 0 even when nothing was signed in, so a sign-out counts only when the usual read-only check then finds no login: for Claude no Keychain item under that path and no token in `.credentials.json`, for Codex no `tokens` in `auth.json`. A Keychain or login file that cannot be read counts as a failure. Why the app signs in and out only through the CLIs: [ADR 0004](docs/adr/0004-provider-cli-signs-in-and-out.md).
 
-**Writes to account folders** are only that Codex refresh, the folders and links a new-account login creates, and the Trash moves above; the CLIs the app runs to sign in or out write their own files. Everything else lives in `~/Library/Application Support/AI Usage Bar/`, plus this Mac's token file in iCloud Drive while "여러 Mac 합산" is on. Tokens go only to each provider's own endpoints.
+**Writes to account folders** are only that Codex refresh, the folders and links a new-account login creates, and the Trash moves above; the CLIs the app runs to sign in or out write their own files. Everything else lives in `~/Library/Application Support/AI Usage Bar/`, plus this Mac's token file in iCloud Drive while "iCloud 동기화" is on. Tokens go only to each provider's own endpoints.
 
 ## Where the numbers come from
 
@@ -150,7 +150,7 @@ The app only **shows** reset credits, never spends them. Each account ends with 
 ## Known limits
 
 - **Unofficial endpoints.** Limits and reset credits come from private endpoints that can change or be blocked.
-- **This Mac only, unless "여러 Mac 합산" is on.** Then each Mac counts days in its own time zone, and a Mac moved with Migration Assistant is counted twice for up to 31 days (the new Mac reads the copied logs while the old Mac's file stays).
+- **This Mac only, unless "iCloud 동기화" is on.** Then each Mac counts days in its own time zone, and a Mac moved with Migration Assistant is counted twice for up to 31 days (the new Mac reads the copied logs while the old Mac's file stays).
 - **Untested platforms.** Glass is used on macOS 26 and later, with a translucent fallback below that has not been checked on macOS 14–25. The Intel (x86_64) build has not been run on an Intel Mac.
 - **No keyring or API-key Codex logins.** Codex set to keep its login in the system keyring, or logged in with `OPENAI_API_KEY`, is not found.
 - **Open sessions lose their login.** A Claude Code or Codex session still running in a removed account's folder is signed out with it.

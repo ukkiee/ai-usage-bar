@@ -77,7 +77,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// What of the stored `removedFolders` does not read as paths, as it was,
     /// so a save writes it back.
     var unreadRemovedFolders: UnreadAddedFolders?
-    /// Mac Totals ("여러 Mac 합산", ADR 0005). Off until the user turns it on:
+    /// Mac Totals ("iCloud 동기화", ADR 0005). Off until the user turns it on:
     /// while off, nothing touches iCloud Drive.
     public var macTotals: Bool
 
@@ -619,11 +619,11 @@ public struct SettingsGeneral: Equatable, Sendable {
     }
 }
 
-/// "여러 Mac 합산" in the general section (ADR 0005): a switch, a line under it,
+/// "iCloud 동기화" in the general section (ADR 0005): a switch, a line under it,
 /// and the confirmation turning it on asks for first, since that is when macOS
 /// asks for iCloud Drive and a denial may not be undone.
 public struct SettingsMacTotals: Equatable, Sendable {
-    public static let title = "여러 Mac 합산"
+    public static let title = "iCloud 동기화"
     public static let confirmText = "켜면 macOS가 iCloud Drive 접근을 허용할지 물어요. 허용해야 합산돼요. 거절하면 시스템 설정에서 되돌리지 못할 수도 있어요."
     public static let confirmDetail = "iCloud Drive에는 날짜·계정·모델별 토큰 수와 이 Mac의 이름만 올려요. 로그인 정보, 이메일, 프롬프트, 폴더 경로는 올리지 않아요."
     public static let confirmTitle = "켜기"

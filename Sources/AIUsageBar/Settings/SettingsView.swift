@@ -6,7 +6,7 @@ import UsageCore
 /// through its one settings writer and moves the panel between screens.
 struct SettingsActions {
     var setLaunchAtLogin: (Bool) -> Void = { _ in }
-    /// "여러 Mac 합산", after its confirmation when turned on.
+    /// "iCloud 동기화", after its confirmation when turned on.
     var setMacTotals: (Bool) -> Void = { _ in }
     /// The ids as listed, then the dragged rows and where they were dropped.
     var move: ([String], IndexSet, Int) -> Void = { _, _, _ in }
@@ -55,7 +55,7 @@ struct SettingsScreenView: View {
     var actions = SettingsActions()
     /// A drag to draw as it stands, for a still picture of the screen.
     var drag: AccountDrag?
-    /// The "여러 Mac 합산" confirmation drawn as up, for a still picture of the screen.
+    /// The "iCloud 동기화" confirmation drawn as up, for a still picture of the screen.
     var macTotalsConfirming = false
 
     var body: some View {
@@ -158,7 +158,7 @@ struct SwitchRow: View {
     }
 }
 
-/// "여러 Mac 합산" and the line under it. Turning it on asks first, on a card
+/// "iCloud 동기화" and the line under it. Turning it on asks first, on a card
 /// over the whole screen as "계정 제거" does: that is when macOS asks for
 /// iCloud Drive, and a denial may not be undone (ADR 0005). A card in the
 /// row would grow the screen past the height the panel measured, which cuts
