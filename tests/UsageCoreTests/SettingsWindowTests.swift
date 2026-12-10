@@ -11,7 +11,7 @@ import Testing
     let machine = FakeMachine()
 
     func model(_ snapshot: Snapshot, settings: AppSettings = AppSettings(), launchAtLogin: Bool = true) -> SettingsModel {
-        SettingsModel(snapshot: snapshot, settings: settings, launchAtLogin: launchAtLogin, version: "0.1.0", homeDirectory: machine.home)
+        SettingsModel(snapshot: snapshot, settings: settings, launchAtLogin: launchAtLogin, version: "0.1.0", homeDirectory: machine.home, now: .now)
     }
 
     func makeTheMeasuredFour() {

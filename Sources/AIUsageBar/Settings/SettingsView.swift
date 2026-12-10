@@ -185,10 +185,13 @@ struct MacTotalsRow: View {
                     set(false)
                 }
             }
-            if model.isWarning {
-                WarningText(text: model.note)
-            } else {
-                Text(model.note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            ForEach(model.devices) { MacDeviceRow(device: $0) }
+            if let note = model.note {
+                if model.isWarning {
+                    WarningText(text: note)
+                } else {
+                    Text(note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .subscreenCard(confirming ? SubscreenCard(view: AnyView(card), cancel: { confirming = false }) : nil)
@@ -214,6 +217,35 @@ struct MacTotalsRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(SettingsMacTotals.title)
+    }
+}
+
+/// One Mac under "iCloud 동기화": its kind's icon, its name, and what it last sent.
+private struct MacDeviceRow: View {
+    let device: SettingsMacDevice
+
+    var body: some View {
+        HStack(spacing: 10) {
+            // A Mac whose app does not say its kind gets the laptop.
+            Image(systemName: device.kind == .desktop ? "desktopcomputer" : "laptopcomputer")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .frame(width: 28, height: 28)
+                .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(device.name).lineLimit(1).truncationMode(.middle)
+                    if device.isThisMac { Tag(text: SettingsMacDevice.thisMacTag) }
+                }
+                if device.isWarning {
+                    WarningText(text: device.detail)
+                } else {
+                    Text(device.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(device.accessibilityLabel)
     }
 }
 

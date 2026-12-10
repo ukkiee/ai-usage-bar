@@ -22,11 +22,14 @@ public struct MacTotalsState: Equatable, Sendable {
     public var others: [OtherMac]
     /// This Mac's own Mac Ledger could not be written in the last pass.
     public var writeFailed: Bool
+    /// This Mac as its Mac Ledger names it; set by a pass that reached the folder.
+    public var thisMac: MacTotalsMac?
 
-    public init(status: Status, others: [OtherMac] = [], writeFailed: Bool = false) {
+    public init(status: Status, others: [OtherMac] = [], writeFailed: Bool = false, thisMac: MacTotalsMac? = nil) {
         self.status = status
         self.others = others
         self.writeFailed = writeFailed
+        self.thisMac = thisMac
     }
 }
 
@@ -117,7 +120,7 @@ final class MacTotalsKeeper: @unchecked Sendable {
             try readOthers(in: folder, except: mac.id, now: now, environment: environment)
             // Macs never read in this run have no name yet and go last.
             let sorted = others.values.sorted { ($0.ledger == nil ? 1 : 0, $0.ledger?.macName ?? "", $0.id) < ($1.ledger == nil ? 1 : 0, $1.ledger?.macName ?? "", $1.id) }
-            return MacTotalsState(status: .ready, others: sorted, writeFailed: writeFailed)
+            return MacTotalsState(status: .ready, others: sorted, writeFailed: writeFailed, thisMac: mac)
         } catch .denied {
             return MacTotalsState(status: .accessDenied)
         } catch .absent {

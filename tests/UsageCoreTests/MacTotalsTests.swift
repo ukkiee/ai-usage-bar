@@ -14,9 +14,9 @@ final class TestMac: @unchecked Sendable {
     let machine: FakeMachine
     let engine: UsageEngine
 
-    init(uuid: String?, name: String) {
+    init(uuid: String?, name: String, kind: MacKind? = .laptop, version: String? = "0.3.0") {
         machine = FakeMachine(now: Self.now)
-        machine.mac = FakeMac(uuid: uuid, name: name)
+        machine.mac = FakeMac(uuid: uuid, name: name, macKind: kind, version: version)
         engine = UsageEngine(environment: machine.environment, priceTable: PriceTableSource(bundled: Fixture.data("prices-measured.json")))
     }
 
@@ -97,7 +97,7 @@ func today(_ row: PanelTokenRow?) -> String? {
         #expect(air.cloud.calls.count == calls)
         #expect(snapshot.macTotals == nil)
         #expect(air.panel(snapshot).macTotalsLine == nil)
-        #expect(SettingsMacTotals(isOn: false, state: nil).note == "iCloud Drive로 다른 Mac의 토큰과 금액을 더해요. 더할 Mac마다 켜야 해요.")
+        #expect(SettingsMacTotals(isOn: false, state: nil, now: TestMac.now).note == "iCloud Drive로 다른 Mac의 토큰과 금액을 더해요. 더할 Mac마다 켜야 해요.")
     }
 
     @Test func turningOffDeletesThisMacsLedgerAndStopsTouchingICloudDrive() async throws {
@@ -308,7 +308,7 @@ func today(_ row: PanelTokenRow?) -> String? {
 
         #expect(snapshot.macTotals?.status == .iCloudDriveOff)
         #expect(air.cloud.calls.allSatisfy { $0.hasPrefix("item ") })
-        let note = SettingsModel(snapshot: snapshot, settings: AppSettings(macTotals: true), launchAtLogin: false, version: "", homeDirectory: "").general.macTotals
+        let note = SettingsModel(snapshot: snapshot, settings: AppSettings(macTotals: true), launchAtLogin: false, version: "", homeDirectory: "", now: .now).general.macTotals
         #expect(note.note == "이 Mac에서 iCloud Drive가 꺼져 있어요. 시스템 설정 > Apple 계정 > iCloud에서 켜세요.")
         #expect(note.isWarning)
     }
@@ -323,7 +323,7 @@ func today(_ row: PanelTokenRow?) -> String? {
         #expect(snapshot.macTotals?.status == .accessDenied)
         #expect(air.panel(snapshot).macTotalsLine?.text == "iCloud 동기화 · iCloud Drive 접근 거부됨")
         #expect(air.panel(snapshot).macTotalsLine?.isWarning == true)
-        #expect(SettingsMacTotals(isOn: true, state: snapshot.macTotals).note == "iCloud Drive 접근이 거부됐어요. 시스템 설정 > 개인정보 보호 및 보안 > 파일 및 폴더에서 허용할 수 있는지 확인하세요.")
+        #expect(SettingsMacTotals(isOn: true, state: snapshot.macTotals, now: TestMac.now).note == "iCloud Drive 접근이 거부됐어요. 시스템 설정 > 개인정보 보호 및 보안 > 파일 및 폴더에서 허용할 수 있는지 확인하세요.")
     }
 
     @Test func aMacWithoutAHardwareUUIDWritesNothing() async throws {
@@ -353,7 +353,7 @@ func today(_ row: PanelTokenRow?) -> String? {
         #expect(today(panel.row("claude")) == "30.0K $0.44")
         #expect(panel.macTotalsLine?.text == "iCloud 동기화 · MacBook Air 방금 · 이 Mac 값을 올리지 못함")
         #expect(panel.macTotalsLine?.isWarning == true)
-        #expect(SettingsMacTotals(isOn: true, state: snapshot.macTotals).note == "이 Mac과 다른 Mac 1대를 더하고 있어요. 이 Mac 값을 올리지 못했어요.")
+        #expect(SettingsMacTotals(isOn: true, state: snapshot.macTotals, now: TestMac.now).note == "이 Mac 값을 올리지 못했어요.")
     }
 
     // MARK: Files iCloud has not downloaded
@@ -399,6 +399,45 @@ func today(_ row: PanelTokenRow?) -> String? {
 
         #expect(today(panel.row("claude")) == "30.0K $0.44")
         #expect(panel.macTotalsLine?.text == "iCloud 동기화 · MacBook Air 내려받는 중")
+    }
+
+    // MARK: The list in settings
+
+    @Test func settingsListThisMacFirstThenEachOtherMacWithItsVersionAndAge() async throws {
+        let studio = TestMac(uuid: "STUDIO-UUID", name: "Mac Studio", kind: .desktop, version: nil)
+        air.claudeLogin(user: "user-1", organization: "org-1")
+        studio.claudeLogin(user: "user-1", organization: "org-1")
+        studio.claudeTokens(at: "2026-12-01T01:00:00Z", input: 1_000)
+        try air.turnOn()
+        try studio.turnOn()
+        _ = await studio.refresh()
+        try studio.sendLedger(to: air)
+        air.cloud.put(Data("{}".utf8), name: "00000000000000aa.json", isDataless: true)
+        air.machine.clock.advance(by: 4 * 60)
+
+        let snapshot = await air.refresh()
+        let list = SettingsModel(snapshot: snapshot, settings: AppSettings(macTotals: true), launchAtLogin: false, version: "", homeDirectory: "", now: air.machine.clock.now()).general.macTotals
+
+        #expect(list.devices.map(\.name) == ["MacBook Air", "Mac Studio", "이름 모를 Mac"])
+        #expect(list.devices.map(\.isThisMac) == [true, false, false])
+        #expect(list.devices.map(\.kind) == [.laptop, .desktop, nil])
+        #expect(list.devices.map(\.detail) == ["AI Usage Bar 0.3.0 · 지금 사용 중", "4분 전 업데이트", "내려받는 중"])
+        #expect(list.devices.map(\.isWarning) == [false, false, true])
+        #expect(list.devices[0].accessibilityLabel == "MacBook Air, 이 Mac, AI Usage Bar 0.3.0, 지금 사용 중")
+        #expect(list.note == nil)
+    }
+
+    @Test func theLedgerSaysWhichAppAndWhatKindOfMacWroteIt() async throws {
+        air.claudeLogin(user: "user-1", organization: "org-1")
+        try air.turnOn()
+        _ = await air.refresh()
+
+        guard case .ledger(let ledger) = MacLedgerCoding.decode(try #require(air.cloud.file(air.ledgerName))) else {
+            Issue.record("this Mac's ledger does not read")
+            return
+        }
+        #expect(ledger.kind == .laptop)
+        #expect(ledger.appVersion == "0.3.0")
     }
 
     // MARK: Files that are left out

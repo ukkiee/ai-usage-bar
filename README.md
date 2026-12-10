@@ -111,9 +111,9 @@ The app only **shows** reset credits, never spends them. Each account ends with 
 "iCloud 동기화" (settings, 일반) adds the tokens, API-equivalent cost and chart of your other Macs through iCloud Drive. Limits need nothing: they come from the provider's server and are the same on every Mac. It is **off by default**, and while off the app never touches iCloud Drive. Turn it on on each Mac you want added. Design: [ADR 0005](docs/adr/0005-mac-totals-through-icloud-drive.md).
 
 - **macOS asks for iCloud Drive access** when you turn it on. Allow it: reports say a denial may not be undone in System Settings. Each new build may ask again, since the app is ad-hoc signed.
-- **One file per Mac:** `iCloud Drive/AI Usage Bar/<mac id>.json`, written only by that Mac, read by the others. It holds token counts by day, login and model for 31 days, the Mac's computer name, and account names. No credential, email, prompt or path; a login is a SHA-256 of its user and organization ids.
+- **One file per Mac:** `iCloud Drive/AI Usage Bar/<mac id>.json`, written only by that Mac, read by the others. It holds token counts by day, login and model for 31 days, the Mac's computer name, app version and whether it is a laptop, and account names. No credential, email, prompt or path; a login is a SHA-256 of its user and organization ids.
 - **Accounts match by login,** not email: Claude's account and organization ids in `.claude.json`, Codex's user and workspace ids in its `auth.json` id token. A personal and a team login under one email stay apart. A login found only on another Mac gets its own row, with that Mac's name under it.
-- **Values are as old as the other Mac's last write.** A Mac writes when its counts change, and at least hourly. A line under the chart names each Mac and its age ("MacBook Air 4분 전"). A Mac that is off keeps its last values.
+- **Values are as old as the other Mac's last write.** A Mac writes when its counts change, and at least hourly. A line under the chart names each Mac and its age ("MacBook Air 4분 전"). Settings lists every Mac with its app version and when it last wrote. A Mac that is off keeps its last values.
 - **Files iCloud has not downloaded** ("Optimize Mac Storage") are not read; the app asks iCloud for them and keeps that Mac's last values meanwhile.
 - **Turning it off deletes this Mac's file,** so the other Macs drop it.
 

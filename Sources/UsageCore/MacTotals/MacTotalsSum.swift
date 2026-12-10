@@ -109,19 +109,12 @@ public struct PanelMacTotalsLine: Equatable, Sendable {
             warning = true
         case .ready:
             for other in state.others {
-                let name = other.ledger?.macName ?? "이름 모를 Mac"
-                switch other.problem {
-                case .notDownloaded: parts.append(name + " 내려받는 중")
-                case .unreadable: parts.append(name + " 읽지 못함")
-                case .newerFormat: parts.append(name + " 앱 업데이트 필요")
-                case nil:
-                    if let ledger = other.ledger {
-                        // Another Mac's clock may run ahead of this one's.
-                        let age = now.timeIntervalSince(ledger.writtenAt)
-                        parts.append(name + " " + (age < 60 ? "방금" : ResetFormat.age(age)))
-                    }
+                if let problem = other.problemText {
+                    parts.append(other.shownName + " " + problem)
+                    warning = true
+                } else if let ledger = other.ledger {
+                    parts.append(other.shownName + " " + OtherMac.ageText(now.timeIntervalSince(ledger.writtenAt)))
                 }
-                if other.problem != nil { warning = true }
             }
             if parts.isEmpty { parts = ["다른 Mac 없음"] }
             if state.writeFailed {
@@ -131,5 +124,29 @@ public struct PanelMacTotalsLine: Equatable, Sendable {
         }
         text = ([Self.title] + parts).joined(separator: " · ")
         isWarning = warning
+    }
+}
+
+/// How an Other Mac is named on screen, in the panel's line and in settings alike.
+extension OtherMac {
+    public static let unnamed = "이름 모를 Mac"
+
+    /// Its own name, or `unnamed` before its file was ever read.
+    public var shownName: String { ledger?.macName ?? Self.unnamed }
+
+    /// Why its values are not read now; nil when they are.
+    public var problemText: String? {
+        switch problem {
+        case .notDownloaded: "내려받는 중"
+        case .unreadable: "읽지 못함"
+        case .newerFormat: "앱 업데이트 필요"
+        case nil: nil
+        }
+    }
+
+    /// "방금" under a minute, else "4분 전". Another Mac's clock may run ahead
+    /// of this one's, which gives a negative age: also "방금".
+    static func ageText(_ age: TimeInterval) -> String {
+        age < 60 ? "방금" : ResetFormat.age(age)
     }
 }

@@ -51,7 +51,7 @@ import Testing
         let panel = PanelModel(snapshot: snapshot, now: FakeMachine.sampleMoment, timeZone: machine.environment.timeZone)
         #expect(panel.accounts.map { $0.warning?.relogin } == [nil, "다시 로그인", nil])
         #expect(panel.accounts[1].warning?.reloginName == "claude-sub 다시 로그인")
-        let settings = SettingsModel(snapshot: snapshot, settings: AppSettings(), launchAtLogin: true, version: "", homeDirectory: machine.home)
+        let settings = SettingsModel(snapshot: snapshot, settings: AppSettings(), launchAtLogin: true, version: "", homeDirectory: machine.home, now: .now)
         #expect(settings.accounts.map(\.offersRelogin) == [false, true, false])
         #expect(SettingsAccountRow.reloginTitle == "다시 로그인")
     }

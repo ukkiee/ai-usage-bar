@@ -369,7 +369,7 @@ extension Fixed {
         RemovalConfirmation(accountID: row.id, title: row.name + " " + RemovalConfirmation.openTitle, isCopy: row.copyWarning != nil, trashLock: lock)
     }
 
-    /// Mac Totals on, with one Other Mac read and one not downloaded. Its
+    /// Mac Totals on, with two Other Macs read and one not downloaded. Its
     /// "claude" is this Mac's "claude"; "claude-team" is on that Mac only.
     static let macTotalsState: MacTotalsState = {
         let claude = String(repeating: "a", count: 64), team = String(repeating: "b", count: 64)
@@ -384,8 +384,13 @@ extension Fixed {
         let air = MacLedger(macID: "0123456789abcdef", macName: "MacBook Air", writtenAt: minutes(-4), timeZone: timeZone.identifier, accounts: [
             MacLedgerAccount(loginIdentity: claude, provider: .claude, name: "claude", isHidden: false, rows: rows(1_000)),
             MacLedgerAccount(loginIdentity: team, provider: .claude, name: "claude-team", isHidden: false, rows: rows(600)),
-        ])
-        return MacTotalsState(status: .ready, others: [OtherMac(id: "fedcba9876543210", problem: .notDownloaded), OtherMac(id: air.macID, ledger: air)])
+        ], kind: .laptop, appVersion: "0.3.0")
+        let mini = MacLedger(macID: "0011223344556677", macName: "Mac mini", writtenAt: minutes(-180), timeZone: timeZone.identifier, accounts: [], kind: .desktop)
+        return MacTotalsState(
+            status: .ready,
+            others: [OtherMac(id: air.macID, ledger: air), OtherMac(id: mini.macID, ledger: mini), OtherMac(id: "fedcba9876543210", problem: .notDownloaded)],
+            thisMac: MacTotalsMac(id: "1111222233334444", name: "MacBook Pro", kind: .laptop, appVersion: "0.3.0")
+        )
     }()
 
     static func macTotals(_ state: MacTotalsState = macTotalsState) -> Snapshot {
@@ -410,7 +415,7 @@ extension Fixed {
         settings.accounts[backup.id] = AccountSettings(badge: "W", isHidden: true)
         if addedByHand { settings.addFolder(backup.id) }
         if fableOff { settings.setModelLimit(UsageWindow.modelScopedID("Fable"), on: false, for: accounts[0].id) }
-        return SettingsModel(snapshot: snapshot, settings: settings, launchAtLogin: true, version: "0.1.0", homeDirectory: "/fixed")
+        return SettingsModel(snapshot: snapshot, settings: settings, launchAtLogin: true, version: "0.1.0", homeDirectory: "/fixed", now: Fixed.now)
     }
 }
 
