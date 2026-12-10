@@ -62,7 +62,7 @@ _Avoid_: touch, poke, wake-up
 ### Tokens
 
 **Token Usage**:
-The tokens an **Account** consumed over a period (today since local midnight, or the last 7 or 30 calendar days including today), counted from the session logs its **Provider**'s CLI writes on this machine.
+The tokens an **Account** consumed over a period (today since local midnight, or the last 7 or 30 calendar days including today), counted from the session logs its **Provider**'s CLI writes on this machine. With **Mac Totals** on, the **Usage Panel** adds what every **Other Mac** counted for the same **Login Identity**.
 _Avoid_: consumption, spend, usage (alone)
 
 **API-Equivalent Cost**:
@@ -72,6 +72,25 @@ _Avoid_: cost, spend, bill, price
 **Unpriced Model**:
 A model the price table has no exact price for, or whose entry is damaged: a per-token price outside 0–1 dollars or a multiplier outside 0–100. Its tokens count toward **Token Usage** but not toward **API-Equivalent Cost**, so a cost that leaves one out is shown as a lower bound.
 _Avoid_: unknown model, free model
+
+### Several Macs
+
+**Mac Totals**:
+**Token Usage**, **API-Equivalent Cost** and the **Usage Chart** summed over this Mac and every **Other Mac**, through iCloud Drive (ADR 0005). Off until the user turns it on; while off, the app never touches iCloud Drive. Limits need no sum: a **Window** comes from the **Provider**'s server and is the same on every Mac.
+On screen it is called "여러 Mac 합산".
+_Avoid_: sync, iCloud sync, cloud backup
+
+**Mac Ledger**:
+One Mac's **Token Usage** by day, **Login Identity** and model for the last 31 days, as a file in iCloud Drive that only that Mac writes. It holds no credential, token, email, prompt or path.
+_Avoid_: sync file, shared ledger, export
+
+**Other Mac**:
+A Mac whose **Mac Ledger** this Mac reads, signed in to the same iCloud account with **Mac Totals** on. Its values are as old as its Mac Ledger's last write.
+_Avoid_: remote, peer, device
+
+**Login Identity**:
+What makes **Accounts** on two Macs the same login: the **Provider**, the Provider's user id, and the organization or workspace the login belongs to, read from the local login files. Not the email, since one email can hold a personal and a team login with separate **Plans**. Distinct from the Account id, which is the home folder.
+_Avoid_: account identity, account id, email, user
 
 ### What we record and show
 
@@ -96,5 +115,5 @@ What opens when the user clicks the **Menu-Bar Item**: for each **Account** that
 _Avoid_: dropdown, popover, card, menu
 
 **Usage Chart**:
-The bar chart in the **Usage Panel**: one bar per calendar day for the last 30 days, each the sum over every **Account** that is not a **Hidden Account**, in **API-Equivalent Cost** or **Token Usage** as the user picks.
+The bar chart in the **Usage Panel**: one bar per calendar day for the last 30 days, each the sum over every **Account** that is not a **Hidden Account** (and with **Mac Totals** on, every **Other Mac**'s shown Accounts), in **API-Equivalent Cost** or **Token Usage** as the user picks.
 _Avoid_: graph, history, sparkline

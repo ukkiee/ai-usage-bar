@@ -17,8 +17,10 @@ public struct Snapshot: Equatable, Sendable {
     /// The first search for Accounts has not ended, so no Accounts does not
     /// yet mean none were found.
     public var isFindingAccounts: Bool
+    /// Mac Totals as of its last pass; nil while the user has it off.
+    public var macTotals: MacTotalsState?
 
-    public init(accounts: [AccountSnapshot] = [], isRefreshing: Bool = false, lastRefreshAt: Date? = nil, tokenLedger: TokenLedger? = nil, isReadingTokenLedger: Bool = false, priceTable: PriceTable? = nil, priceTableStatus: PriceTableStatus = PriceTableStatus(), isFindingAccounts: Bool = false) {
+    public init(accounts: [AccountSnapshot] = [], isRefreshing: Bool = false, lastRefreshAt: Date? = nil, tokenLedger: TokenLedger? = nil, isReadingTokenLedger: Bool = false, priceTable: PriceTable? = nil, priceTableStatus: PriceTableStatus = PriceTableStatus(), isFindingAccounts: Bool = false, macTotals: MacTotalsState? = nil) {
         self.accounts = accounts
         self.isRefreshing = isRefreshing
         self.lastRefreshAt = lastRefreshAt
@@ -27,6 +29,7 @@ public struct Snapshot: Equatable, Sendable {
         self.priceTable = priceTable
         self.priceTableStatus = priceTableStatus
         self.isFindingAccounts = isFindingAccounts
+        self.macTotals = macTotals
     }
 }
 
@@ -47,6 +50,9 @@ public struct AccountSnapshot: Equatable, Sendable, Identifiable {
     public var isHidden = false
     /// The login's email: Claude's from `.claude.json`, Codex's from its usage answer.
     public var email: String?
+    /// The login's Login Identity (a SHA-256), which matches it with the same
+    /// login on an Other Mac; nil when the login files do not say.
+    public var loginIdentity: String?
     /// Holds the same login as another Account (equal refresh-token fingerprints).
     /// A copy's login is never refreshed: refreshing it would rotate the real one.
     public var isCopy = false

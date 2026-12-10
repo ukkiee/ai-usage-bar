@@ -15,7 +15,8 @@ struct RenderState {
     }
 
     enum Screen {
-        case settings(SettingsModel)
+        /// `confirmingMacTotals`: "여러 Mac 합산" turned on and asking first.
+        case settings(SettingsModel, confirmingMacTotals: Bool = false)
         /// The settings screen while a row is dragged by its ≡ handle.
         case settingsDragging(SettingsModel, AccountDrag, background: PanelBackground = .glassStandIn)
         /// One Account's screen, by its row.
@@ -294,6 +295,11 @@ extension RenderState {
             RenderState(number: 16, slug: "reset-credits-stages-rereading", content: .panel(Fixed.snapshot(Fixed.stagedCredits(rereading: true)), popover: "/fixed/.codex")),
             RenderState(number: 16, slug: "reset-credits-chip-stages", content: .panel(Fixed.snapshot(Fixed.chipStages()))),
             RenderState(number: 16, slug: "reset-credits-chip-unknown", content: .panel(Fixed.snapshot(Fixed.chipsWithoutStage()))),
+            RenderState(number: 17, slug: "mac-totals", content: .panel(Fixed.macTotals())),
+            RenderState(number: 17, slug: "mac-totals-denied", content: .panel(Fixed.macTotals(MacTotalsState(status: .accessDenied)))),
+            RenderState(number: 17, slug: "settings-mac-totals-confirm", content: .screen(.settings(Fixed.settings(), confirmingMacTotals: true))),
+            RenderState(number: 17, slug: "settings-mac-totals-on", content: .screen(.settings(Fixed.settings(macTotals: Fixed.macTotalsState)))),
+            RenderState(number: 17, slug: "settings-mac-totals-denied", content: .screen(.settings(Fixed.settings(macTotals: MacTotalsState(status: .accessDenied))))),
         ]
     }()
 }
@@ -362,7 +368,34 @@ extension Fixed {
         RemovalConfirmation(accountID: row.id, title: row.name + " " + RemovalConfirmation.openTitle, isCopy: row.copyWarning != nil, trashLock: lock)
     }
 
-    static func settings(display: PanelDisplay = PanelDisplay(), addedByHand: Bool = false, fableOff: Bool = false) -> SettingsModel {
+    /// Mac Totals on, with one Other Mac read and one not downloaded. Its
+    /// "claude" is this Mac's "claude"; "claude-team" is on that Mac only.
+    static let macTotalsState: MacTotalsState = {
+        let claude = String(repeating: "a", count: 64), team = String(repeating: "b", count: 64)
+        let today = LedgerDay(now, timeZone: timeZone)
+        func rows(_ scale: Int) -> [MacLedgerRow] {
+            (0..<30).map { offset in
+                let tokens = scale * (20 + (offset * 7) % 13)
+                return MacLedgerRow(day: today.adding(days: -offset), model: "claude-opus-5-5",
+                                    counts: TokenCounts(input: tokens * 10, output: tokens * 3, cacheRead: tokens * 80, cacheWrite5m: 0, cacheWrite1h: 0, tokenUsage: tokens * 93))
+            }
+        }
+        let air = MacLedger(macID: "0123456789abcdef", macName: "MacBook Air", writtenAt: minutes(-4), timeZone: timeZone.identifier, accounts: [
+            MacLedgerAccount(loginIdentity: claude, provider: .claude, name: "claude", isHidden: false, rows: rows(1_000)),
+            MacLedgerAccount(loginIdentity: team, provider: .claude, name: "claude-team", isHidden: false, rows: rows(600)),
+        ])
+        return MacTotalsState(status: .ready, others: [OtherMac(id: "fedcba9876543210", problem: .notDownloaded), OtherMac(id: air.macID, ledger: air)])
+    }()
+
+    static func macTotals(_ state: MacTotalsState = macTotalsState) -> Snapshot {
+        var accounts = four()
+        accounts[0].loginIdentity = String(repeating: "a", count: 64)
+        var snapshot = snapshot(accounts)
+        snapshot.macTotals = state
+        return snapshot
+    }
+
+    static func settings(display: PanelDisplay = PanelDisplay(), addedByHand: Bool = false, fableOff: Bool = false, macTotals: MacTotalsState? = nil) -> SettingsModel {
         var accounts = four()
         accounts[2].isCopy = true
         accounts[3].problem = .loginExpired
@@ -370,8 +403,9 @@ extension Fixed {
         backup.isCopy = true
         backup.isHidden = true
         accounts.append(backup)
-        let snapshot = snapshot(accounts)
-        var settings = AppSettings(display: display)
+        var snapshot = snapshot(accounts)
+        snapshot.macTotals = macTotals
+        var settings = AppSettings(display: display, macTotals: macTotals != nil)
         settings.accounts[backup.id] = AccountSettings(badge: "W", isHidden: true)
         if addedByHand { settings.addFolder(backup.id) }
         if fableOff { settings.setModelLimit(UsageWindow.modelScopedID("Fable"), on: false, for: accounts[0].id) }

@@ -207,6 +207,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.state.settings = settings.load()
                 self.state.launchAtLogin = self.loginItem.isEnabled
             },
+            setMacTotals: { [weak self] on in self?.changeSettings { $0.macTotals = on } },
             move: { [weak self] ids, source, destination in
                 self?.changeSettings { $0.moveAccounts(ids, fromOffsets: source, toOffset: destination) }
             },

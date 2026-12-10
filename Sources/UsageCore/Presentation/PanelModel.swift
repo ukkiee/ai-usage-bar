@@ -20,6 +20,8 @@ public struct PanelModel: Equatable, Sendable {
     public var tokenReadingText: String?
     /// The last 30 dates' totals over the shown Accounts; nil when the table is.
     public var usageChart: PanelUsageChart?
+    /// Under the table and chart while Mac Totals is on and either is shown.
+    public var macTotalsLine: PanelMacTotalsLine?
 
     /// `chartUnit` is the user's last pick of the chart's two units (`AppSettings.chartUnit`),
     /// `display` the items the user left on (`AppSettings.display`), the same for every Account.
@@ -35,13 +37,15 @@ public struct PanelModel: Equatable, Sendable {
         let spoken = AccountSpokenName.names(snapshot.accounts, homeDirectory: homeDirectory)
         accounts = shown.map { PanelAccount(account: $0, spokenName: spoken[$0.id] ?? $0.name, now: now, timeZone: timeZone, display: display, offModelLimits: offModelLimits[$0.id] ?? []) }
         if !shown.isEmpty, display.tokenTable || display.chart {
-            if let ledger = snapshot.tokenLedger {
+            if let local = snapshot.tokenLedger {
+                let (ledger, rows) = MacTotalsSum.combine(local, shown: shown, all: snapshot.accounts, macTotals: snapshot.macTotals)
                 if display.tokenTable {
-                    tokenTable = PanelTokenTable(ledger: ledger, prices: snapshot.priceTable, accounts: shown)
+                    tokenTable = PanelTokenTable(ledger: ledger, prices: snapshot.priceTable, rows: rows)
                 }
                 if display.chart {
-                    usageChart = PanelUsageChart(ledger: ledger, prices: snapshot.priceTable, accounts: shown, unit: chartUnit)
+                    usageChart = PanelUsageChart(ledger: ledger, prices: snapshot.priceTable, rows: rows, unit: chartUnit)
                 }
+                macTotalsLine = snapshot.macTotals.map { PanelMacTotalsLine($0, now: now) }
             } else {
                 tokenReadingText = "토큰 기록을 읽는 중…"
             }
@@ -59,7 +63,9 @@ public struct PanelModel: Equatable, Sendable {
 }
 
 /// "토큰 · API 환산 금액": one row per shown Account, each cell its Token Usage
-/// over its API-Equivalent Cost for one period.
+/// over its API-Equivalent Cost for one period. With Mac Totals on, a row adds
+/// the Other Macs' tokens of the same login, and a login found only on Other
+/// Macs has a row of its own after this Mac's.
 public struct PanelTokenTable: Equatable, Sendable {
     public static let title = "토큰 · API 환산 금액"
     /// In the order of `periods`.
@@ -74,7 +80,7 @@ public struct PanelTokenTable: Equatable, Sendable {
     /// Under the table, only when some cost in it ends in "+".
     public var footnote: String?
 
-    init(ledger: TokenLedger, prices: PriceTable?, accounts: [AccountSnapshot]) {
+    init(ledger: TokenLedger, prices: PriceTable?, rows accounts: [TokenRowSource]) {
         let sums = accounts.map { account in
             Self.periods.map { period in
                 (tokens: ledger.usage(account: account.id, period: period).tokenUsage,
@@ -82,7 +88,7 @@ public struct PanelTokenTable: Equatable, Sendable {
             }
         }
         rows = zip(accounts, sums).map { account, cells in
-            PanelTokenRow(id: account.id, name: account.name, cells: cells.map { PanelTokenCell(tokens: $0.tokens, cost: $0.cost) })
+            PanelTokenRow(id: account.id, name: account.name, otherMac: account.otherMac, cells: cells.map { PanelTokenCell(tokens: $0.tokens, cost: $0.cost) })
         }
         if accounts.count >= 2 {
             total = PanelTokenRow(id: Self.totalName, name: Self.totalName, cells: Self.periods.indices.map { column in
@@ -101,8 +107,18 @@ public struct PanelTokenTable: Equatable, Sendable {
 public struct PanelTokenRow: Equatable, Sendable, Identifiable {
     public var id: String
     public var name: String
+    /// Under the name of a login found only on Other Macs: the Mac it comes
+    /// from ("MacBook Air", "MacBook Air 외 1대").
+    public var otherMac: String?
     /// One per column.
     public var cells: [PanelTokenCell]
+
+    public init(id: String, name: String, otherMac: String? = nil, cells: [PanelTokenCell]) {
+        self.id = id
+        self.name = name
+        self.otherMac = otherMac
+        self.cells = cells
+    }
 }
 
 /// Tokens above ("12.4M"), the cost below in the secondary colour ("$18.20",
@@ -145,7 +161,7 @@ public struct PanelUsageChart: Equatable, Sendable {
     /// is the only scale.
     public var peakText: String
 
-    init(ledger: TokenLedger, prices: PriceTable?, accounts: [AccountSnapshot], unit: ChartUnit) {
+    init(ledger: TokenLedger, prices: PriceTable?, rows accounts: [TokenRowSource], unit: ChartUnit) {
         let days = (0..<Self.dayCount).map { ledger.today.adding(days: $0 - (Self.dayCount - 1)) }
         let values: [Double]
         // A tie on the highest value goes to a lower bound, so an Unpriced

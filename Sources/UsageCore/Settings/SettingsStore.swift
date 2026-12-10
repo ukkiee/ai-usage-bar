@@ -77,8 +77,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// What of the stored `removedFolders` does not read as paths, as it was,
     /// so a save writes it back.
     var unreadRemovedFolders: UnreadAddedFolders?
+    /// Mac Totals ("여러 Mac 합산", ADR 0005). Off until the user turns it on:
+    /// while off, nothing touches iCloud Drive.
+    public var macTotals: Bool
 
-    public init(accounts: [String: AccountSettings] = [:], order: [String] = [], chartUnit: ChartUnit = .cost, display: PanelDisplay = PanelDisplay(), launchAtLoginSet: Bool = false, addedFolders: [String] = [], removedFolders: [String] = []) {
+    public init(accounts: [String: AccountSettings] = [:], order: [String] = [], chartUnit: ChartUnit = .cost, display: PanelDisplay = PanelDisplay(), launchAtLoginSet: Bool = false, addedFolders: [String] = [], removedFolders: [String] = [], macTotals: Bool = false) {
         self.accounts = accounts
         self.order = order
         self.chartUnit = chartUnit
@@ -86,10 +89,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.launchAtLoginSet = launchAtLoginSet
         self.addedFolders = addedFolders
         self.removedFolders = removedFolders
+        self.macTotals = macTotals
     }
 
     enum CodingKeys: String, CodingKey {
-        case accounts, order, chartUnit, display, launchAtLoginSet, addedFolders, removedFolders
+        case accounts, order, chartUnit, display, launchAtLoginSet, addedFolders, removedFolders, macTotals
     }
 
     public init(from decoder: any Decoder) throws {
@@ -104,6 +108,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         launchAtLoginSet = (try? container.decodeIfPresent(Bool.self, forKey: .launchAtLoginSet)) ?? false
         (addedFolders, unreadAddedFolders) = Self.folders(in: container, forKey: .addedFolders)
         (removedFolders, unreadRemovedFolders) = Self.folders(in: container, forKey: .removedFolders)
+        // Only a true turns it on: anything else leaves iCloud Drive alone.
+        macTotals = (try? container.decodeIfPresent(Bool.self, forKey: .macTotals)) ?? false
     }
 
     /// Entry by entry, so one that does not decode leaves the paths beside it.
@@ -146,6 +152,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         if !removedFolders.isEmpty || unreadRemovedFolders != nil {
             try Self.encode(removedFolders, unread: unreadRemovedFolders, forKey: .removedFolders, in: &container)
         }
+        if macTotals { try container.encode(macTotals, forKey: .macTotals) }
     }
 
     private static func encode(_ paths: [String], unread: UnreadAddedFolders?, forKey key: CodingKeys, in container: inout KeyedEncodingContainer<CodingKeys>) throws {
@@ -576,7 +583,7 @@ public struct SettingsModel: Equatable, Sendable {
     public var display: PanelDisplay
 
     public init(snapshot: Snapshot, settings: AppSettings, launchAtLogin: Bool, version: String, homeDirectory: String) {
-        general = SettingsGeneral(launchAtLogin: launchAtLogin, version: version)
+        general = SettingsGeneral(launchAtLogin: launchAtLogin, version: version, macTotals: settings.macTotals, macTotalsState: snapshot.macTotals)
         let spoken = AccountSpokenName.names(snapshot.accounts, homeDirectory: homeDirectory)
         accounts = snapshot.accounts.map { account in
             let twins = snapshot.accounts.filter { $0.provider == account.provider && $0.badge != nil && $0.badge == account.badge }
@@ -603,10 +610,61 @@ public struct SettingsGeneral: Equatable, Sendable {
     public let refreshText = "5분마다"
     public let versionTitle = "버전"
     public var versionText: String
+    public var macTotals: SettingsMacTotals
 
-    init(launchAtLogin: Bool, version: String) {
+    init(launchAtLogin: Bool, version: String, macTotals: Bool = false, macTotalsState: MacTotalsState? = nil) {
         self.launchAtLogin = launchAtLogin
         versionText = version
+        self.macTotals = SettingsMacTotals(isOn: macTotals, state: macTotalsState)
+    }
+}
+
+/// "여러 Mac 합산" in the general section (ADR 0005): a switch, a line under it,
+/// and the confirmation turning it on asks for first, since that is when macOS
+/// asks for iCloud Drive and a denial may not be undone.
+public struct SettingsMacTotals: Equatable, Sendable {
+    public static let title = "여러 Mac 합산"
+    public static let confirmText = "켜면 macOS가 iCloud Drive 접근을 허용할지 물어요. 허용해야 합산돼요. 거절하면 시스템 설정에서 되돌리지 못할 수도 있어요."
+    public static let confirmDetail = "iCloud Drive에는 날짜·계정·모델별 토큰 수와 이 Mac의 이름만 올려요. 로그인 정보, 이메일, 프롬프트, 폴더 경로는 올리지 않아요."
+    public static let confirmTitle = "켜기"
+    public static let cancelTitle = "취소"
+
+    public var isOn: Bool
+    /// Under the switch: what it does while off, how it is going while on.
+    public var note: String
+    /// The note is about something that keeps Macs out: drawn with the warning colour.
+    public var isWarning: Bool
+
+    init(isOn: Bool, state: MacTotalsState?) {
+        self.isOn = isOn
+        guard isOn else {
+            note = "iCloud Drive로 다른 Mac의 토큰과 금액을 더해요. 더할 Mac마다 켜야 해요."
+            isWarning = false
+            return
+        }
+        var warning = true
+        switch state?.status ?? .checking {
+        case .checking:
+            note = "iCloud Drive를 확인하는 중…"
+            warning = false
+        case .ready:
+            let count = state?.others.count ?? 0
+            note = count == 0 ? "다른 Mac을 아직 찾지 못했어요. 다른 Mac에서도 켜세요." : "이 Mac과 다른 Mac \(count)대를 더하고 있어요."
+            warning = false
+        case .iCloudDriveOff:
+            note = "이 Mac에서 iCloud Drive가 꺼져 있어요. 시스템 설정 > Apple 계정 > iCloud에서 켜세요."
+        case .accessDenied:
+            note = "iCloud Drive 접근이 거부됐어요. 시스템 설정 > 개인정보 보호 및 보안 > 파일 및 폴더에서 허용할 수 있는지 확인하세요."
+        case .noMacID:
+            note = "이 Mac을 알아보지 못해 합산하지 않아요."
+        case .failed:
+            note = "iCloud Drive를 읽지 못했어요. 다음 새로 고침 때 다시 해요."
+        }
+        if state?.writeFailed == true {
+            note += " 이 Mac 값을 올리지 못했어요."
+            warning = true
+        }
+        isWarning = warning
     }
 }
 

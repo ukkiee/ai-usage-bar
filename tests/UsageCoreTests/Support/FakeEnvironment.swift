@@ -17,6 +17,8 @@ final class FakeMachine: @unchecked Sendable {
     var variables: [String: String] = [:]
     let files: RecordingFileSystem
     let log = RecordingLog()
+    let cloud: FakeCloudDrive
+    var mac = FakeMac()
 
     /// 2026-12-01 09:14:03 UTC, the moment claude-usage-1.json was captured.
     static let sampleMoment = Date(timeIntervalSince1970: 1_796_116_443)
@@ -31,6 +33,7 @@ final class FakeMachine: @unchecked Sendable {
         clock = FakeClock(now: now)
         terminal = FakeTerminal(clock: clock)
         files = RecordingFileSystem(systemRoot: base + "/system")
+        cloud = FakeCloudDrive(root: home + "/Library/Mobile Documents/com~apple~CloudDocs", clock: clock)
     }
 
     deinit {
@@ -49,7 +52,9 @@ final class FakeMachine: @unchecked Sendable {
             stateDirectory: state,
             log: log,
             terminals: terminal,
-            variables: variables
+            variables: variables,
+            cloudDrive: cloud,
+            thisMac: mac
         )
     }
 
