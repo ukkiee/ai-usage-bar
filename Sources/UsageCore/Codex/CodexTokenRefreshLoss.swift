@@ -1,14 +1,16 @@
 import Foundation
 
 /// `rotation-lost.json` in the app's state folder: the Codex logins whose refresh
-/// token was sent without its replacement being saved. Holds fingerprints only,
-/// never a token, keyed by home, an entry to a line (`KeyedRecords`):
+/// token was sent without its replacement being saved, or that the server refused
+/// (`refusedStatus`, HTTP 401). Holds fingerprints only, never a token, keyed by
+/// home, an entry to a line (`KeyedRecords`):
 ///
 ///     { "<home>": { "at": "...Z", "consumedRefreshSha256": "...", "newRefreshSha256": "..." } }
+///     { "<home>": { "at": "...Z", "consumedRefreshSha256": "...", "refusedStatus": 401 } }
 ///
 /// A token's entry is written before the token is sent, and taken back once the
-/// answer is saved or none came. One left behind (the app ended in between, or
-/// the answer could not be saved) marks the stored token as spent: refreshing
+/// answer is saved or none came. One left behind (the app ended in between, the
+/// answer could not be saved, or the server refused the token) marks the stored token as spent: refreshing
 /// again is pointless and the Account reads as an expired login until a new
 /// login (`codex login`) changes the token, which clears the entry.
 struct RotationLoss {
@@ -82,7 +84,7 @@ struct RotationLoss {
             do {
                 var entries = try load()
                 guard entries[home]?["consumedRefreshSha256"] as? String == LoginCopies.fingerprint(refreshToken),
-                      entries[home]?["newRefreshSha256"] == nil else { return }
+                      entries[home]?["newRefreshSha256"] == nil, entries[home]?["refusedStatus"] == nil else { return }
                 entries[home] = nil
                 try store(entries)
             } catch {
@@ -91,14 +93,16 @@ struct RotationLoss {
         }
     }
 
-    /// The answer to a claimed token could not be saved. The claim already marks
-    /// the token spent, so a record that cannot be written here loses only the
-    /// new token's fingerprint.
-    func record(home: String, spent: String, received: String?) {
+    /// The answer to a claimed token could not be saved, or the server refused
+    /// it. The claim already marks the token spent, so a record that cannot be
+    /// written here loses only the new token's fingerprint or the status.
+    func record(home: String, spent: String, received: String?, refusedStatus: Int? = nil) {
         Self.lock.withLock {
             do {
                 var entries = try load()
-                entries[home] = entry(spent: spent, received: received)
+                var entry = entry(spent: spent, received: received)
+                if let refusedStatus { entry["refusedStatus"] = refusedStatus }
+                entries[home] = entry
                 try store(entries)
             } catch {
                 environment.log.log("codex \(home): could not record the lost rotation (\(error))")

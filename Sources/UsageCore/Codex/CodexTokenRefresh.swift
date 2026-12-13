@@ -36,7 +36,7 @@ struct CodexTokenRefresh {
         let lost = RotationLoss(environment: environment)
         switch lost.standing(home: account.home, refreshToken: auth.refreshToken) {
         case .lost:
-            environment.log.log("codex \(account.home): an earlier rotation was lost and the stored login is still the spent one; run `codex login` to recover")
+            environment.log.log("codex \(account.home): the stored refresh token is on record as spent (rotation lost or refused); run `codex login` to recover")
             return Self.expired(auth)
         case .unknown:
             return auth
@@ -64,9 +64,27 @@ struct CodexTokenRefresh {
             return auth
         }
         defer { gate.leave(account.home) }
-        guard let answer = await requestRefresh(account, refreshToken: refreshToken) else {
+        let answer: Answer
+        switch await requestRefresh(account, refreshToken: refreshToken) {
+        case .failed:
             lost.release(home: account.home, sent: refreshToken)
             return auth
+        case .refused(let status):
+            // Codex may have rotated the login while ours was out, which also
+            // makes the server refuse the token we sent; its new login is live.
+            if let stored = CodexAuth.read(home: account.home, files: environment.files),
+               let storedRefresh = stored.refreshToken, !storedRefresh.isEmpty, storedRefresh != refreshToken {
+                lost.release(home: account.home, sent: refreshToken)
+                environment.log.log("codex \(account.home): the login was rotated by Codex meanwhile; using the stored token")
+                return stored
+            }
+            // Retrying a refused token cannot succeed and keeps presenting a
+            // spent token to the server, so it stays on record until a new login.
+            lost.record(home: account.home, spent: refreshToken, received: nil, refusedStatus: status)
+            environment.log.log("codex \(account.home): token refresh refused with HTTP \(status); not sending this refresh token again, run `codex login` to recover")
+            return Self.expired(auth)
+        case .answer(let received):
+            answer = received
         }
         switch save(answer, home: account.home, spent: refreshToken) {
         case .saved(let saved):
@@ -151,8 +169,17 @@ struct CodexTokenRefresh {
         var idToken: String?
     }
 
-    /// nil when the server gave nothing usable; the existing token is then tried as it is.
-    private func requestRefresh(_ account: AccountSnapshot, refreshToken: String) async -> Answer? {
+    enum Outcome {
+        case answer(Answer)
+        /// HTTP 401: the server holds the refresh token expired, already used or
+        /// revoked, so only a new login can renew this Account.
+        case refused(Int)
+        /// No usable answer (network error, another status, a wrong shape): the
+        /// token may still be good and is tried again next round.
+        case failed
+    }
+
+    private func requestRefresh(_ account: AccountSnapshot, refreshToken: String) async -> Outcome {
         let fields = [
             ("grant_type", "refresh_token"),
             ("client_id", Self.clientID),
@@ -171,18 +198,19 @@ struct CodexTokenRefresh {
             response = try await environment.http.send(request)
         } catch {
             environment.log.log("codex \(account.home): token refresh failed (\(error)), trying the existing token")
-            return nil
+            return .failed
         }
+        if response.status == 401 { return .refused(response.status) }
         guard (200..<300).contains(response.status) else {
             environment.log.log("codex \(account.home): token refresh answered HTTP \(response.status), trying the existing token")
-            return nil
+            return .failed
         }
         guard let blob = (try? JSONSerialization.jsonObject(with: response.body)) as? [String: Any],
               let access = blob["access_token"] as? String, !access.isEmpty else {
             environment.log.log("codex \(account.home): token refresh returned an unexpected shape, trying the existing token")
-            return nil
+            return .failed
         }
-        return Answer(accessToken: access, refreshToken: blob["refresh_token"] as? String, idToken: blob["id_token"] as? String)
+        return .answer(Answer(accessToken: access, refreshToken: blob["refresh_token"] as? String, idToken: blob["id_token"] as? String))
     }
 
     /// The `exp` claim of a JWT, or nil when the token is not one.

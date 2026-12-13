@@ -320,15 +320,68 @@ import Testing
         #expect(snapshot.accounts.first?.problem == nil)
     }
 
-    @Test func aRefusedRefreshFallsBackToTheExistingToken() async {
+    /// Only HTTP 401 says the token itself is dead; any other refusal leaves it
+    /// to be tried again.
+    @Test func aFourHundredAnswerFallsBackToTheExistingTokenAndIsTriedAgain() async {
         let access = makeAccount(secondsLeft: 60)
         answerRefresh(["error": "invalid_grant"], status: 400)
+        let engine = UsageEngine(environment: machine.environment)
 
-        _ = await refresh()
+        _ = await engine.refresh()
+        _ = await engine.refresh()
 
-        #expect(usageBearers == ["Bearer \(access)"])
+        #expect(tokenRequests.count == 2)
+        #expect(usageBearers == ["Bearer \(access)", "Bearer \(access)"])
         #expect(machine.writesUnderHome.isEmpty)
         #expect(((try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: lostPath)))) as? [String: Any])?.isEmpty ?? true)
+    }
+
+    // MARK: A refresh token the server refuses (HTTP 401)
+
+    static let refusal: [String: [String: String]] = ["error": ["code": "refresh_token_reused", "message": "already used"]]
+
+    @Test func aRefusedRefreshTokenIsNeverSentAgainAndReadsExpired() async throws {
+        let oldAccess = makeAccount(secondsLeft: 60)
+        answerRefresh(Self.refusal, status: 401)
+        let engine = UsageEngine(environment: machine.environment)
+
+        _ = await engine.refresh()
+        let snapshot = await engine.refresh()
+
+        #expect(tokenRequests.count == 1)
+        #expect(usageBearers.isEmpty)
+        #expect(snapshot.accounts.first?.problem == .loginExpired)
+        #expect(machine.writesUnderHome.isEmpty)
+        let marker = try #require((try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: lostPath)))) as? [String: Any])
+        let entry = try #require(marker[machine.path(".codex")] as? [String: Any])
+        #expect(entry["consumedRefreshSha256"] as? String == Self.oldRefreshSHA)
+        #expect(entry["refusedStatus"] as? Int == 401)
+        #expect(Set(entry.keys) == ["at", "consumedRefreshSha256", "refusedStatus"])
+        let raw = try String(contentsOfFile: lostPath, encoding: .utf8)
+        for secret in ["old-refresh", oldAccess] {
+            #expect(!raw.contains(secret))
+            #expect(!machine.log.text.contains(secret))
+        }
+        #expect(machine.log.text.contains("codex login"))
+    }
+
+    /// Codex rotated the login while ours was out, so the server refused the old
+    /// token: the stored login is live and nothing goes on record.
+    @Test func aRefusalAfterCodexRotatedMeanwhileUsesTheStoredLogin() async {
+        _ = makeAccount(secondsLeft: 60)
+        answerRefresh(Self.refusal, status: 401)
+        let machine = machine
+        machine.http.onSend { request in
+            guard request.url.absoluteString == Self.tokenURL else { return }
+            machine.writeJSON(Codex.auth(token: "codex-access", refreshToken: "rotated-by-codex", accountID: "acct-1"), to: machine.path(".codex/auth.json"))
+        }
+
+        let snapshot = await refresh()
+
+        #expect(usageBearers == ["Bearer codex-access"])
+        #expect(snapshot.accounts.first?.problem == nil)
+        #expect(((try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: lostPath)))) as? [String: Any])?.isEmpty ?? true)
+        #expect(!machine.log.text.contains("codex login"))
     }
 
     // MARK: Copies (AC-2)
