@@ -127,7 +127,7 @@ scripts/bundle.sh ~/some/folder   # 다른 폴더에 생성
 - 새 토큰을 읽고 2초 뒤, 늦어도 40초 뒤에 Claude Code를 종료합니다.
 - 사본·숨긴 계정에는 하지 않고, `claude`를 찾지 못할 때도(`~/.local/bin`, `PATH`, `/opt/homebrew/bin`, `/usr/local/bin`에서 찾음) 하지 않습니다. 이때 계정에는 "로그인 만료"와 다시 로그인 버튼이 표시됩니다.
 
-**Codex 토큰은 앱이 직접 갱신합니다.** access token 만료까지 300초 이하로 남으면 Codex와 같은 방식으로 갱신합니다. 저장 직전에 `auth.json`을 다시 읽어, 그사이 Codex가 토큰을 바꿨으면 그쪽을 유지합니다. 파일은 원자적으로 교체하며, 갱신한 토큰과 `last_refresh`만 바꿉니다. 이미 사용한 refresh token은 다시 보내지 않습니다.
+**Codex 토큰은 앱이 직접 갱신합니다.** access token 만료까지 300초 이하로 남으면 Codex와 같은 방식으로 갱신합니다. 저장 직전에 `auth.json`을 다시 읽어, 그사이 Codex가 토큰을 바꿨으면 그쪽을 유지합니다. 파일은 원자적으로 교체하며, 갱신한 토큰과 `last_refresh`만 바꿉니다. 이미 소모된 refresh token은 다시 보내지 않습니다. 앱이 갱신 결과를 저장하지 못한 토큰과, 서버가 HTTP 401로 거절한(만료·이미 사용·폐기) 토큰이 여기에 해당합니다. 그 계정은 `codex login`으로 토큰이 바뀔 때까지 로그인 만료로 보입니다. 그 밖의 이유로 쓸 만한 답을 받지 못한 요청(네트워크 오류, 다른 상태 코드)은 다음 회차에 다시 시도합니다.
 
 **계정을 제거하면 CLI로 로그아웃합니다.** 앱은 `CLAUDE_CONFIG_DIR`이나 `CODEX_HOME`을 계정 폴더 경로(적힌 철자 그대로)로 정해 `claude auth logout`이나 `codex logout`을 가상 터미널 없이 실행하고, 30초가 지나면 멈춥니다. 로그인 정보는 CLI가 직접 지우고, 앱은 여전히 자격 증명을 쓰거나 지우지 않습니다. 두 CLI는 로그인이 없어도 종료 코드 0을 내므로, 평소의 읽기 전용 확인으로 로그인이 없을 때만 로그아웃으로 칩니다. Claude는 그 경로의 키체인 항목과 `.credentials.json`의 토큰이 모두 없어야 하고, Codex는 `auth.json`에 `tokens`가 없어야 합니다. 키체인이나 로그인 파일을 읽지 못하면 실패로 봅니다. 앱이 CLI로만 로그인·로그아웃하는 이유는 [ADR 0004](docs/adr/0004-provider-cli-signs-in-and-out.md)에 있습니다.
 
