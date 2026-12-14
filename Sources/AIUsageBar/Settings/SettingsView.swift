@@ -8,6 +8,16 @@ struct SettingsActions {
     var setLaunchAtLogin: (Bool) -> Void = { _ in }
     /// "iCloud 동기화", after its confirmation when turned on.
     var setMacTotals: (Bool) -> Void = { _ in }
+    /// "Codex 로그인 공유" (ADR 0006).
+    var setLoginSync: (Bool) -> Void = { _ in }
+    /// "새 키 만들기": a new key saved and put on the clipboard.
+    var makeLoginSyncKey: () -> Void = {}
+    /// "키 복사": false when this Mac's key does not read.
+    var copyLoginSyncKey: () -> Bool = { false }
+    /// "붙여넣은 키 쓰기": false when the clipboard holds no key.
+    var pasteLoginSyncKey: () -> Bool = { false }
+    /// "다른 Mac에서 로그인 받기" of a Codex Account, by id.
+    var setReceivesLogin: (String, Bool) -> Void = { _, _ in }
     /// The ids as listed, then the dragged rows and where they were dropped.
     var move: ([String], IndexSet, Int) -> Void = { _, _, _ in }
     var setShown: (String, Bool) -> Void = { _, _ in }
@@ -82,6 +92,7 @@ struct SettingsScreenView: View {
             SettingsSection(title: SettingsModel.sectionTitles.general) {
                 SwitchRow(title: model.general.launchAtLoginTitle, isOn: model.general.launchAtLogin, set: actions.setLaunchAtLogin)
                 MacTotalsRow(model: model.general.macTotals, set: actions.setMacTotals, confirming: macTotalsConfirming)
+                LoginSyncRow(model: model.general.loginSync, actions: actions)
                 ValueRow(title: model.general.refreshTitle, value: model.general.refreshText)
                 ValueRow(title: model.general.versionTitle, value: model.general.versionText)
             }
@@ -221,6 +232,58 @@ struct MacTotalsRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(SettingsMacTotals.title)
+    }
+}
+
+/// "Codex 로그인 공유": a switch, and while it is on, what it does, the key
+/// buttons and how it stands (ADR 0006). The key moves between Macs by the
+/// clipboard, never through iCloud Drive.
+struct LoginSyncRow: View {
+    let model: SettingsLoginSync
+    let actions: SettingsActions
+    /// What the last key button did, until the switch is touched again.
+    @State private var said: (text: String, isWarning: Bool)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SwitchRow(title: SettingsLoginSync.title, isOn: model.isOn) { on in
+                said = nil
+                actions.setLoginSync(on)
+            }
+            if model.isOn {
+                Text(SettingsLoginSync.explainText).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    if model.hasKey {
+                        Button(SettingsLoginSync.copyKeyTitle) {
+                            said = actions.copyLoginSyncKey() ? (SettingsLoginSync.keyCopiedText, false) : nil
+                        }
+                    } else {
+                        Button(SettingsLoginSync.makeKeyTitle) {
+                            actions.makeLoginSyncKey()
+                            said = (SettingsLoginSync.keyCopiedText, false)
+                        }
+                    }
+                    Button(SettingsLoginSync.pasteKeyTitle) {
+                        said = actions.pasteLoginSyncKey() ? (SettingsLoginSync.keyPastedText, false) : (SettingsLoginSync.notAKeyText, true)
+                    }
+                }
+                .controlSize(.small)
+                if let said {
+                    if said.isWarning {
+                        WarningText(text: said.text)
+                    } else {
+                        Text(said.text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            if let note = model.note {
+                if model.isWarning {
+                    WarningText(text: note)
+                } else {
+                    Text(note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
     }
 }
 
@@ -725,6 +788,19 @@ struct AccountScreenView: View {
                 SettingsSection(title: SettingsAccountRow.modelLimitsTitle) {
                     ForEach(row.modelLimits) { limit in
                         SwitchRow(title: limit.title, isOn: limit.isOn, name: limit.switchName) { actions.setModelLimit(row.id, limit.id, $0) }
+                    }
+                }
+            }
+            if let sync = row.loginSync {
+                SettingsSection(title: SettingsAccountLoginSync.sectionTitle) {
+                    SwitchRow(title: SettingsAccountLoginSync.receivesTitle, isOn: sync.receives, name: sync.receivesSwitchName) { actions.setReceivesLogin(row.id, $0) }
+                    Text(SettingsAccountLoginSync.receivesHelp).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if let status = sync.status {
+                        if sync.isWarning {
+                            WarningText(text: status)
+                        } else {
+                            Text(status).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
             }

@@ -24,6 +24,8 @@ public struct RemovalConfirmation: Equatable, Sendable {
     public static let removeTitle = "제거"
     public static let signOutNote = "로그아웃되고, 폴더는 휴지통으로 옮겨요."
     public static let copyNote = "다른 계정과 같은 로그인 사본이라 로그아웃하지 않아요."
+    /// Instead of `copyNote` for a login another Mac holds too (Login Sync).
+    public static let sharedNote = "다른 Mac과 함께 쓰는 로그인이라 로그아웃하지 않아요."
     /// After `copyNote` when the copy's folder goes to the Trash.
     public static let copyTrashNote = "폴더만 휴지통으로 옮겨요."
     /// Before the `trashLock` reason when a folder that stays is signed out.
@@ -66,12 +68,14 @@ public struct RemovalConfirmation: Equatable, Sendable {
     /// `isCopy`: the Account holds another Account's login, or may (app-login
     /// spec 4.7), and a sign-out would end it for both (`codex logout` revokes
     /// the token on the server).
-    public init(accountID: String, title: String, isCopy: Bool, trashLock: String?) {
+    /// `sharedWithOtherMacs`: why it is taken for one is that another Mac holds the login.
+    public init(accountID: String, title: String, isCopy: Bool, trashLock: String?, sharedWithOtherMacs: Bool = false) {
         self.accountID = accountID
         self.title = title
         self.trashLock = trashLock
         signsOut = !isCopy
-        let first = isCopy ? Self.copyNote : (trashLock == nil ? Self.signOutNote : Self.keptSignOutNote)
+        let copyNote = sharedWithOtherMacs ? Self.sharedNote : Self.copyNote
+        let first = isCopy ? copyNote : (trashLock == nil ? Self.signOutNote : Self.keptSignOutNote)
         let second = trashLock ?? (isCopy ? Self.copyTrashNote : nil)
         note = [first, second].compactMap { $0 }.joined(separator: " ")
     }
@@ -183,15 +187,18 @@ public struct AccountRemoval: Sendable {
             accountID: account.id,
             title: account.name + " " + RemovalConfirmation.openTitle,
             isCopy: treatsAsCopy(account),
-            trashLock: trashRefusal(account)
+            trashLock: trashRefusal(account),
+            sharedWithOtherMacs: account.isSharedWithOtherMacs && !account.isCopy && !account.isCopyUnconfirmed
         )
     }
 
     /// Whether the removal takes the Account for a copy and never signs it out:
     /// one, or one the last look could not tell apart from one, or any while
-    /// the record of copies cannot be read now (app-login spec 4.7).
+    /// the record of copies cannot be read now (app-login spec 4.7), or a login
+    /// another Mac holds too (Login Sync, ADR 0006): `codex logout` revokes it
+    /// on the server, there as well.
     public func treatsAsCopy(_ account: AccountSnapshot) -> Bool {
-        account.isCopy || account.isCopyUnconfirmed || !LoginCopies(environment: environment).recordReads
+        account.isCopy || account.isCopyUnconfirmed || account.isSharedWithOtherMacs || !LoginCopies(environment: environment).recordReads
     }
 
     /// Why the folder may not go to the Trash, or nil. Never: a link (the Trash

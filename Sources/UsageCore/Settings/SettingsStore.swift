@@ -13,16 +13,21 @@ public struct AccountSettings: Codable, Equatable, Sendable {
     /// in the answer, so it names the same window after a restart, and an id
     /// stays here while a reading lacks that window.
     public var offModelLimits: [String]
+    /// "다른 Mac에서 로그인 받기" (Login Sync, ADR 0006): this Codex login comes
+    /// from another Mac, which renews it; this Mac renews it only when that
+    /// Mac has not, being off.
+    public var receivesLogin: Bool
 
-    public init(name: String? = nil, badge: String? = nil, isHidden: Bool = false, offModelLimits: [String] = []) {
+    public init(name: String? = nil, badge: String? = nil, isHidden: Bool = false, offModelLimits: [String] = [], receivesLogin: Bool = false) {
         self.name = name
         self.badge = badge
         self.isHidden = isHidden
         self.offModelLimits = offModelLimits
+        self.receivesLogin = receivesLogin
     }
 
     enum CodingKeys: String, CodingKey {
-        case name, badge, offModelLimits
+        case name, badge, offModelLimits, receivesLogin
         case isHidden = "hidden"
     }
 
@@ -34,6 +39,7 @@ public struct AccountSettings: Codable, Equatable, Sendable {
         // A list that does not read is every window on, not a reason to drop
         // the Account's name and badge with it.
         offModelLimits = Set((try? container.decodeIfPresent([String].self, forKey: .offModelLimits)) ?? []).sorted()
+        receivesLogin = (try? container.decodeIfPresent(Bool.self, forKey: .receivesLogin)) ?? false
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -42,6 +48,7 @@ public struct AccountSettings: Codable, Equatable, Sendable {
         try container.encodeIfPresent(badge, forKey: .badge)
         try container.encode(isHidden, forKey: .isHidden)
         if !offModelLimits.isEmpty { try container.encode(offModelLimits, forKey: .offModelLimits) }
+        if receivesLogin { try container.encode(receivesLogin, forKey: .receivesLogin) }
     }
 }
 
@@ -80,8 +87,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Mac Totals ("iCloud 동기화", ADR 0005). Off until the user turns it on:
     /// while off, nothing touches iCloud Drive.
     public var macTotals: Bool
+    /// Login Sync ("Codex 로그인 공유", ADR 0006). Off until the user turns it on,
+    /// and at work only while `macTotals` is on too: it goes through the same
+    /// iCloud Drive folder.
+    public var codexLoginSync: Bool
 
-    public init(accounts: [String: AccountSettings] = [:], order: [String] = [], chartUnit: ChartUnit = .cost, display: PanelDisplay = PanelDisplay(), launchAtLoginSet: Bool = false, addedFolders: [String] = [], removedFolders: [String] = [], macTotals: Bool = false) {
+    public init(accounts: [String: AccountSettings] = [:], order: [String] = [], chartUnit: ChartUnit = .cost, display: PanelDisplay = PanelDisplay(), launchAtLoginSet: Bool = false, addedFolders: [String] = [], removedFolders: [String] = [], macTotals: Bool = false, codexLoginSync: Bool = false) {
         self.accounts = accounts
         self.order = order
         self.chartUnit = chartUnit
@@ -90,10 +101,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.addedFolders = addedFolders
         self.removedFolders = removedFolders
         self.macTotals = macTotals
+        self.codexLoginSync = codexLoginSync
     }
 
+    /// Whether Login Sync is at work: on, with the iCloud Drive access it goes through.
+    public var loginSyncAtWork: Bool { macTotals && codexLoginSync }
+
     enum CodingKeys: String, CodingKey {
-        case accounts, order, chartUnit, display, launchAtLoginSet, addedFolders, removedFolders, macTotals
+        case accounts, order, chartUnit, display, launchAtLoginSet, addedFolders, removedFolders, macTotals, codexLoginSync
     }
 
     public init(from decoder: any Decoder) throws {
@@ -110,6 +125,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         (removedFolders, unreadRemovedFolders) = Self.folders(in: container, forKey: .removedFolders)
         // Only a true turns it on: anything else leaves iCloud Drive alone.
         macTotals = (try? container.decodeIfPresent(Bool.self, forKey: .macTotals)) ?? false
+        codexLoginSync = (try? container.decodeIfPresent(Bool.self, forKey: .codexLoginSync)) ?? false
     }
 
     /// Entry by entry, so one that does not decode leaves the paths beside it.
@@ -153,6 +169,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
             try Self.encode(removedFolders, unread: unreadRemovedFolders, forKey: .removedFolders, in: &container)
         }
         if macTotals { try container.encode(macTotals, forKey: .macTotals) }
+        if codexLoginSync { try container.encode(codexLoginSync, forKey: .codexLoginSync) }
     }
 
     private static func encode(_ paths: [String], unread: UnreadAddedFolders?, forKey key: CodingKeys, in container: inout KeyedEncodingContainer<CodingKeys>) throws {
@@ -584,15 +601,21 @@ public struct SettingsModel: Equatable, Sendable {
 
     /// `now` ages the Other Macs in the "iCloud 동기화" list.
     public init(snapshot: Snapshot, settings: AppSettings, launchAtLogin: Bool, version: String, homeDirectory: String, now: Date) {
-        general = SettingsGeneral(launchAtLogin: launchAtLogin, version: version, macTotals: settings.macTotals, macTotalsState: snapshot.macTotals, now: now)
+        general = SettingsGeneral(launchAtLogin: launchAtLogin, version: version, macTotals: settings.macTotals, macTotalsState: snapshot.macTotals,
+                                  loginSync: settings.codexLoginSync, loginSyncState: snapshot.loginSync, now: now)
         let spoken = AccountSpokenName.names(snapshot.accounts, homeDirectory: homeDirectory)
         accounts = snapshot.accounts.map { account in
             let twins = snapshot.accounts.filter { $0.provider == account.provider && $0.badge != nil && $0.badge == account.badge }
-            return SettingsAccountRow(
+            var row = SettingsAccountRow(
                 account: account, typedName: settings.accounts[account.id]?.name, badgeShared: twins.count > 1,
                 isAdded: settings.addedFolders.contains(account.id), offModelLimits: Set(settings.accounts[account.id]?.offModelLimits ?? []),
                 homeDirectory: homeDirectory, spokenName: spoken[account.id] ?? account.name
             )
+            // A local copy is never renewed nor shared, so it has nothing to receive.
+            if settings.loginSyncAtWork, account.provider == .codex, !account.isCopy, !account.isCopyUnconfirmed {
+                row.loginSync = SettingsAccountLoginSync(standing: account.loginSync, receives: settings.accounts[account.id]?.receivesLogin ?? false, spokenName: row.spokenName)
+            }
+            return row
         }
         display = settings.display
     }
@@ -612,11 +635,14 @@ public struct SettingsGeneral: Equatable, Sendable {
     public let versionTitle = "버전"
     public var versionText: String
     public var macTotals: SettingsMacTotals
+    public var loginSync: SettingsLoginSync
 
-    init(launchAtLogin: Bool, version: String, macTotals: Bool = false, macTotalsState: MacTotalsState? = nil, now: Date) {
+    init(launchAtLogin: Bool, version: String, macTotals: Bool = false, macTotalsState: MacTotalsState? = nil,
+         loginSync: Bool = false, loginSyncState: LoginSyncState? = nil, now: Date) {
         self.launchAtLogin = launchAtLogin
         versionText = version
         self.macTotals = SettingsMacTotals(isOn: macTotals, state: macTotalsState, now: now)
+        self.loginSync = SettingsLoginSync(isOn: loginSync, macTotals: macTotals, state: loginSyncState)
     }
 }
 
@@ -757,6 +783,8 @@ public struct SettingsAccountRow: Equatable, Sendable, Identifiable {
     /// "사본" on a copy's row.
     public var copyTag: String? { copyWarning == nil ? nil : Self.copyTagText }
     public var info: SettingsAccountInfo
+    /// "다른 Mac" on a Codex Account's screen while Login Sync is at work.
+    public var loginSync: SettingsAccountLoginSync?
     /// One switch per Model-Scoped Window in the Account's last reading, in its
     /// order; empty (and no group) for an Account without one.
     public var modelLimits: [SettingsModelLimit]

@@ -251,6 +251,28 @@ public struct LocalFileSystem: FileSystem {
         try data.write(to: URL(fileURLWithPath: path), options: .atomic)
     }
 
+    /// The temporary file is made 0600 before a byte goes in, so the data is
+    /// never readable by others, not even for a moment.
+    public func writeOwnerOnly(_ data: Data, toPath path: String) throws {
+        var template = Array(((path as NSString).deletingLastPathComponent + "/.tmp-XXXXXX").utf8CString)
+        let fd = template.withUnsafeMutableBufferPointer { mkstemp($0.baseAddress!) }
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let temporary = String(cString: template)
+        var written = false
+        defer { if !written { unlink(temporary) } }
+        guard fchmod(fd, 0o600) == 0 else {
+            let code = errno
+            close(fd)
+            throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+        }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        try handle.write(contentsOf: data)
+        try handle.synchronize()
+        try handle.close()
+        guard Darwin.rename(temporary, path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        written = true
+    }
+
     public func isExecutableFile(atPath path: String) -> Bool {
         FileManager.default.isExecutableFile(atPath: path) && !isDirectory(atPath: path)
     }

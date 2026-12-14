@@ -65,6 +65,20 @@ public actor UsageEngine {
     private var macTotalsAgain = false
     /// Deletions of this Mac's Mac Ledger not yet awaited by `waitForMacTotals`.
     private var macTotalsTurnOffs: [Task<Void, Never>] = []
+    private let loginSyncKeeper = LoginSyncKeeper()
+    /// Login Sync as of its last pass; nil while it is off (ADR 0006).
+    private var loginSync: LoginSyncState?
+    /// Login Sync on with Mac Totals, as the settings last read say.
+    private var loginSyncOn = false
+    /// Homes whose login comes from another Mac, as the settings last read say.
+    private var receivesLogin: Set<String> = []
+    private var loginSyncPass: Task<Void, Never>?
+    private var loginSyncAgain = false
+    private var loginSyncTurnOffs: [Task<Void, Never>] = []
+    /// When the rounds last started running without a gap (`LoginSyncPlan.gap`):
+    /// a launch, or a wake from sleep.
+    private var roundsSince: Date?
+    private var lastRoundAt: Date?
     private let priceKeeper: PriceTableKeeper?
     private var priceTable: PriceTable?
     private var priceTableStatus = PriceTableStatus()
@@ -150,7 +164,7 @@ public actor UsageEngine {
     }
 
     public var snapshot: Snapshot {
-        Snapshot(accounts: accounts.map(shown), isRefreshing: job != nil, lastRefreshAt: lastRefreshAt, tokenLedger: tokenLedger, isReadingTokenLedger: firstLedgerRead != nil, priceTable: priceTable, priceTableStatus: priceTableStatus, isFindingAccounts: !hasDiscovered, macTotals: macTotals)
+        Snapshot(accounts: accounts.map(shown), isRefreshing: job != nil, lastRefreshAt: lastRefreshAt, tokenLedger: tokenLedger, isReadingTokenLedger: firstLedgerRead != nil, priceTable: priceTable, priceTableStatus: priceTableStatus, isFindingAccounts: !hasDiscovered, macTotals: macTotals, loginSync: loginSync)
     }
 
     @discardableResult
@@ -176,10 +190,12 @@ public actor UsageEngine {
             // after discovery read its folder, so the next round reads it.
             let hiddenAtStart = hiddenInSettings()
 
+            noteRoundStart()
             // 1. accounts
             _ = await discoverAccounts()
             shownAgain = Set(accounts.filter { !$0.isHidden && hiddenAtStart.contains($0.id) }.map(\.id))
             publish()
+            await readLoginSyncIfStale()
             // 2. credentials and 3. limits
             await read(Set(accounts.map(\.id)).subtracting(shownAgain))
             await readDueResetGrants()
@@ -189,6 +205,7 @@ public actor UsageEngine {
             // limits and tokens belong to the same login.
             await updateTokenLedger(logins)
             updateMacTotals()
+            updateLoginSync()
             // 5. price table
             await updatePriceTable()
             // 6. settings changed while this round ran: names, badges and
@@ -214,6 +231,7 @@ public actor UsageEngine {
         applySettings()
         // Turned on or off, or a name or hiding that the Mac Ledger carries changed.
         updateMacTotals()
+        updateLoginSync()
         guard job == nil, !shownAgain.isEmpty else {
             publish()
             return snapshot
@@ -259,6 +277,7 @@ public actor UsageEngine {
         await ledgerReader.forget(id)
         if tokenLedger != nil { await updateTokenLedger(logins) }
         updateMacTotals()
+        updateLoginSync()
         await readShownAgain()
         end()
         return snapshot
@@ -303,6 +322,7 @@ public actor UsageEngine {
     private func applySettings() {
         let settings = SettingsStore(environment: environment).load()
         macTotalsOn = settings.macTotals
+        noteLoginSyncSettings(settings)
         // An Account taken off since its discovery is gone, not shown again.
         let discovery = AccountDiscovery(environment: environment)
         found = found.filter { discovery.isListed($0, in: settings) }
@@ -338,10 +358,11 @@ public actor UsageEngine {
     private func read(_ ids: Set<String>) async {
         let chosen = accounts.filter { ids.contains($0.id) }
         let logins = logins
+        let sync = loginSyncRound()
         let results = await withTaskGroup(of: AccountRead.self) { group in
             for account in chosen {
                 guard let login = logins[account.id] else { continue }
-                group.addTask { await self.read(account.id, login: login) }
+                group.addTask { await self.read(account.id, login: login, sync: sync) }
             }
             var results: [AccountRead] = []
             for await result in group { results.append(result) }
@@ -359,7 +380,10 @@ public actor UsageEngine {
             accounts[index].problem = fresh.problem
             accounts[index].email = fresh.email
             // Claude's count comes from its grant read, never a limit read.
-            if fresh.provider == .codex { accounts[index].resetCredits = fresh.resetCredits }
+            if fresh.provider == .codex {
+                accounts[index].resetCredits = fresh.resetCredits
+                accounts[index].loginSync = result.loginSync
+            }
         }
         beingRead.subtract(ids)
         saveReadings()
@@ -371,6 +395,8 @@ public actor UsageEngine {
         let login: AccountLogin
         /// The Account as its limit read left it; nil when it was not read.
         let account: AccountSnapshot?
+        /// Where a Codex login stands with the other Macs once renewed or taken.
+        var loginSync: LoginSyncStanding? = nil
     }
 
     /// Asked right before every request for an Account (token refresh,
@@ -392,7 +418,7 @@ public actor UsageEngine {
     /// before its expiry gets a Delegated Refresh too, and one more read when
     /// that brings a new token. An expired-login problem on a login that had
     /// not expired can only be a 401.
-    private nonisolated func read(_ id: String, login: AccountLogin) async -> AccountRead {
+    private nonisolated func read(_ id: String, login: AccountLogin, sync: LoginSyncRound?) async -> AccountRead {
         let environment = environment
         var login = login
         // The token refresh and Delegated Refresh do their own file work first
@@ -400,9 +426,21 @@ public actor UsageEngine {
         let mayAskNow: @Sendable () async -> Bool = { await self.mayAsk(id) != nil }
         // 2. credentials
         guard let account = await mayAsk(id) else { return AccountRead(id: id, login: login, account: nil) }
+        var standing: LoginSyncStanding?
         switch login {
-        case .codex(let auth):
-            login = .codex(await renew { await CodexTokenRefresh(environment: environment).resolve(account, auth: auth, mayAsk: mayAskNow) } ?? auth)
+        case .codex(var auth):
+            var refresh = CodexTokenRefresh(environment: environment)
+            if let sync {
+                let prepared = sync.prepare(account, auth: auth, mayWrite: renewsLogins, environment: environment)
+                auth = prepared.auth
+                refresh.refreshMargin = prepared.margin
+                standing = prepared.standing
+            }
+            let resolved = await renew { await refresh.resolve(account, auth: auth, mayAsk: mayAskNow) } ?? auth
+            if let sync, resolved.refreshToken != auth.refreshToken {
+                standing = sync.standing(of: account, after: resolved, environment: environment)
+            }
+            login = .codex(resolved)
         case .claude(.found(let oauth)) where !oauth.isValid(at: environment.clock.now()) && !account.isCopy:
             if let renewed = await renew({ await DelegatedRefresh(environment: environment).run(account, replacing: oauth, mayAsk: mayAskNow) }) {
                 login = .claude(.found(renewed))
@@ -428,7 +466,7 @@ public actor UsageEngine {
                 read = await ClaudeLimitReader(environment: environment).read(shown, credential: .found(renewed))
             }
         }
-        return AccountRead(id: id, login: login, account: read)
+        return AccountRead(id: id, login: login, account: read, loginSync: standing)
     }
 
     /// Every login renewal of a round goes through here: the Codex token
@@ -465,6 +503,7 @@ public actor UsageEngine {
         }
         self.found = found
         macTotalsOn = settings.macTotals
+        noteLoginSyncSettings(settings)
         hasDiscovered = true
         let logins = Dictionary(found.map { ($0.home, $0.login) }, uniquingKeysWith: { first, _ in first })
         self.logins = logins
@@ -496,6 +535,7 @@ public actor UsageEngine {
                 fresh.loginIdentity = fresh.loginIdentity ?? known.loginIdentity
                 fresh.resetCredits = known.resetCredits
                 fresh.resetCreditList = known.resetCreditList
+                fresh.loginSync = known.loginSync
             } else {
                 fresh.reading = storedReading(of: found)
             }
@@ -1177,6 +1217,118 @@ public actor UsageEngine {
             } else if !macTotalsTurnOffs.isEmpty {
                 let turnOffs = macTotalsTurnOffs
                 macTotalsTurnOffs = []
+                for turnOff in turnOffs { await turnOff.value }
+            } else {
+                return snapshot
+            }
+        }
+    }
+
+    // MARK: 4. Login Sync
+
+    private func noteRoundStart() {
+        let now = environment.clock.now()
+        let continues = lastRoundAt.map { now >= $0 && now.timeIntervalSince($0) <= LoginSyncPlan.gap } ?? false
+        if !continues { roundsSince = now }
+        lastRoundAt = now
+    }
+
+    private func noteLoginSyncSettings(_ settings: AppSettings) {
+        loginSyncOn = settings.loginSyncAtWork
+        receivesLogin = Set(settings.accounts.filter(\.value.receivesLogin).keys)
+    }
+
+    /// What the credential step of this round knows of Login Sync; nil while it
+    /// is off or this Mac has no key.
+    private func loginSyncRound() -> LoginSyncRound? {
+        guard loginSyncOn, case .key(let key) = LoginSyncKeyStore(environment: environment).load() else { return nil }
+        let now = environment.clock.now()
+        let fresh = loginSync.map { state in
+            guard state.status == .ready, !state.writeFailed, let readAt = state.readAt else { return false }
+            return now >= readAt && now.timeIntervalSince(readAt) <= LoginSyncPlan.fresh
+        } ?? false
+        let settled = roundsSince.map { now.timeIntervalSince($0) >= LoginSyncPlan.settle } ?? false
+        return LoginSyncRound(key: key, others: loginSync?.others ?? [], fresh: fresh, settled: settled, receives: receivesLogin)
+    }
+
+    /// Before the credential step, when the other Macs' files were not read
+    /// lately (a launch, a wake): a pass first, so a login another Mac renewed
+    /// meanwhile is taken in this round, before Codex here can present the
+    /// spent one. It waits on no download: a file iCloud has not brought is
+    /// asked for and skipped (`LoginSyncKeeper`).
+    private func readLoginSyncIfStale() async {
+        guard loginSyncOn else { return }
+        let now = environment.clock.now()
+        if let readAt = loginSync?.readAt, now >= readAt, now.timeIntervalSince(readAt) <= LoginSyncPlan.fresh { return }
+        updateLoginSync()
+        if let pass = loginSyncPass { await pass.value }
+    }
+
+    /// Starts a pass while Login Sync is on, or deletes this Mac's file once it
+    /// was turned off, so no sealed login of it stays in iCloud Drive. Never
+    /// awaited, as Mac Totals' pass is not; one asked for while one runs follows it, once.
+    private func updateLoginSync() {
+        guard loginSyncOn else {
+            if loginSync != nil {
+                loginSync = nil
+                loginSyncAgain = false
+                for index in accounts.indices { accounts[index].loginSync = nil }
+                let keeper = loginSyncKeeper
+                let environment = environment
+                loginSyncTurnOffs.append(Task.detached(priority: .utility) { await keeper.turnOff(environment: environment) })
+                publish()
+            }
+            return
+        }
+        let loaded = LoginSyncKeyStore(environment: environment).load()
+        guard case .key(let key) = loaded else {
+            let status: LoginSyncState.Status = loaded == .missing ? .noKey : .keyUnreadable
+            if loginSync?.status != status {
+                loginSync = LoginSyncState(status: status)
+                for index in accounts.indices { accounts[index].loginSync = nil }
+                publish()
+            }
+            return
+        }
+        if loginSync == nil || loginSync?.status == .noKey || loginSync?.status == .keyUnreadable {
+            loginSync = LoginSyncState(status: .checking)
+            publish()
+        }
+        guard loginSyncPass == nil else {
+            loginSyncAgain = true
+            return
+        }
+        let input = LoginSyncInput(key: key, logins: accounts
+            .filter { $0.provider == .codex && !$0.isCopy && !$0.isCopyUnconfirmed }
+            .map { LoginSyncInput.Login(home: $0.home, receives: receivesLogin.contains($0.home)) })
+        let keeper = loginSyncKeeper
+        let environment = environment
+        loginSyncPass = Task.detached(priority: .utility) { [weak self] in
+            let state = await keeper.pass(input, environment: environment)
+            await self?.finishLoginSyncPass(state)
+        }
+    }
+
+    private func finishLoginSyncPass(_ state: LoginSyncState) {
+        loginSyncPass = nil
+        // Turned off while it ran: off it stays.
+        guard loginSync != nil else { return }
+        loginSync = state
+        publish()
+        if loginSyncAgain {
+            loginSyncAgain = false
+            updateLoginSync()
+        }
+    }
+
+    /// The snapshot once no Login Sync pass or deletion runs (at once when none does).
+    public func waitForLoginSync() async -> Snapshot {
+        while true {
+            if let pass = loginSyncPass {
+                await pass.value
+            } else if !loginSyncTurnOffs.isEmpty {
+                let turnOffs = loginSyncTurnOffs
+                loginSyncTurnOffs = []
                 for turnOff in turnOffs { await turnOff.value }
             } else {
                 return snapshot
