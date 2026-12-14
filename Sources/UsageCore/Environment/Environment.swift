@@ -205,6 +205,10 @@ public protocol FileSystem: Sendable {
     /// holds it, in this process or another. Throws when the file can be neither
     /// made nor opened. A process that ends lets its lock go with it.
     func lockCreating(atPath path: String) throws -> (any HeldLock)?
+    /// The exclusive advisory lock (flock) on the file at `path`, made owner-only
+    /// (0600) when it is not there, waiting up to `timeout` seconds. Throws when
+    /// the file can be neither made nor opened, or the lock is not had in time.
+    func lockCreating(atPath path: String, timeout: TimeInterval) throws -> any HeldLock
 }
 
 public enum PathPresence: Sendable, Equatable {
@@ -231,6 +235,10 @@ extension FileSystem {
 
     public func lockCreating(atPath path: String) throws -> (any HeldLock)? {
         try LocalFileSystem().lockCreating(atPath: path)
+    }
+
+    public func lockCreating(atPath path: String, timeout: TimeInterval) throws -> any HeldLock {
+        try LocalFileSystem().lockCreating(atPath: path, timeout: timeout)
     }
 
     public func presence(atPath path: String) -> PathPresence {

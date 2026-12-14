@@ -255,7 +255,6 @@ public struct LocalFileSystem: FileSystem {
         FileManager.default.isExecutableFile(atPath: path) && !isDirectory(atPath: path)
     }
 
-    /// Polls rather than blocks, so the wait has an end: flock itself has no timeout.
     public func lockExisting(atPath path: String, timeout: TimeInterval) throws -> (any HeldLock)? {
         let fd: Int32
         do {
@@ -263,6 +262,16 @@ public struct LocalFileSystem: FileSystem {
         } catch let error as POSIXError where error.code == .ENOENT {
             return nil
         }
+        return try Self.waitForLock(fd, timeout: timeout)
+    }
+
+    public func lockCreating(atPath path: String, timeout: TimeInterval) throws -> any HeldLock {
+        try Self.waitForLock(Self.openForLock(path, O_RDONLY | O_CREAT, mode: 0o600), timeout: timeout)
+    }
+
+    /// Polls rather than blocks, so the wait has an end: flock itself has no
+    /// timeout. Closes `fd` when the lock is not had.
+    private static func waitForLock(_ fd: Int32, timeout: TimeInterval) throws -> FileLock {
         let deadline = clock_gettime_nsec_np(CLOCK_MONOTONIC) + UInt64(max(0, timeout) * 1_000_000_000)
         while flock(fd, LOCK_EX | LOCK_NB) != 0 {
             let code = errno

@@ -2,10 +2,12 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Codex CLI writes `auth.json` holding an exclusive flock on `auth.lock` in the
-/// Codex home (AC-7, spec 4.14). The app takes the same lock around its own
-/// re-read, comparison and replace, so a login Codex writes meanwhile, with every
-/// field it carries, survives. A home without `auth.lock` gets none created.
+/// Codex CLI writes `auth.json` holding an exclusive flock: from 0.177 on
+/// `auth.json.lock` beside the file `auth.json` resolves to, before that
+/// `auth.lock` in the Codex home (AC-7, spec 4.14). The app takes both around its
+/// own re-read, comparison and replace, so a login either Codex writes meanwhile,
+/// with every field it carries, survives. `auth.json.lock` is made when missing,
+/// as Codex makes it; `auth.lock` never is.
 @Suite(.timeLimit(.minutes(1))) struct CodexAuthLockTests {
     static let tokenURL = "https://auth.openai.com/oauth/token"
 
@@ -14,6 +16,8 @@ import Testing
     var home: String { machine.path(".codex") }
     var authPath: String { home + "/auth.json" }
     var lockPath: String { home + "/auth.lock" }
+    /// Where Codex 0.177 locks: beside the file `auth.json` resolves to.
+    func newerLockPath(linked: Bool) -> String { (linked ? machine.root + "/elsewhere" : home) + "/auth.json.lock" }
     var lostPath: String { machine.state + "/rotation-lost.json" }
 
     init() {
@@ -67,8 +71,27 @@ import Testing
         if linked { #expect((try? FileManager.default.destinationOfSymbolicLink(atPath: authPath)) == machine.root + "/elsewhere/auth.json") }
     }
 
-    /// The known gap: with no `auth.lock` (a Codex that never locked) nothing is
-    /// created, and a write landing between the comparison and the replace is lost.
+    @Test(.holdsAThread, arguments: [false, true])
+    func aLoginCodexWritesUnderTheNewerLockJustBeforeTheReplaceIsKept(linked: Bool) async throws {
+        if linked { try linkAuthFile() }
+        let newerLock = newerLockPath(linked: linked)
+        let cli = FakeCodexCLI(authPath: authPath, lockPath: newerLock, locking: true, creating: true)
+        codexWritesBeforeTheReplace(cli)
+
+        _ = await refresh()
+
+        try await cli.finished()
+        #expect(tokenRequests == 1)
+        #expect(storedRefreshToken == "cli-refresh")
+        #expect(storedAuth()["cli_field"] as? String == "kept")
+        #expect(!FileManager.default.fileExists(atPath: lockPath))
+        let mode = (try FileManager.default.attributesOfItem(atPath: newerLock)[.posixPermissions] as? NSNumber)?.intValue
+        #expect(mode == 0o600)
+    }
+
+    /// The known gap: a Codex that takes no lock at all can still write between
+    /// the comparison and the replace, and that write is lost. `auth.lock` is
+    /// never created.
     @Test(.holdsAThread) func aHomeWithoutAnAuthLockGetsNoneAndKeepsTheGapBetweenComparisonAndReplace() async throws {
         let cli = FakeCodexCLI(authPath: authPath, lockPath: lockPath, locking: false)
         codexWritesBeforeTheReplace(cli)
@@ -85,9 +108,11 @@ import Testing
     /// the rotated login is lost, recorded as such, and the account reads expired.
     // Given by hand: the app's own wait for auth.lock sleeps on its thread
     // through all of lockWait, with no fake to call HoldsAThread.check.
-    @Test(.holdsAThread) func aLockHeldPastTheWaitLeavesTheFileAloneAndRecordsTheLoss() async throws {
-        FileManager.default.createFile(atPath: lockPath, contents: Data())
-        let held = open(lockPath, O_RDONLY)
+    @Test(.holdsAThread, arguments: ["auth.lock", "auth.json.lock"])
+    func aLockHeldPastTheWaitLeavesTheFileAloneAndRecordsTheLoss(lockName: String) async throws {
+        let heldPath = home + "/" + lockName
+        FileManager.default.createFile(atPath: heldPath, contents: Data())
+        let held = open(heldPath, O_RDONLY)
         try #require(held >= 0 && flock(held, LOCK_EX) == 0)
         defer { flock(held, LOCK_UN); close(held) }
 
@@ -102,21 +127,24 @@ import Testing
 }
 
 /// Codex CLI saving a login of its own on another thread: it takes the lock on
-/// `auth.lock` when `locking`, writes `auth.json` through any link, and lets go.
+/// `lockPath` when `locking` (making the file when `creating`, as Codex 0.177
+/// does), writes `auth.json` through any link, and lets go.
 final class FakeCodexCLI: @unchecked Sendable {
     static let login = Data(#"{"tokens":{"access_token":"cli-access","refresh_token":"cli-refresh","account_id":"acct-1"},"cli_field":"kept"}"#.utf8)
 
     let authPath: String
     let lockPath: String
     let locking: Bool
+    let creating: Bool
     private let lock = NSLock()
     private var started = false
     private var done = false
 
-    init(authPath: String, lockPath: String, locking: Bool) {
+    init(authPath: String, lockPath: String, locking: Bool, creating: Bool = false) {
         self.authPath = authPath
         self.lockPath = lockPath
         self.locking = locking
+        self.creating = creating
     }
 
     /// Starts the write once; false when it already started.
@@ -127,7 +155,7 @@ final class FakeCodexCLI: @unchecked Sendable {
         }
         guard first else { return false }
         Thread.detachNewThread { [self] in
-            let fd = locking ? open(lockPath, O_RDONLY) : -1
+            let fd = locking ? open(lockPath, creating ? O_RDONLY | O_CREAT : O_RDONLY, 0o600) : -1
             if fd >= 0 { flock(fd, LOCK_EX) }
             // Not atomic: the write follows a linked auth.json to its target.
             try? Self.login.write(to: URL(fileURLWithPath: authPath))
