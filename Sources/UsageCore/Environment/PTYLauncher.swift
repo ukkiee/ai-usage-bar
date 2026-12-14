@@ -44,6 +44,13 @@ public final class PTYSession: TerminalSession, @unchecked Sendable {
     /// What the first `stop` found: the leader reaped and its group empty.
     private var groupEnded = false
 
+    /// Held from `forkpty` until its descriptor is close-on-exec. `forkpty`
+    /// makes the descriptor without the flag, and a program another thread
+    /// started in between would keep a copy: the terminal would then never hang
+    /// up on its program once the session lets go, and a CLI that ignores TERM
+    /// would outlive the app.
+    private static let forking = NSLock()
+
     private init(processIdentifier: pid_t, descriptor: Int32) {
         self.processIdentifier = processIdentifier
         self.descriptor = descriptor
@@ -72,15 +79,33 @@ public final class PTYSession: TerminalSession, @unchecked Sendable {
 
         var size = winsize(ws_row: request.rows, ws_col: request.columns, ws_xpixel: 0, ws_ypixel: 0)
         var descriptor: Int32 = -1
+        var unblocked: sigset_t = 0
         let pid = argv.withUnsafeBufferPointer { argvBuffer in
             envp.withUnsafeBufferPointer { envpBuffer in
-                let pid = forkpty(&descriptor, nil, nil, &size)
-                if pid == 0 {
-                    if chdir(directory) != 0 { _exit(126) }
-                    execve(path, argvBuffer.baseAddress, envpBuffer.baseAddress)
-                    _exit(127)
+                forking.withLock {
+                    let pid = forkpty(&descriptor, nil, nil, &size)
+                    if pid == 0 {
+                        // A program on a terminal starts with signals as a shell
+                        // would give them: one ignored by whoever started the app
+                        // (`nohup`, an agent's shell) would otherwise carry over
+                        // through exec, and an ignored SIGHUP keeps the program
+                        // alive after its terminal hangs up.
+                        _ = Darwin.signal(SIGHUP, SIG_DFL)
+                        _ = Darwin.signal(SIGINT, SIG_DFL)
+                        _ = Darwin.signal(SIGQUIT, SIG_DFL)
+                        _ = Darwin.signal(SIGTERM, SIG_DFL)
+                        _ = Darwin.signal(SIGPIPE, SIG_DFL)
+                        _ = Darwin.signal(SIGTSTP, SIG_DFL)
+                        _ = Darwin.signal(SIGTTIN, SIG_DFL)
+                        _ = Darwin.signal(SIGTTOU, SIG_DFL)
+                        _ = sigprocmask(SIG_SETMASK, &unblocked, nil)
+                        if chdir(directory) != 0 { _exit(126) }
+                        execve(path, argvBuffer.baseAddress, envpBuffer.baseAddress)
+                        _exit(127)
+                    }
+                    if pid > 0 { _ = fcntl(descriptor, F_SETFD, FD_CLOEXEC) }
+                    return pid
                 }
-                return pid
             }
         }
         guard pid > 0 else { throw ProcessError.couldNotStart("forkpty failed: errno \(errno)") }
