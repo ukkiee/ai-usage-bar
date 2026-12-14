@@ -13,16 +13,19 @@ struct CodexTokenRefresh {
     /// The token request's whole time limit, not only between packets.
     static let requestTimeout: TimeInterval = 15
     /// How long to wait for Codex to let go of each of its commit locks
-    /// (`commitLocks`). Codex holds one only to re-read, compare and write,
+    /// (`CodexAuthFile.commitLocks`). Codex holds one only to re-read, compare and write,
     /// never across a request.
     static let defaultLockWait: TimeInterval = 2
     /// The latest a refresh lets its home go (`RenewalGate.leave`), counted
     /// from when it entered: the request, then the wait for each commit lock
     /// before the save. The save itself is one local file write.
-    static let latestEnd = requestTimeout + Double(commitLockCount) * defaultLockWait
+    static let latestEnd = requestTimeout + Double(CodexAuthFile.commitLockCount) * defaultLockWait
 
     let environment: Environment
     var lockWait: TimeInterval = Self.defaultLockWait
+    /// How long before its expiry the token is refreshed; nil: not at all.
+    /// Login Sync sets it for a login shared with other Macs (`LoginSyncPlan`).
+    var refreshMargin: TimeInterval? = Self.margin
 
     /// The login the limit read should use. A copy is never refreshed:
     /// refreshing a copy rotates the real login out from under it. `mayAsk` is
@@ -44,10 +47,10 @@ struct CodexTokenRefresh {
         case .clear:
             break
         }
-        guard !account.isCopy,
+        guard !account.isCopy, let margin = refreshMargin,
               let refreshToken = auth.refreshToken, !refreshToken.isEmpty,
               let exp = Self.expiry(of: auth.accessToken),
-              exp.timeIntervalSince(environment.clock.now()) <= Self.margin else { return auth }
+              exp.timeIntervalSince(environment.clock.now()) <= margin else { return auth }
 
         // The token goes out only once it is on record as sent, and never while
         // it may be a copy's: the record of copies is checked again here, at the
@@ -115,76 +118,19 @@ struct CodexTokenRefresh {
         case lost(String)
     }
 
-    /// Re-reads `auth.json` right before writing, so a rotation Codex made meanwhile
-    /// is kept, and changes only `tokens`' rotated values and `last_refresh`.
-    /// The re-read, comparison and replace happen under Codex's commit locks
-    /// (`commitLocks`), so Codex cannot write in between.
+    /// Writes the rotated values into `auth.json` while it still holds `spent`
+    /// (`CodexAuthFile.replace`), so a rotation Codex made meanwhile is kept.
     private func save(_ answer: Answer, home: String, spent: String) -> Saved {
-        let path = home + "/auth.json"
-        let held: [any HeldLock]
-        do {
-            held = try Self.commitLocks(home: home, files: environment.files, wait: lockWait)
-        } catch {
-            return .lost("Codex kept the lock on \(home)/auth.json (\(error))")
-        }
-        defer { held.forEach { $0.release() } }
-        guard let data = try? environment.files.contents(atPath: path),
-              var blob = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
-            return .lost("\(path) is missing or not JSON")
-        }
-        var tokens = blob["tokens"] as? [String: Any] ?? [:]
-        guard tokens["refresh_token"] as? String == spent else {
-            guard let stored = CodexAuth.read(home: home, files: environment.files) else { return .lost("\(path) holds no tokens") }
-            return .rotatedMeanwhile(stored)
-        }
-        tokens["access_token"] = answer.accessToken
+        var tokens = ["access_token": answer.accessToken]
         if let refresh = answer.refreshToken, !refresh.isEmpty { tokens["refresh_token"] = refresh }
         if let id = answer.idToken, !id.isEmpty { tokens["id_token"] = id }
-        blob["tokens"] = tokens
-        blob["last_refresh"] = Self.lastRefreshFormat.string(from: environment.clock.now())
-        do {
-            let out = try JSONSerialization.data(withJSONObject: blob, options: [.prettyPrinted, .withoutEscapingSlashes])
-            // A linked `auth.json` is written where it points: replacing the link
-            // would leave the spent token in the file it points at, and give the
-            // new file the link's own wide mode.
-            let target = environment.files.symbolicLinkDestination(atPath: path) == nil ? path : environment.files.resolvingSymlinks(inPath: path)
-            try environment.files.writeAtomically(out, toPath: target)
-        } catch {
-            return .lost("could not write \(path): \(error)")
+        let file = CodexAuthFile(environment: environment, lockWait: lockWait)
+        switch file.replace(home: home, basedOn: spent, tokens: tokens, lastRefresh: CodexAuthFile.lastRefreshText(environment.clock.now())) {
+        case .replaced(let saved): return .saved(saved)
+        case .changedMeanwhile(let stored): return .rotatedMeanwhile(stored)
+        case .failed(let why): return .lost(why)
         }
-        return .saved(CodexAuth(accessToken: answer.accessToken, refreshToken: tokens["refresh_token"] as? String, accountID: tokens["account_id"] as? String))
     }
-
-    /// How many locks `commitLocks` may wait for, one after the other.
-    static let commitLockCount = 2
-
-    /// The flocks Codex takes around its own re-read, comparison and write of
-    /// `auth.json`, taken in a fixed order (each Codex takes one, so the order
-    /// cannot deadlock with it):
-    /// 1. Codex 0.177 and later: `auth.json.lock` beside the file `auth.json`
-    ///    resolves to through any links (the target `foo.json` gets
-    ///    `foo.json.lock`). Made, owner-only, when missing, as Codex makes it.
-    /// 2. Earlier Codex: `auth.lock` in the home, never made here.
-    /// Throws when one is not had within `wait`; those already had are let go.
-    static func commitLocks(home: String, files: any FileSystem, wait: TimeInterval) throws -> [any HeldLock] {
-        let target = files.resolvingSymlinks(inPath: home + "/auth.json")
-        let newer = (target as NSString).deletingPathExtension + ".json.lock"
-        var held: [any HeldLock] = []
-        do {
-            held.append(try files.lockCreating(atPath: newer, timeout: wait))
-            if let older = try files.lockExisting(atPath: home + "/auth.lock", timeout: wait) { held.append(older) }
-        } catch {
-            held.forEach { $0.release() }
-            throw error
-        }
-        return held
-    }
-
-    nonisolated(unsafe) private static let lastRefreshFormat: ISO8601DateFormatter = {
-        let format = ISO8601DateFormatter()
-        format.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return format
-    }()
 
     struct Answer {
         var accessToken: String

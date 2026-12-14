@@ -19,8 +19,10 @@ public struct Snapshot: Equatable, Sendable {
     public var isFindingAccounts: Bool
     /// Mac Totals as of its last pass; nil while the user has it off.
     public var macTotals: MacTotalsState?
+    /// Login Sync ("Codex 로그인 공유"); nil while it is off.
+    public var loginSync: LoginSyncState?
 
-    public init(accounts: [AccountSnapshot] = [], isRefreshing: Bool = false, lastRefreshAt: Date? = nil, tokenLedger: TokenLedger? = nil, isReadingTokenLedger: Bool = false, priceTable: PriceTable? = nil, priceTableStatus: PriceTableStatus = PriceTableStatus(), isFindingAccounts: Bool = false, macTotals: MacTotalsState? = nil) {
+    public init(accounts: [AccountSnapshot] = [], isRefreshing: Bool = false, lastRefreshAt: Date? = nil, tokenLedger: TokenLedger? = nil, isReadingTokenLedger: Bool = false, priceTable: PriceTable? = nil, priceTableStatus: PriceTableStatus = PriceTableStatus(), isFindingAccounts: Bool = false, macTotals: MacTotalsState? = nil, loginSync: LoginSyncState? = nil) {
         self.accounts = accounts
         self.isRefreshing = isRefreshing
         self.lastRefreshAt = lastRefreshAt
@@ -30,6 +32,7 @@ public struct Snapshot: Equatable, Sendable {
         self.priceTableStatus = priceTableStatus
         self.isFindingAccounts = isFindingAccounts
         self.macTotals = macTotals
+        self.loginSync = loginSync
     }
 }
 
@@ -66,6 +69,17 @@ public struct AccountSnapshot: Equatable, Sendable, Identifiable {
     public var resetCredits: Int?
     /// The Reset Credit rows and the state of a claim (spec 4.15).
     public var resetCreditList = ResetCreditList()
+    /// Where this Codex login stands with the other Macs (Login Sync, ADR 0006);
+    /// nil while Login Sync is off or the login was not looked at.
+    public var loginSync: LoginSyncStanding?
+
+    /// Another Mac holds this login too, or did: signing it out here would end it there.
+    public var isSharedWithOtherMacs: Bool {
+        switch loginSync {
+        case .shared, .behind, .split: true
+        case .alone, nil: false
+        }
+    }
 
     /// A reading older than this is a Stale Reading.
     public static let staleAfter: TimeInterval = 15 * 60

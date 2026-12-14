@@ -24,6 +24,11 @@ enum LoginIdentity {
         guard let data = try? files.contents(atPath: home + "/auth.json"),
               let blob = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let idToken = (blob["tokens"] as? [String: Any])?["id_token"] as? String else { return nil }
+        return codex(idToken: idToken)
+    }
+
+    /// The same from an id token alone, as a login another Mac sealed carries it.
+    static func codex(idToken: String) -> String? {
         let parts = idToken.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count == 3, let payload = base64URL(parts[1]),
               let claims = (try? JSONSerialization.jsonObject(with: payload)) as? [String: Any],

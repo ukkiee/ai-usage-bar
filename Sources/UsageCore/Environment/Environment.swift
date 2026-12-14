@@ -193,6 +193,8 @@ public protocol FileSystem: Sendable {
     func createDirectory(atPath path: String) throws
     /// Writes through a temporary file and a rename, so a reader never sees half a file.
     func writeAtomically(_ data: Data, toPath path: String) throws
+    /// As `writeAtomically`, with the new file owner-only (0600) from the start.
+    func writeOwnerOnly(_ data: Data, toPath path: String) throws
     /// A file this process may run.
     func isExecutableFile(atPath path: String) -> Bool
     /// The exclusive advisory lock (flock) on the file at `path`, the one another
@@ -239,6 +241,10 @@ extension FileSystem {
 
     public func lockCreating(atPath path: String, timeout: TimeInterval) throws -> any HeldLock {
         try LocalFileSystem().lockCreating(atPath: path, timeout: timeout)
+    }
+
+    public func writeOwnerOnly(_ data: Data, toPath path: String) throws {
+        try LocalFileSystem().writeOwnerOnly(data, toPath: path)
     }
 
     public func presence(atPath path: String) -> PathPresence {

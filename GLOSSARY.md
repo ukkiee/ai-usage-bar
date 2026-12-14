@@ -88,6 +88,14 @@ _Avoid_: sync file, shared ledger, export
 A Mac whose **Mac Ledger** this Mac reads, signed in to the same iCloud account with **Mac Totals** on. Its values are as old as its Mac Ledger's last write.
 _Avoid_: remote, peer, device
 
+**Login Sync**:
+A Codex login copied between Macs kept in step through iCloud Drive (ADR 0006): the Mac that renewed it hands the new login to the others, sealed with the **Login Sync Key**, and a Mac behind on it never renews it. On screen "Codex 로그인 공유". Works only while **Mac Totals** is on.
+_Avoid_: token sync, auth sync, sharing
+
+**Login Sync Key**:
+32 random bytes one Mac makes and the others paste, which seal and open the logins in iCloud Drive. Kept on each Mac's disk, never in iCloud Drive.
+_Avoid_: password, secret, token
+
 **Login Identity**:
 What makes **Accounts** on two Macs the same login: the **Provider**, the Provider's user id, and the organization or workspace the login belongs to, read from the local login files. Not the email, since one email can hold a personal and a team login with separate **Plans**. Distinct from the Account id, which is the home folder.
 _Avoid_: account identity, account id, email, user

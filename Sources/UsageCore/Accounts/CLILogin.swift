@@ -1006,18 +1006,23 @@ public final class ReloginRuns: @unchecked Sendable {
     private let cli: CLILogin
     private let provider: Provider
     private let home: String
+    /// The login is shared with another Mac (Login Sync): its `auth.json` is
+    /// set aside before `codex login`, which would revoke it there too.
+    private let setsAsideLogin: Bool
     private let lock = NSLock()
     private var last: Task<CLILogin.Ended, Never>?
 
-    public init(cli: CLILogin, provider: Provider, home: String) {
+    public init(cli: CLILogin, provider: Provider, home: String, setsAsideLogin: Bool = false) {
         self.cli = cli
         self.provider = provider
         self.home = home
+        self.setsAsideLogin = setsAsideLogin && provider == .codex
     }
 
     /// One run. Cancelling the calling task cancels it, as the X or a switch does.
     public func run(method: LoginMethod, conversation: LoginConversation?) async -> CLILoginOutcome {
-        let cli = cli, provider = provider, home = home
+        let cli = cli, provider = provider, home = home, setsAside = setsAsideLogin
+        let file = CodexAuthFile(environment: cli.environment)
         let task: Task<CLILogin.Ended, Never> = lock.withLock {
             let earlier = last
             let next = Task {
@@ -1025,8 +1030,10 @@ public final class ReloginRuns: @unchecked Sendable {
                     // Told as this run's end, even to a run after this one.
                     return CLILogin.Ended(outcome: .loggedIn)
                 }
-                return await cli.run(provider, home: home, method: method, newAccount: false, accounts: { [] },
-                                     conversation: conversation, mayStart: { nil })
+                let ended = await cli.run(provider, home: home, method: method, newAccount: false, accounts: { [] },
+                                          conversation: conversation, mayStart: { setsAside ? file.setAside(home: home) : nil })
+                if setsAside { file.bringBack(home: home) }
+                return ended
             }
             last = next
             return next
