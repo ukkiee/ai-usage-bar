@@ -145,4 +145,43 @@ import Testing
             try PTYLauncher().start(TerminalRequest(executable: folder + "/missing", arguments: [], environment: [:], currentDirectory: folder))
         }
     }
+
+    /// A program's terminal hangs up once its session lets go of it, even while
+    /// a program started after it still runs (that one holds no copy of the
+    /// terminal), and even when the app itself was started with SIGHUP ignored.
+    /// Otherwise a program that ignores TERM outlives the app, or a test run
+    /// killed halfway, for good.
+    @Test func aProgramEndsOnceItsSessionLetsGo() async throws {
+        let previous = signal(SIGHUP, SIG_IGN)
+        defer { signal(SIGHUP, previous) }
+        var first: PTYSession? = try PTYLauncher().start(TerminalRequest(
+            executable: "/bin/sh", arguments: ["-c", "trap '' TERM; echo ready; while :; do sleep 0.05; done"],
+            environment: ["PATH": "/usr/bin:/bin"], currentDirectory: folder)) as? PTYSession
+        guard let leader = first?.processIdentifier else {
+            Issue.record("the first program did not start")
+            return
+        }
+        defer { killpg(leader, SIGKILL) }
+        let firstReady = await output(of: first!, until: "ready").text
+        let later = try start("echo ready; while :; do sleep 0.05; done")
+        let laterReady = await output(of: later, until: "ready").text
+        #expect(firstReady.contains("ready") && laterReady.contains("ready"))
+        weak var released = first
+
+        first = nil
+
+        #expect(released == nil)
+
+        var status: Int32 = 0
+        var ended = false
+        let deadline = Date().addingTimeInterval(Self.hangLimit)
+        while Date() < deadline {
+            if waitpid(leader, &status, WNOHANG) == leader {
+                ended = true
+                break
+            }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        #expect(ended)
+    }
 }
