@@ -5,11 +5,11 @@ import UsageCore
 /// What the name screen does when the user acts. The app runs the flow.
 struct AddAccountActions {
     var setName: (String) -> Void = { _ in }
-    /// "계속": makes the folder and starts the login.
+    /// "Continue": makes the folder and starts the login.
     var logIn: () -> Void = {}
 }
 
-/// The look the add-account screens (service, name, login) and "다시 로그인"
+/// The look the add-account screens (service, name, login) and "Sign In Again"
 /// share: the logo and title at the left with one line under the title, a
 /// round button at the top right (the X) or left ("‹"), and full-width
 /// buttons with the next step in the accent colour.
@@ -136,7 +136,7 @@ struct SheetField<Trailing: View>: View {
     }
 }
 
-/// 계정 추가's first screen: the services to log in to, and "기존 폴더 추가…"
+/// "Add Account"'s first screen: the services to log in to, and "Add Existing Folder…"
 /// under them. The screen draws its own title; the header keeps only "‹".
 struct AddAccountServiceView: View {
     /// Why the last folder picked was refused.
@@ -187,9 +187,9 @@ struct AddAccountServiceView: View {
     }
 }
 
-/// 계정 추가's name screen: the service's logo and title with the folder the
+/// "Add Account"'s name screen: the service's logo and title with the folder the
 /// name makes under it, the name (the next free one to start with), what it
-/// shares, and "계속". The header keeps only "‹".
+/// shares, and "Continue". The header keeps only "‹".
 struct AddAccountNameView: View {
     let sheet: AddAccountSheet
     var actions = AddAccountActions()
@@ -242,7 +242,7 @@ struct AddAccountNameView: View {
         .preference(key: SubscreenOwnsTitle.self, value: true)
     }
 
-    /// What the press waits for before anything is made, with "계속" off.
+    /// What the press waits for before anything is made, with "Continue" off.
     private var waiting: String? {
         if sheet.phase == .clearingLeftoverLogin { return AddAccountSheet.clearingLeftoverText }
         return sheet.waitsForEarlierFlow ? AddAccountSheet.earlierFlowText : nil
@@ -254,16 +254,16 @@ struct LoginActions {
     var setCode: (String) -> Void = { _ in }
     /// The field's code to the CLI (Return in the field).
     var sendCode: () -> Void = {}
-    /// "붙여넣기": the clipboard's text into the field, then sent.
+    /// "Paste": the clipboard's text into the field, then sent.
     var paste: () -> Void = {}
     var copyLink: () -> Void = {}
     var openBrowser: () -> Void = {}
-    /// "브라우저로 로그인": starts the CLI, tries again after a failure, or
+    /// "Sign In with Browser": starts the CLI, tries again after a failure, or
     /// leaves the device code for the browser.
     var start: () -> Void = {}
-    /// "기기 코드로 로그인" (Codex): the same screen, with a code for another device.
+    /// "Sign In with Device Code" (Codex): the same screen, with a code for another device.
     var useDeviceCode: () -> Void = {}
-    /// "코드 복사": the device code to the clipboard.
+    /// "Copy Code": the device code to the clipboard.
     var copyCode: (String) -> Void = { code in
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(code, forType: .string)
@@ -271,11 +271,11 @@ struct LoginActions {
     /// The X: stops the login and leaves the screen. A new Account's folder is
     /// then judged by `NewAccountFolder`, which moves it to the Trash only when
     /// this flow made it, it holds no login, and no Account or other login
-    /// uses it; "다시 로그인" keeps its folder.
+    /// uses it; "Sign In Again" keeps its folder.
     var cancel: () -> Void = {}
 }
 
-/// The login screen of a new Account and of "다시 로그인": no header, the logo
+/// The login screen of a new Account and of "Sign In Again": no header, the logo
 /// and title at the left and the X at the top right. The steps run top to
 /// bottom in the order they are taken: the browser buttons, then (Claude) the
 /// code the browser shows, then the wait. With a device code (Codex) the
@@ -378,7 +378,7 @@ struct LoginView: View {
     }
 
     /// The address with its link buttons, then the code in large type with
-    /// "코드 복사" inside its box, then the caution the CLI gives.
+    /// "Copy Code" inside its box, then the caution the CLI gives.
     @ViewBuilder private var deviceCodeSteps: some View {
         Text(LoginScreen.deviceCodeAddressTitle).font(.caption).foregroundStyle(.secondary)
             .accessibilityHidden(true)
@@ -424,7 +424,7 @@ struct LoginView: View {
             .padding(.top, 6)
     }
 
-    /// "링크 복사" and "브라우저 열기", off until the CLI prints its link.
+    /// "Copy Link" and "Open Browser", off until the CLI prints its link.
     private var linkButtons: some View {
         HStack(spacing: 10) {
             Button(LoginScreen.copyLinkTitle, action: actions.copyLink)
@@ -433,7 +433,7 @@ struct LoginView: View {
             // it sends the code; before the CLI starts it is the start
             // button's.
             // The accent goes to the next step: before the CLI starts that
-            // is "브라우저로 로그인" below.
+            // is "Sign In with Browser" below.
             Button(LoginScreen.openBrowserTitle, action: actions.openBrowser)
                 .buttonStyle(SheetButtonStyle(prominent: isRunning))
                 .keyboardShortcut(isRunning && !codeFocused ? .defaultAction : nil)

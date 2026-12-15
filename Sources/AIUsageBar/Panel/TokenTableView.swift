@@ -2,7 +2,7 @@ import SwiftUI
 import UsageCore
 
 /// The token part of the Usage Panel, under the Account blocks: the table and
-/// the chart, or "토큰 기록을 읽는 중…" in their place during the first read.
+/// the chart, or "Reading token logs…" in their place during the first read.
 struct TokenSectionView: View {
     let model: PanelModel
     var onPickChartUnit: (ChartUnit) -> Void = { _ in }
@@ -32,7 +32,7 @@ struct TokenSectionView: View {
     }
 }
 
-/// "토큰 · API 환산 금액": tokens over cost for today, 7 and 30 days.
+/// "Tokens · API-equivalent cost": tokens over cost for today, 7 and 30 days.
 struct TokenTableView: View {
     let table: PanelTokenTable
 

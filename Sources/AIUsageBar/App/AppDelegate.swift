@@ -140,7 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { _ = await engine.settingsChanged() }
     }
 
-    /// A folder picked with "기존 폴더 추가…": added when it holds a login and
+    /// A folder picked with "Add Existing Folder…": added when it holds a login and
     /// is no Account yet, else the add-account screen says why not.
     private func addExistingFolder(_ path: String) {
         guard let environment, let settings, let engine, let flow = addAccount else { return }
@@ -174,11 +174,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AccountRemoval.loginFolder(running: addAccount?.running, newAccountFolder: addAccount?.sheet?.plan?.folder, accounts: state.snapshot.accounts)
     }
 
-    /// "계정 제거": the folder signed out and moved to the Trash, then the
+    /// "Remove Account": the folder signed out and moved to the Trash, then the
     /// Account goes from the list, the menu bar, the totals and the chart once
     /// discovery runs again without it. The removal runs in a task of its own,
     /// so the panel closing does not stop it; a failure nobody sees then is in
-    /// the log. `signsOut` false: "로그아웃 없이 제거", offered once a
+    /// the log. `signsOut` false: "Remove Without Signing Out", offered once a
     /// sign-out failed. The home stays closed to login renewals until the
     /// Accounts are found again without it: a refresh round that found it
     /// before the removal would otherwise renew its login afterwards.
@@ -208,7 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Every removal that forgets an Account ends here: the settings read
     /// again, the Accounts found again without it, and its share out of the
-    /// token ledger (app-login spec 4.9). An Account merely missing from a
+    /// token ledger. An Account merely missing from a
     /// discovery never comes here, so the ledger keeps its share.
     @discardableResult
     private func forgetRemovedAccount(_ account: AccountSnapshot) -> Task<Void, Never>? {

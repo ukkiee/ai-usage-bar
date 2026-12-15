@@ -16,7 +16,7 @@ enum PanelBackground {
     case none
 }
 
-/// The Usage Panel's frame: the screen shown (spec 4.15) on one background.
+/// The Usage Panel's frame: the screen shown on one background.
 /// A deeper screen slides in from the right and a move back slides the old
 /// one out to the right, in 0.25 s; with the system's Reduce Motion on they
 /// fade instead. The window is sized by `PanelController`, top edge fixed.
@@ -106,7 +106,7 @@ struct PanelView: View {
     var onOpenSettings: () -> Void = {}
     var onQuit: () -> Void = {}
     var onPickChartUnit: (ChartUnit) -> Void = { _ in }
-    /// "다시 로그인" on an Account's warning line, by id.
+    /// "Sign In Again" on an Account's warning line, by id.
     var onRelogin: (String) -> Void = { _ in }
     /// The Account whose Reset Credit popover is up.
     var openCredits: String?
@@ -255,7 +255,7 @@ enum PanelMeasure {
 }
 
 extension EnvironmentValues {
-    /// The panel's background, for a surface inside it (the "계정 제거" card)
+    /// The panel's background, for a surface inside it (the "Remove Account" card)
     /// to be drawn on the same material.
     @Entry var panelBackground: PanelBackground = .automatic
     /// The view is a copy `PanelMeasure` lays out only to measure: it must
@@ -467,8 +467,8 @@ struct PlanChip: View {
 }
 
 /// The reset text always shows whole: it takes its own width first, and the
-/// bar gives up width for it (down to `shortestTrack`), as "23시간 59분 후"
-/// beside "28% 사용" needs. An Account's rows share one reset column, the
+/// bar gives up width for it (down to `shortestTrack`), as "in 23h 59m"
+/// beside "28% used" needs. An Account's rows share one reset column, the
 /// widest of their texts, so their bars and numbers stay lined up.
 private struct WindowRowView: View {
     static let track: CGFloat = 104

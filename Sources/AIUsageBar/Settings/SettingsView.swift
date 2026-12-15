@@ -6,17 +6,17 @@ import UsageCore
 /// through its one settings writer and moves the panel between screens.
 struct SettingsActions {
     var setLaunchAtLogin: (Bool) -> Void = { _ in }
-    /// "iCloud 동기화", after its confirmation when turned on.
+    /// "iCloud Sync", after its confirmation when turned on.
     var setMacTotals: (Bool) -> Void = { _ in }
-    /// "Codex 로그인 공유" (ADR 0006).
+    /// "Share Codex login" (ADR 0006).
     var setLoginSync: (Bool) -> Void = { _ in }
-    /// "새 키 만들기": a new key saved and put on the clipboard.
+    /// "Make New Key": a new key saved and put on the clipboard.
     var makeLoginSyncKey: () -> Void = {}
-    /// "키 복사": false when this Mac's key does not read.
+    /// "Copy Key": false when this Mac's key does not read.
     var copyLoginSyncKey: () -> Bool = { false }
-    /// "붙여넣은 키 쓰기": false when the clipboard holds no key.
+    /// "Use Pasted Key": false when the clipboard holds no key.
     var pasteLoginSyncKey: () -> Bool = { false }
-    /// "다른 Mac에서 로그인 받기" of a Codex Account, by id.
+    /// "Receive login from other Macs" of a Codex Account, by id.
     var setReceivesLogin: (String, Bool) -> Void = { _, _ in }
     /// The ids as listed, then the dragged rows and where they were dropped.
     var move: ([String], IndexSet, Int) -> Void = { _, _, _ in }
@@ -24,18 +24,18 @@ struct SettingsActions {
     var setName: (String, String) -> Void = { _, _ in }
     var setBadge: (String, String) -> Void = { _, _ in }
     var setDisplay: (WritableKeyPath<PanelDisplay, Bool>, Bool) -> Void = { _, _ in }
-    /// "사용량 표시" and "재설정 시각".
+    /// "Show usage as" and "Reset times".
     var setUsageShown: (UsageShown) -> Void = { _ in }
     var setResetTimes: (ResetTimes) -> Void = { _ in }
     /// Account id, window id, on.
     var setModelLimit: (String, String, Bool) -> Void = { _, _, _ in }
     /// A row of the Account list: that Account's screen.
     var openAccount: (String) -> Void = { _ in }
-    /// "계정 추가": the add-account screen.
+    /// "Add Account": the add-account screen.
     var addAccount: () -> Void = {}
-    /// "다시 로그인" of an Account, by id.
+    /// "Sign In Again" of an Account, by id.
     var relogin: (String) -> Void = { _ in }
-    /// "계정 제거": what the confirmation of an Account shows, by id.
+    /// "Remove Account": what the confirmation of an Account shows, by id.
     var removalConfirmation: (String) -> RemovalConfirmation? = { _ in nil }
     /// False for a Default Account's folder under another name: no button.
     var offersRemoval: (String) -> Bool = { _ in true }
@@ -45,16 +45,16 @@ struct SettingsActions {
     /// moves it to the Trash and forgets it. How it ended, or nil when it did
     /// not run.
     var remove: (String) async -> RemovalResult? = { _ in nil }
-    /// "로그아웃 없이 제거" (`AccountRemoval.removeWithoutSignOut`), offered
+    /// "Remove Without Signing Out" (`AccountRemoval.removeWithoutSignOut`), offered
     /// once a sign-out failed. How it ended, or nil when it did not run.
     var removeWithoutSignOut: (String) async -> RemovalResult? = { _ in nil }
-    /// "확인" (or Return, Esc) on the card a removal ended on with the
+    /// "OK" (or Return, Esc) on the card a removal ended on with the
     /// Account forgotten (`RemovalResult.holdsAccountScreen`): the panel
     /// leaves the Account screen (`PanelNavigation.closeRemovalEnding`).
     var closeRemovalEnding: (String) -> Void = { _ in }
 }
 
-/// The settings screen (spec 4.15): the Account list, the display menus and
+/// The settings screen: the Account list, the display menus and
 /// switches, and the general lines, drawn from `SettingsModel` alone.
 struct SettingsScreenView: View {
     let model: SettingsModel
@@ -65,7 +65,7 @@ struct SettingsScreenView: View {
     var actions = SettingsActions()
     /// A drag to draw as it stands, for a still picture of the screen.
     var drag: AccountDrag?
-    /// The "iCloud 동기화" confirmation drawn as up, for a still picture of the screen.
+    /// The "iCloud Sync" confirmation drawn as up, for a still picture of the screen.
     var macTotalsConfirming = false
 
     var body: some View {
@@ -169,8 +169,8 @@ struct SwitchRow: View {
     }
 }
 
-/// "iCloud 동기화" and the line under it. Turning it on asks first, on a card
-/// over the whole screen as "계정 제거" does: that is when macOS asks for
+/// "iCloud Sync" and the line under it. Turning it on asks first, on a card
+/// over the whole screen as "Remove Account" does: that is when macOS asks for
 /// iCloud Drive, and a denial may not be undone (ADR 0005). A card in the
 /// row would grow the screen past the height the panel measured, which cuts
 /// off its buttons. Turning it off asks nothing; the local logs can write
@@ -235,7 +235,7 @@ struct MacTotalsRow: View {
     }
 }
 
-/// "Codex 로그인 공유": a switch, and while it is on, what it does, the key
+/// "Share Codex login": a switch, and while it is on, what it does, the key
 /// buttons and how it stands (ADR 0006). The key moves between Macs by the
 /// clipboard, never through iCloud Drive.
 struct LoginSyncRow: View {
@@ -287,7 +287,7 @@ struct LoginSyncRow: View {
     }
 }
 
-/// One Mac under "iCloud 동기화": its kind's icon, its name, and what it last sent.
+/// One Mac under "iCloud Sync": its kind's icon, its name, and what it last sent.
 private struct MacDeviceRow: View {
     let device: SettingsMacDevice
 
@@ -578,8 +578,8 @@ private struct AccountRowView: View {
                 .onChange(of: held) { _, isHeld in if !isHeld { onCut() } }
                 .accessibilityElement()
                 .accessibilityLabel(row.handleName)
-                .accessibilityAction(named: "위로 옮기기") { move(-1) }
-                .accessibilityAction(named: "아래로 옮기기") { move(1) }
+                .accessibilityAction(named: localized("위로 옮기기", en: "Move Up")) { move(-1) }
+                .accessibilityAction(named: localized("아래로 옮기기", en: "Move Down")) { move(1) }
             Button { actions.openAccount(row.id) } label: {
                 AccountRowContent(row: row, logo: logo)
                     .contentShape(Rectangle())
@@ -686,27 +686,27 @@ struct WarningText: View {
     }
 }
 
-/// One Account's screen (spec 4.15): name, badge, folder, the show switch,
-/// the "모델별 한도" switches, its warnings and actions. Each keystroke is
+/// One Account's screen: name, badge, folder, the show switch,
+/// the "Model limits" switches, its warnings and actions. Each keystroke is
 /// saved, so leaving the screen needs no confirming.
 struct AccountScreenView: View {
     let row: SettingsAccountRow
     let actions: SettingsActions
     @State private var name: String
     @State private var badge: String
-    /// The "계정 제거" confirmation while it is up.
+    /// The "Remove Account" confirmation while it is up.
     @State private var confirming: RemovalConfirmation?
-    /// "제거" was pressed and the removal has not ended.
+    /// "Remove" was pressed and the removal has not ended.
     @State private var removing: Bool
     @State private var removalFailure: String?
-    /// The sign-out failed: the card offers "로그아웃 없이 제거".
+    /// The sign-out failed: the card offers "Remove Without Signing Out".
     @State private var offersWithoutSignOut: Bool
     /// How the last removal from this card ended, while its card is up.
     @State private var ending: RemovalResult?
     /// Where the keys go on the screen: the card takes them while it is up,
-    /// and gives them back to "계정 제거" when it is cancelled.
+    /// and gives them back to "Remove Account" when it is cancelled.
     @FocusState private var focus: Field?
-    /// The card was cancelled: "계정 제거" takes the focus back once the
+    /// The card was cancelled: "Remove Account" takes the focus back once the
     /// screen under the card is on again (`subscreenCardUp`).
     @State private var refocusRemove = false
     @SwiftUI.Environment(\.subscreenCardUp) private var underCard
@@ -732,7 +732,7 @@ struct AccountScreenView: View {
     }
 
     /// The removal forgot the Account and the card says what went wrong: its
-    /// only way on is "확인", whatever the Account's buttons would offer now.
+    /// only way on is "OK", whatever the Account's buttons would offer now.
     private var endsWithAcknowledgement: Bool { ending?.holdsAccountScreen == true }
 
     private var info: SettingsAccountInfo { row.info }
@@ -858,14 +858,14 @@ struct AccountScreenView: View {
     /// Floated over the middle of the panel (`SubscreenOverlay`), not drawn
     /// in the scrolling screen, so it is in sight and clickable however tall
     /// the screen is; not a window or sheet, so the panel stays open while it
-    /// is up. Return and Esc cancel, as for a default "취소" button, through
+    /// is up. Return and Esc cancel, as for a default "Cancel" button, through
     /// the card layer (`SubscreenCard.cancel`) rather than a key shortcut on
-    /// the button: no key takes an Account off, only pressing "제거" itself
+    /// the button: no key takes an Account off, only pressing "Remove" itself
     /// does. The two buttons are the login screens' grey buttons side by side
-    /// at one width, "제거" in red. While the removal runs both are off and
+    /// at one width, "Remove" in red. While the removal runs both are off and
     /// Return and Esc do nothing (`cancelRemoval`). A removal that forgot
     /// the Account yet ends with a line (`RemovalResult.holdsAccountScreen`)
-    /// leaves only "확인", which Return and Esc press too.
+    /// leaves only "OK", which Return and Esc press too.
     private func removalCard(_ confirmation: RemovalConfirmation) -> some View {
         VStack(alignment: .leading, spacing: 8) {
                 Text(confirmation.title).font(.headline)
@@ -900,7 +900,7 @@ struct AccountScreenView: View {
                     .padding(.top, 4)
                     if offersWithoutSignOut {
                         // A grey button of its own row, not the default: no key
-                        // presses it, as no key presses "제거".
+                        // presses it, as no key presses "Remove".
                         Button(RemovalConfirmation.removeWithoutSignOutTitle, action: startRemovalWithoutSignOut)
                             .buttonStyle(SheetButtonStyle())
                             .disabled(removing || !actions.mayRemove(row.id))
@@ -922,9 +922,9 @@ struct AccountScreenView: View {
         run(actions.remove)
     }
 
-    /// No second confirmation (app-login spec 4.12-3). The failure line and
+    /// No second confirmation. The failure line and
     /// the buttons stay, all off, while the folder is moved; nothing is signed
-    /// out, so no "로그아웃하는 중…".
+    /// out, so no "Signing out…".
     private func startRemovalWithoutSignOut() {
         run(actions.removeWithoutSignOut)
     }
@@ -948,7 +948,7 @@ struct AccountScreenView: View {
 
     /// Also what Return and Esc do on the card. Nothing while the removal runs:
     /// the card stays until it ends, and the key goes nowhere else. On a card
-    /// that ends with "확인" the Account is already forgotten: the panel
+    /// that ends with "OK" the Account is already forgotten: the panel
     /// leaves its screen, card and all, so the card is not taken down first.
     private func cancelRemoval() {
         guard !removing else { return }
@@ -960,7 +960,7 @@ struct AccountScreenView: View {
     }
 }
 
-/// A failure on the "계정 제거" card: the warning triangle in the panel's
+/// A failure on the "Remove Account" card: the warning triangle in the panel's
 /// warning colour, the words in `CardStyle.note`, as the warning colour
 /// itself falls under 4.5:1 on the light card.
 private struct CardFailureText: View {
@@ -979,7 +979,7 @@ private struct CardFailureText: View {
     }
 }
 
-/// The "계정 제거" card sits on glass over a dimmed screen, where the system's
+/// The "Remove Account" card sits on glass over a dimmed screen, where the system's
 /// secondary text falls under 4.5:1.
 private enum CardStyle {
     /// Small notes on the card: still below the title by size, but darker
