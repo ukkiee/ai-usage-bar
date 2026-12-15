@@ -20,7 +20,7 @@ struct LoginSyncRecord: Equatable, Sendable {
 struct LoginSyncEntry: Equatable, Sendable {
     /// Its Login Identity (ADR 0005).
     var identity: String
-    /// The user turned on "다른 Mac에서 로그인 받기" for it on that Mac.
+    /// The user turned on "Receive login from other Macs" for it on that Mac.
     var receives: Bool
     /// The SHA-256 of the refresh token it holds now.
     var head: String

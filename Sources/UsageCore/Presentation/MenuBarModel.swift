@@ -8,7 +8,7 @@ public struct MenuBarModel: Equatable, Sendable {
     public var showsAppIcon: Bool { items.isEmpty }
 
     /// Every Account that is not hidden, in the snapshot's order (the user's).
-    /// `usageShown` is the user's "사용량 표시" (`PanelDisplay.usageShown`).
+    /// `usageShown` is the user's "Show usage as" (`PanelDisplay.usageShown`).
     public init(snapshot: Snapshot, now: Date, usageShown: UsageShown = .left) {
         items = snapshot.accounts.filter { !$0.isHidden }.map { MenuBarEntry(account: $0, now: now, usageShown: usageShown) }
     }

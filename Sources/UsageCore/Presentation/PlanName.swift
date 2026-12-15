@@ -1,5 +1,4 @@
-/// Plan names the Providers used before their plans were renamed (spec 4.4
-/// Plan). A Usage Reading saved by a version from before the rename holds the
+/// Plan names the Providers used before their plans were renamed. A Usage Reading saved by a version from before the rename holds the
 /// old name; it is shown by the current one once it is read back from the
 /// state file, until a read replaces it. A name read now is shown as the
 /// parser spelled it, even an unknown tier that happens to match an old name.

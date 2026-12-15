@@ -66,7 +66,8 @@ enum MacTotalsSum {
         }
         for key in otherOrder {
             guard let login = otherLogins[key], !login.hiddenEverywhere else { continue }
-            let from = login.macs.count == 1 ? login.macs[0] : login.macs[0] + " 외 \(login.macs.count - 1)대"
+            let more = login.macs.count - 1
+            let from = more == 0 ? login.macs[0] : login.macs[0] + localized(" 외 \(more)대", en: " + \(more) more")
             rows.append(TokenRowSource(id: key, name: login.name, otherMac: from))
         }
         return (combined, rows)
@@ -78,12 +79,12 @@ enum MacTotalsSum {
     }
 }
 
-/// The line under the token table while Mac Totals is on: which Macs are added
-/// and how old each one's values are, or why none are.
+/// The line under the token table and chart while Mac Totals is on: which Macs
+/// are added and how old each one's values are, or why none are.
 public struct PanelMacTotalsLine: Equatable, Sendable {
-    public static let title = "iCloud 동기화"
+    public static var title: String { localized("iCloud 동기화", en: "iCloud Sync") }
 
-    /// "iCloud 동기화 · MacBook Air 4분 전 · Mac mini 2일 전"
+    /// "iCloud Sync · MacBook Air 4m ago · Mac mini 2d ago"
     public var text: String
     /// A Mac's values could not be read, or this Mac's could not be written:
     /// drawn with the warning colour.
@@ -94,18 +95,18 @@ public struct PanelMacTotalsLine: Equatable, Sendable {
         var warning = false
         switch state.status {
         case .checking:
-            parts = ["확인 중…"]
+            parts = [localized("확인 중…", en: "Checking…")]
         case .iCloudDriveOff:
-            parts = ["iCloud Drive가 꺼져 있음"]
+            parts = [localized("iCloud Drive가 꺼져 있음", en: "iCloud Drive is off")]
             warning = true
         case .accessDenied:
-            parts = ["iCloud Drive 접근 거부됨"]
+            parts = [localized("iCloud Drive 접근 거부됨", en: "iCloud Drive access denied")]
             warning = true
         case .noMacID:
-            parts = ["이 Mac을 알아보지 못함"]
+            parts = [localized("이 Mac을 알아보지 못함", en: "Couldn't identify this Mac")]
             warning = true
         case .failed:
-            parts = ["iCloud Drive를 읽지 못함"]
+            parts = [localized("iCloud Drive를 읽지 못함", en: "Couldn't read iCloud Drive")]
             warning = true
         case .ready:
             for other in state.others {
@@ -116,9 +117,9 @@ public struct PanelMacTotalsLine: Equatable, Sendable {
                     parts.append(other.shownName + " " + OtherMac.ageText(now.timeIntervalSince(ledger.writtenAt)))
                 }
             }
-            if parts.isEmpty { parts = ["다른 Mac 없음"] }
+            if parts.isEmpty { parts = [localized("다른 Mac 없음", en: "No other Macs")] }
             if state.writeFailed {
-                parts.append("이 Mac 값을 올리지 못함")
+                parts.append(localized("이 Mac 값을 올리지 못함", en: "Couldn't upload this Mac's values"))
                 warning = true
             }
         }
@@ -129,7 +130,7 @@ public struct PanelMacTotalsLine: Equatable, Sendable {
 
 /// How an Other Mac is named on screen, in the panel's line and in settings alike.
 extension OtherMac {
-    public static let unnamed = "이름 모를 Mac"
+    public static var unnamed: String { localized("이름 모를 Mac", en: "Unknown Mac") }
 
     /// Its own name, or `unnamed` before its file was ever read.
     public var shownName: String { ledger?.macName ?? Self.unnamed }
@@ -137,16 +138,16 @@ extension OtherMac {
     /// Why its values are not read now; nil when they are.
     public var problemText: String? {
         switch problem {
-        case .notDownloaded: "내려받는 중"
-        case .unreadable: "읽지 못함"
-        case .newerFormat: "앱 업데이트 필요"
+        case .notDownloaded: localized("내려받는 중", en: "Downloading")
+        case .unreadable: localized("읽지 못함", en: "Unreadable")
+        case .newerFormat: localized("앱 업데이트 필요", en: "App update needed")
         case nil: nil
         }
     }
 
-    /// "방금" under a minute, else "4분 전". Another Mac's clock may run ahead
-    /// of this one's, which gives a negative age: also "방금".
+    /// "just now" under a minute, else "4m ago". Another Mac's clock may run
+    /// ahead of this one's, which gives a negative age: also "just now".
     static func ageText(_ age: TimeInterval) -> String {
-        age < 60 ? "방금" : ResetFormat.age(age)
+        age < 60 ? localized("방금", en: "just now") : ResetFormat.age(age)
     }
 }

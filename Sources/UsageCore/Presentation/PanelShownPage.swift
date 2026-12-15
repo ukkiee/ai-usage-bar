@@ -1,7 +1,6 @@
 import CoreGraphics
 
-/// The page on the Usage Panel's window, and the one to put on it next
-/// (spec 4.15 패널 화면 전환, AC-14).
+/// The page on the Usage Panel's window, and the one to put on it next.
 ///
 /// While a slide holds the leaving screen (`PanelSlideHold.leaving`), the
 /// window keeps the page taken as the slide began (`begin`): the very page

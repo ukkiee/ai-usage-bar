@@ -1,8 +1,8 @@
 import Foundation
 
 /// How close a Reset Credit is to expiring, told in the usage colour steps so
-/// a credit and a Window's percent left mean the same thing by the same colour
-/// (reset-highlight spec 4.1). The app paints `Palette.text(level, …)`.
+/// a credit and a Window's percent left mean the same thing by the same colour.
+/// The app paints `Palette.text(level, …)`.
 public enum ResetCreditStage {
     /// Hours left at which a credit stops being the step before.
     static let orangeFrom: TimeInterval = 72 * 3600

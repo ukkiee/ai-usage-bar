@@ -1,7 +1,7 @@
 import Foundation
 
 /// The name VoiceOver gives an Account's controls. Two Accounts may wear one
-/// name (spec 4.9 lets the user type any); only then does each add its folder,
+/// name (the user may type any); only then does each add its folder,
 /// "work (~/.claude-work)", so every switch and button names one Account.
 enum AccountSpokenName {
     /// By Account id. Names are compared as VoiceOver reads them, ignoring case

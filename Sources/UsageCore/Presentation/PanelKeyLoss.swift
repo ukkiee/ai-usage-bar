@@ -1,12 +1,12 @@
 import Foundation
 
-/// What the Usage Panel does once a window of this app stopped being key
-/// (spec 4.8 닫기). The panel borrows the keys from the frontmost app without
+/// What the Usage Panel does once a window of this app stopped being key.
+/// The panel borrows the keys from the frontmost app without
 /// bringing this app forward, and that app can take them back with no click
 /// anywhere: the panel would stay up taking no keys, Esc included. So keys
 /// that left the app close it the way an outside click does. Keys that went to
 /// another window of the app (a popover, an alert) keep it, as do the folder
-/// picker holding it open and a login screen, whose own "브라우저 열기" sends
+/// picker holding it open and a login screen, whose own "Open Browser" sends
 /// the keys to the browser while its code and progress must stay in sight.
 /// A login screen going does not judge the keys again: a panel open as its
 /// login ends stays open, and closes on the next outside click or resign.

@@ -3,7 +3,40 @@ import Foundation
 extension UsageWindow {
     /// A Window no fixed name exists for, known by its length in seconds. Codex
     /// names its Windows by length only, so the length is the identity.
-    public static func lengthID(_ seconds: Int) -> String { "window_length:\(seconds)" }
+    public static func lengthID(_ seconds: Int) -> String { lengthPrefix + "\(seconds)" }
+
+    /// The length a `lengthID` names; nil for any other id.
+    public static func length(ofID id: String) -> WindowLength? {
+        guard id.hasPrefix(lengthPrefix), let seconds = Int(id.dropFirst(lengthPrefix.count)), seconds > 0 else { return nil }
+        return WindowLength(seconds: seconds)
+    }
+
+    private static let lengthPrefix = "window_length:"
+}
+
+/// A Window's length in the one unit its name counts in: whole days, else
+/// whole hours, else minutes.
+public enum WindowLength: Equatable, Sendable {
+    case days(Int)
+    case hours(Int)
+    case minutes(Int)
+
+    public init(seconds: Int) {
+        if seconds % 86_400 == 0 { self = .days(seconds / 86_400) }
+        else if seconds % 3_600 == 0 { self = .hours(seconds / 3_600) }
+        else { self = .minutes(seconds / 60) }
+    }
+
+    /// The name kept in a Usage Reading's `label`, "2일". It is the same in
+    /// every language, so a saved reading does not change with the language;
+    /// the screens name the Window from its id instead.
+    public var storedName: String {
+        switch self {
+        case .days(let count): "\(count)일"
+        case .hours(let count): "\(count)시간"
+        case .minutes(let count): "\(count)분"
+        }
+    }
 }
 
 /// Codex's usage endpoint: the request and how its answer becomes a Usage Reading.
@@ -79,7 +112,7 @@ enum CodexUsage {
         case weeklySeconds: id = UsageWindow.weeklyID
         default:
             id = UsageWindow.lengthID(length)
-            label = lengthName(length)
+            label = WindowLength(seconds: length).storedName
         }
         guard let share = ClaudeUsage.number(window["used_percent"]) else { return nil }
         // The Reset is a bare epoch from an undocumented endpoint, carried beside
@@ -94,13 +127,6 @@ enum CodexUsage {
             used: ReadingRules.clampedShare(share, window: id, log: log),
             resetsAt: ReadingRules.plausibleReset(reset, now: now, window: id, log: log)
         )
-    }
-
-    /// "2일" for whole days, else "25시간" for whole hours, else minutes.
-    static func lengthName(_ seconds: Int) -> String {
-        if seconds % 86_400 == 0 { return "\(seconds / 86_400)일" }
-        if seconds % 3_600 == 0 { return "\(seconds / 3_600)시간" }
-        return "\(seconds / 60)분"
     }
 
     static func plan(_ value: Any?) -> String {
