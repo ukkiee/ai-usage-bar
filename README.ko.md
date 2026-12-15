@@ -2,7 +2,9 @@
 
 [English](README.md) | **한국어**
 
-**Claude Code**·**Codex** 계정별로 남은 사용 한도, 사용한 토큰, 그 토큰을 API 가격으로 환산한 금액을 메뉴바에 보여 주는 macOS 앱입니다. 계정을 자동으로 찾고, 이 Mac에 이미 로그인된 정보를 그대로 사용합니다. 화면은 한국어로만 나옵니다.
+**Claude Code**·**Codex** 계정별로 남은 사용 한도, 사용한 토큰, 그 토큰을 API 가격으로 환산한 금액을 메뉴바에 보여 주는 macOS 앱입니다. 계정을 자동으로 찾고, 이 Mac에 이미 로그인된 정보를 그대로 사용합니다.
+
+화면 언어는 macOS 선호 언어 목록의 **첫 번째** 언어가 한국어면 한국어, 그 밖이면 영어입니다. 한국어가 두 번째 이하에 있어도 영어로 나옵니다. 앱을 실행할 때 한 번 정하므로, 바꾸려면 시스템 설정에서 언어 순서를 바꾸고 앱을 다시 여세요. 설계: [ADR 0008](docs/adr/0008-interface-language.md).
 
 <p>
   <img src="assets/icon.png" alt="AI Usage Bar 아이콘" width="96">
@@ -10,7 +12,7 @@
 
 <img src="assets/preview.png" alt="예시 계정 4개가 표시된 사용량 패널" width="428">
 
-**목차:** [설치](#설치) · [화면 구성](#화면-구성) · [계정](#계정) · [재설정 크레딧](#재설정-크레딧) · [iCloud 동기화](#icloud-동기화) · [인증 정보와 보안](#인증-정보와-보안) · [데이터 출처](#데이터-출처) · [제한 사항](#제한-사항) · [개발](#개발)
+**목차:** [설치](#설치) · [화면 구성](#화면-구성) · [계정](#계정) · [재설정 크레딧](#재설정-크레딧) · [여러 Mac](#여러-mac) · [인증 정보와 보안](#인증-정보와-보안) · [데이터 출처](#데이터-출처) · [제한 사항](#제한-사항) · [개발](#개발)
 
 ## 설치
 
@@ -106,7 +108,7 @@ scripts/bundle.sh ~/some/folder   # 다른 폴더에 생성
 
 **Claude 크레딧 조회에는 Claude Code의 User-Agent를 씁니다**: `claude-cli/<설치된 claude 버전> (external, cli)`. 이 방식이 이용 약관에 맞는지는 확인하지 않았습니다.
 
-## iCloud 동기화
+## 여러 Mac
 
 설정 > 일반의 "iCloud 동기화"를 켜면 다른 Mac의 토큰, API 환산 금액, 그래프를 iCloud Drive로 더합니다. 한도는 서버에서 받아오므로 어느 Mac에서나 같아서 합산하지 않습니다. **기본은 꺼짐**이고, 꺼져 있는 동안에는 iCloud Drive를 건드리지 않습니다. 더하려는 Mac마다 켜야 합니다. 설계: [ADR 0005](docs/adr/0005-mac-totals-through-icloud-drive.md).
 
@@ -184,9 +186,13 @@ swift run render-states <폴더>            # 패널·메뉴바의 모든 상태
 swift scripts/render-icon.swift assets    # assets/icon.png, assets/AppIcon.icns 재생성
 ```
 
-- `Sources/UsageCore`: AppKit 없는 핵심 로직. 외부 의존성은 모두 `Environment`로 주입하므로 `swift test`에서 가짜 구현으로 테스트합니다.
-- `Sources/AIUsageBar`: 앱 본체. 메뉴바 항목은 AppKit, 패널은 SwiftUI로 그립니다.
-- `Sources/render-states`: 가상의 `@example.com` 계정으로 화면 상태를 렌더링합니다. [`assets/preview.png`](assets/preview.png)도 여기서 만듭니다.
+패키지는 포트와 어댑터(헥사고날) 구조입니다([ADR 0007](docs/adr/0007-ports-and-adapters.md)). 아래 항목은 각각 SwiftPM 타깃입니다.
+
+- `UsageCore`: 핵심 로직. `Domain`, `Application`, `Ports`, `Presentation` 폴더로 나뉩니다. OS를 직접 부르지 않고 `Ports`의 protocol로만 바깥에 닿습니다.
+- `UsageAdapters`: 그 포트의 실제 구현. 네트워크, 키체인, 프로세스, 가상 터미널, 파일, iCloud Drive를 다룹니다. 앱과 테스트만 링크합니다.
+- `AIUsageBar`: 앱 본체. 메뉴바 항목은 AppKit, 패널은 SwiftUI로 그리고, `main.swift`에서 포트와 어댑터를 연결합니다.
+- `render-states`: 가상의 `@example.com` 계정으로 화면 상태를 PNG로 그리는 개발 도구입니다. [`assets/preview.png`](assets/preview.png)도 여기서 만듭니다.
+- `UsageCoreTests`: 가짜 `Environment`로 core를 `swift test`에서 돌립니다. core 코드가 OS를 직접 부르면 `ArchitectureGuardTests`가 실패합니다.
 - 설계 결정 기록은 [`docs/adr`](docs/adr), 코드 용어 정의는 [GLOSSARY.md](GLOSSARY.md)에 있습니다.
 
 `LedgerMemoryTests`, `LedgerFirstReadTests`는 테스트 프로세스 전체의 메모리를 재므로, 함께 도는 다른 테스트 때문에 한도를 넘을 수 있습니다. 전체 실행에서 이 둘이 실패하면 따로 실행하세요: `swift test --no-parallel --filter 'LedgerMemoryTests|LedgerFirstReadTests'`. CI도 이렇게 나눠 실행합니다.

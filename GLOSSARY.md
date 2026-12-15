@@ -52,7 +52,7 @@ _Avoid_: refresh, rollover, expiry
 
 **Reset Credit**:
 An early **Reset** a **Provider** grants an **Account** to use when it chooses: Codex as single credits that refill every limit, Claude as grants that may hold several Resets and name the **Windows** they refill. Using one cannot be undone. The app only shows them, how many are left and each one's kind and expiry, and never uses one.
-On screen it is called "한도 재설정", counted as "N회".
+On screen: "Reset credits", counted as "N available", in English; "한도 재설정", counted as "N회", in Korean.
 _Avoid_: limit reset, bonus reset, grant (alone)
 
 **Delegated Refresh**:
@@ -77,7 +77,7 @@ _Avoid_: unknown model, free model
 
 **Mac Totals**:
 **Token Usage**, **API-Equivalent Cost** and the **Usage Chart** summed over this Mac and every **Other Mac**, through iCloud Drive (ADR 0005). Off until the user turns it on; while off, the app never touches iCloud Drive. Limits need no sum: a **Window** comes from the **Provider**'s server and is the same on every Mac.
-On screen it is called "iCloud 동기화", the word users know for it, though nothing is kept equal: each Mac adds the others' values to its own.
+On screen: "iCloud Sync" in English, "iCloud 동기화" in Korean, the word users know for it, though nothing is kept equal: each Mac adds the others' values to its own.
 _Avoid_ (in code and docs): sync, cloud backup
 
 **Mac Ledger**:
@@ -89,7 +89,7 @@ A Mac whose **Mac Ledger** this Mac reads, signed in to the same iCloud account 
 _Avoid_: remote, peer, device
 
 **Login Sync**:
-A Codex login copied between Macs kept in step through iCloud Drive (ADR 0006): the Mac that renewed it hands the new login to the others, sealed with the **Login Sync Key**, and a Mac behind on it never renews it. On screen "Codex 로그인 공유". Works only while **Mac Totals** is on.
+A Codex login copied between Macs kept in step through iCloud Drive (ADR 0006): the Mac that renewed it hands the new login to the others, sealed with the **Login Sync Key**, and a Mac behind on it never renews it. On screen: "Share Codex login" in English, "Codex 로그인 공유" in Korean. Works only while **Mac Totals** is on.
 _Avoid_: token sync, auth sync, sharing
 
 **Login Sync Key**:

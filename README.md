@@ -2,7 +2,9 @@
 
 **English** | [한국어](README.ko.md)
 
-A native macOS menu-bar app that shows, for each **Claude Code** and **Codex** account, how much of the rate limit is left, how many tokens were spent, and what they would cost at API prices. It finds accounts on its own and reuses the logins already on your Mac. The interface is Korean only.
+A native macOS menu-bar app that shows, for each **Claude Code** and **Codex** account, how much of the rate limit is left, how many tokens were spent, and what they would cost at API prices. It finds accounts on its own and reuses the logins already on your Mac.
+
+The interface is in Korean when Korean is the **first** language in macOS's preferred languages, and in English otherwise, even when Korean is second or lower. The app picks once at launch: to switch, change the language order in System Settings and reopen the app. Design: [ADR 0008](docs/adr/0008-interface-language.md).
 
 <p>
   <img src="assets/icon.png" alt="AI Usage Bar icon" width="96">
@@ -54,10 +56,10 @@ Shortcuts: ⌘R refresh, ⌘, settings, ⌘Q quit, Esc close.
 
 **Settings** (gear or ⌘,):
 
-- **계정** (accounts): drag ≡ to reorder, open an account's screen, add an account.
-- **표시** (display): show share left (default) or used; reset times as countdown, clock time, or auto (default: the 5-hour session counts down, the rest show weekday and time); turn the token table, chart and emails on or off. Applies to every account. The colour always follows the share left.
-- **일반** (general): launch at login, "iCloud 동기화" (iCloud sync, off by default), "Codex 로그인 공유" (Codex login sharing, off by default), version.
-- **Account screen**: name and badge, "보이기" (show), a switch per per-model weekly limit, "다른 Mac에서 로그인 받기" (receive this login from another Mac, Codex with login sharing on), "다시 로그인" (sign back in), "계정 제거" (remove account).
+- **Accounts**: drag ≡ to reorder, open an account's screen, add an account.
+- **Display**: show share left (default) or used; reset times as countdown, clock time, or auto (default: the 5-hour session counts down, the rest show weekday and time); turn the token table, chart and emails on or off. Applies to every account. The colour always follows the share left.
+- **General**: launch at login, "iCloud Sync" (off by default), "Share Codex login" (off by default), version.
+- **Account screen**: name and badge, "Show", a switch per per-model weekly limit, "Receive login from other Macs" (Codex with login sharing on), "Sign In Again", "Remove Account".
 
 **Refresh:** every 5 minutes (fixed), at launch, on wake, and when you press refresh. A hidden account is left out everywhere and its limits are not requested.
 
@@ -65,7 +67,7 @@ Shortcuts: ⌘R refresh, ⌘, settings, ⌘Q quit, Esc close.
 
 ### How accounts are found
 
-Every folder directly in your home named `.claude`, `.claude-<name>`, `.codex` or `.codex-<name>` (letters, digits, `-`, `_`) **that holds a login** is an account. A Claude login is its Keychain item or `.credentials.json`; a Codex login is the `tokens` in `auth.json`. Two paths to the same real folder count once. A folder with any other name can be added with **설정 → 계정 추가 → 기존 폴더 추가…** (add existing folder) if it holds a login.
+Every folder directly in your home named `.claude`, `.claude-<name>`, `.codex` or `.codex-<name>` (letters, digits, `-`, `_`) **that holds a login** is an account. A Claude login is its Keychain item or `.credentials.json`; a Codex login is the `tokens` in `auth.json`. Two paths to the same real folder count once. A folder with any other name can be added with **Settings → Add Account → Add Existing Folder…** if it holds a login.
 
 `~/.claude` and `~/.codex` start with no badge. Other accounts start with the first letter after the prefix (`~/.claude-sub` gets "S"). Badges can be changed on the account screen.
 
@@ -73,7 +75,7 @@ Every folder directly in your home named `.claude`, `.claude-<name>`, `.codex` o
 
 ### Adding an account
 
-**설정 → 계정 추가** (add account): pick Claude or Codex, pick a name (prefilled with the next free number), then "계속" (continue) creates `~/.claude-<name>` or `~/.codex-<name>` and runs `claude auth login` or `codex login` in it.
+**Settings → Add Account**: pick Claude or Codex, pick a name (prefilled with the next free number), then "계속" (continue) creates `~/.claude-<name>` or `~/.codex-<name>` and runs `claude auth login` or `codex login` in it.
 
 - **Claude** ends on a page with a code: paste it into "코드". The code is never logged or saved.
 - **Codex** gets the browser's answer by itself. "기기 코드로 로그인" (`codex login --device-auth`) lets you enter a one-time code on another device within 15 minutes.
@@ -82,22 +84,22 @@ The login keeps running up to 15 minutes after the panel closes; the X cancels i
 
 ### Signing back in
 
-"다시 로그인" (sign back in) is on an expired account's warning line and its account screen. Nothing runs until you press "브라우저로 로그인" (log in with browser) or "기기 코드로 로그인", because `codex login` clears the folder's login as soon as it starts.
+"Sign In Again" is on an expired account's warning line and its account screen. Nothing runs until you press "브라우저로 로그인" (log in with browser) or "기기 코드로 로그인", because `codex login` clears the folder's login as soon as it starts.
 
 ### Removing an account
 
-"계정 제거" (remove account) is on every account but the two defaults, and asks first; the card says in one line what will happen. "제거" (remove) signs the folder out with `claude auth logout` or `codex logout`, checks that no login is left, moves the folder to the Trash, and forgets the account. The folder is never deleted: put back from the Trash, it is signed out. The account's tokens leave the token table and chart at once.
+"Remove Account" is on every account but the two defaults, and asks first; the card says in one line what will happen. "제거" (remove) signs the folder out with `claude auth logout` or `codex logout`, checks that no login is left, moves the folder to the Trash, and forgets the account. The folder is never deleted: put back from the Trash, it is signed out. The account's tokens leave the token table and chart at once.
 
 - **Folders that stay.** A linked folder, one outside your home, or one holding a default account's folder or the app's state never goes to the Trash. It is signed out and stays where it is.
 - **Copies are not signed out**, since signing one out can end the other account's login too (`codex logout` tries to revoke the token on the server). The folder goes to the Trash, or stays when it may not be moved, with its login still valid. An account the app cannot confirm is not a copy is treated as one, for example while it cannot read another login of the same service; the card then says it will not sign out.
-- **A failed sign-out changes nothing.** No CLI found, the CLI still running after 30 seconds, an exit code other than 0, or a login still there afterwards: the card shows "로그아웃하지 못했어요" (could not sign out) and offers "로그아웃 없이 제거" (remove without signing out). That moves the folder to the Trash with its login left as it is (a Claude Keychain item stays) and asks nothing more.
+- **A failed sign-out changes nothing.** No CLI found, the CLI still running after 30 seconds, an exit code other than 0, or a login still there afterwards: the card shows "로그아웃하지 못했어요" (could not sign out) and offers "Remove Without Signing Out". That moves the folder to the Trash with its login left as it is (a Claude Keychain item stays) and asks nothing more.
 - **Token refreshes wait.** No token refresh starts for the account while it is removed. One already running is waited for until the latest it could still stop, plus two seconds; past that the sign-out fails as above.
 - **Signed out but not moved.** If the Trash fails after a sign-out, the app says so ("로그아웃은 됐지만 휴지통으로 옮기지 못했어요") and still forgets the account. The folder stays, with no login, so it is not listed again.
 - **Leftover logins are cleared.** A Claude login can be left in the Keychain with no folder, by an account removed with an older version, removed without signing out, or removed as a copy. A new Claude account under that name signs it out first ("이전 로그인을 정리하는 중…", clearing the previous login). If that fails, the login does not start ("이전 로그인을 지우지 못했어요", could not clear the previous login), and the folder the sign-out made goes to the Trash if no login file is in it.
 
 ## Reset credits
 
-The app only **shows** reset credits, never spends them. Each account ends with a "한도 재설정" (limit reset) line and a chip, "N회 사용 가능" (N available) or a dimmed "0회". Click it for each credit's kind and expiry.
+The app only **shows** reset credits, never spends them. Each account ends with a "Reset credits" line and a chip, "N available", dimmed when none are left. Click it for each credit's kind and expiry.
 
 - **Codex:** the count comes with the usage answer. The list is read from `GET https://chatgpt.com/backend-api/wham/rate-limit-reset-credits` at the first refresh and once an hour after that, and when opened, and kept for 15 minutes.
 - **Claude:** the count and list come from `GET https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1`, at most once an hour per account. No line is shown until a read of the count works; a later read that fails keeps the last count and list.
@@ -108,26 +110,26 @@ The app only **shows** reset credits, never spends them. Each account ends with 
 
 ## Several Macs
 
-"iCloud 동기화" (settings, 일반) adds the tokens, API-equivalent cost and chart of your other Macs through iCloud Drive. Limits need nothing: they come from the provider's server and are the same on every Mac. It is **off by default**, and while off the app never touches iCloud Drive. Turn it on on each Mac you want added. Design: [ADR 0005](docs/adr/0005-mac-totals-through-icloud-drive.md).
+"iCloud Sync" (settings, General) adds the tokens, API-equivalent cost and chart of your other Macs through iCloud Drive. Limits need nothing: they come from the provider's server and are the same on every Mac. It is **off by default**, and while off the app never touches iCloud Drive. Turn it on on each Mac you want added. Design: [ADR 0005](docs/adr/0005-mac-totals-through-icloud-drive.md).
 
 - **macOS asks for iCloud Drive access** when you turn it on. Allow it: reports say a denial may not be undone in System Settings. Each new build may ask again, since the app is ad-hoc signed.
 - **One file per Mac:** `iCloud Drive/AI Usage Bar/<mac id>.json`, written only by that Mac, read by the others. It holds token counts by day, login and model for 31 days, the Mac's computer name, app version and whether it is a laptop, and account names. No credential, email, prompt or path; a login is a SHA-256 of its user and organization ids.
 - **Accounts match by login,** not email: Claude's account and organization ids in `.claude.json`, Codex's user and workspace ids in its `auth.json` id token. A personal and a team login under one email stay apart. A login found only on another Mac gets its own row, with that Mac's name under it.
-- **Values are as old as the other Mac's last write.** A Mac writes when its counts change, and at least hourly. A line under the chart names each Mac and its age ("MacBook Air 4분 전"). Settings lists every Mac with its app version and when it last wrote. A Mac that is off keeps its last values.
+- **Values are as old as the other Mac's last write.** A Mac writes when its counts change, and at least hourly. A line under the chart names each Mac and how long ago it wrote (a MacBook Air 4 minutes ago, for example). Settings lists every Mac with its app version and when it last wrote. A Mac that is off keeps its last values.
 - **Files iCloud has not downloaded** ("Optimize Mac Storage") are not read; the app asks iCloud for them and keeps that Mac's last values meanwhile.
 - **Turning it off deletes this Mac's file,** so the other Macs drop it.
 
 ### Sharing one Codex login between Macs
 
-Copying `auth.json` to another Mac makes both Macs hold one refresh token. Codex spends it on every renewal, so the Mac that renews second presents a spent token and the server can end the login for both. "Codex 로그인 공유" (settings, 일반, under "iCloud 동기화") keeps such a copy in step. It is **off by default** and works only while "iCloud 동기화" is on. Design: [ADR 0006](docs/adr/0006-codex-login-sync-through-icloud-drive.md).
+Copying `auth.json` to another Mac makes both Macs hold one refresh token. Codex spends it on every renewal, so the Mac that renews second presents a spent token and the server can end the login for both. "Share Codex login" (settings, General, under "iCloud Sync") keeps such a copy in step. It is **off by default** and works only while "iCloud Sync" is on. Design: [ADR 0006](docs/adr/0006-codex-login-sync-through-icloud-drive.md).
 
 1. Turn it on on the Mac where you run `codex login` and press "새 키 만들기" (new key). The key goes to the clipboard.
-2. On the other Mac, copy the key there, turn it on and press "붙여넣은 키 쓰기" (use pasted key). Then open the Codex account's screen and turn on "다른 Mac에서 로그인 받기" (receive from another Mac).
+2. On the other Mac, copy the key there, turn it on and press "붙여넣은 키 쓰기" (use pasted key). Then open the Codex account's screen and turn on "Receive login from other Macs".
 
 - **The Mac where you sign in renews at 5 days left,** and the other Mac takes the new login within a round or two of iCloud bringing it. A receiving Mac renews by itself only at 2 days left, when the other Mac has not (it is off). Early renewal waits for an hour of rounds after a launch or a sleep, so a Mac never acts on old files.
 - **A Mac behind never renews.** Its token is spent; it waits for the new login, and its account screen says so.
 - **The login is in iCloud Drive only while another Mac is behind on it,** encrypted with the key (AES-GCM). The key never goes to iCloud Drive: it stays in the app's state folder, mode 0600. `iCloud Drive/AI Usage Bar/codex-logins/<mac id>.json` otherwise holds SHA-256 fingerprints of the refresh tokens, not the tokens.
-- **No sign-out revokes a shared login:** removing it skips `codex logout`, and "다시 로그인" moves `auth.json` aside to `auth.json.before-login` before `codex login` (which revokes the login it finds).
+- **No sign-out revokes a shared login:** removing it skips `codex logout`, and "Sign In Again" moves `auth.json` aside to `auth.json.before-login` before `codex login` (which revokes the login it finds).
 - **Set only one Mac as the source.** Two source Macs can renew in the same window and split the login; then sign in on one and copy `auth.json` again.
 
 ## Credentials and safety
@@ -138,13 +140,13 @@ Copying `auth.json` to another Mac makes both Macs hold one refresh token. Codex
 
 - At most once per account every 30 minutes. No prompt is sent, so it spends no tokens.
 - Claude Code is stopped 2 seconds after the new token reads back, or after 40 seconds.
-- Never for a copy or a hidden account, and not when `claude` cannot be found (in `~/.local/bin`, `PATH`, `/opt/homebrew/bin`, `/usr/local/bin`). The account then shows "로그인 만료" (login expired) with a sign-back-in button.
+- Never for a copy or a hidden account, and not when `claude` cannot be found (in `~/.local/bin`, `PATH`, `/opt/homebrew/bin`, `/usr/local/bin`). The account then shows "Login expired" with a sign-back-in button.
 
 **Codex logins are refreshed by the app** when the access token has 300 seconds or less left. Just before saving, it reads `auth.json` again and keeps Codex's own token if it changed meanwhile. It replaces the file atomically and changes only the refreshed tokens and `last_refresh`. A spent refresh token is never sent again: one whose rotation the app could not save, or one the server refused with HTTP 401 (expired, already used or revoked). That account then shows an expired login until `codex login` replaces the token. A request that got no usable answer otherwise (a network error, another status) is tried again next round.
 
 **Removing an account signs it out through its CLI.** The app runs `claude auth logout` or `codex logout` with `CLAUDE_CONFIG_DIR` or `CODEX_HOME` set to the account's folder exactly as written, without a pseudo-terminal, and stops it after 30 seconds. The CLI deletes its own login; the app still writes or deletes no credential itself. Both CLIs exit 0 even when nothing was signed in, so a sign-out counts only when the usual read-only check then finds no login: for Claude no Keychain item under that path and no token in `.credentials.json`, for Codex no `tokens` in `auth.json`. A Keychain or login file that cannot be read counts as a failure. Why the app signs in and out only through the CLIs: [ADR 0004](docs/adr/0004-provider-cli-signs-in-and-out.md).
 
-**Writes to account folders** are only that Codex refresh, a Codex login taken from another Mac with "Codex 로그인 공유", the folders and links a new-account login creates, and the Trash moves above; the CLIs the app runs to sign in or out write their own files. Everything else lives in `~/Library/Application Support/AI Usage Bar/`, plus this Mac's files in iCloud Drive while "iCloud 동기화" is on. Tokens go only to each provider's own endpoints, and, encrypted with a key that stays on your Macs, to iCloud Drive while "Codex 로그인 공유" hands a login to a Mac behind on it.
+**Writes to account folders** are only that Codex refresh, a Codex login taken from another Mac with "Share Codex login", the folders and links a new-account login creates, and the Trash moves above; the CLIs the app runs to sign in or out write their own files. Everything else lives in `~/Library/Application Support/AI Usage Bar/`, plus this Mac's files in iCloud Drive while "iCloud Sync" is on. Tokens go only to each provider's own endpoints, and, encrypted with a key that stays on your Macs, to iCloud Drive while "Share Codex login" hands a login to a Mac behind on it.
 
 ## Where the numbers come from
 
@@ -163,12 +165,12 @@ Copying `auth.json` to another Mac makes both Macs hold one refresh token. Codex
 ## Known limits
 
 - **Unofficial endpoints.** Limits and reset credits come from private endpoints that can change or be blocked.
-- **This Mac only, unless "iCloud 동기화" is on.** Then each Mac counts days in its own time zone, and a Mac moved with Migration Assistant is counted twice for up to 31 days (the new Mac reads the copied logs while the old Mac's file stays).
+- **This Mac only, unless "iCloud Sync" is on.** Then each Mac counts days in its own time zone, and a Mac moved with Migration Assistant is counted twice for up to 31 days (the new Mac reads the copied logs while the old Mac's file stays).
 - **Untested platforms.** Glass is used on macOS 26 and later, with a translucent fallback below that has not been checked on macOS 14–25. The Intel (x86_64) build has not been run on an Intel Mac.
 - **No keyring or API-key Codex logins.** Codex set to keep its login in the system keyring, or logged in with `OPENAI_API_KEY`, is not found.
 - **Open sessions lose their login.** A Claude Code or Codex session still running in a removed account's folder is signed out with it.
 - **A copy's login stays valid.** A removed copy is not signed out, so its token stays valid in the Trash or the Keychain. A new Claude account under the same name clears the Keychain one.
-- **Folders that stay can't be added back at once.** A folder kept out of the Trash is left signed out, and "기존 폴더 추가…" refuses it until you sign in there with the CLI.
+- **Folders that stay can't be added back at once.** A folder kept out of the Trash is left signed out, and "Add Existing Folder…" refuses it until you sign in there with the CLI.
 - **Shared Codex settings.** With an Amazon Bedrock setting, `codex logout` edits the account's `config.toml`. If that file is a shared link, other Codex accounts' settings change too.
 - **Removal with the panel closed.** A removal goes on to the end if the panel closes, but its result line is not shown (it is logged).
 - **Settings that fail to save.** If saving fails after the folder went to the Trash, the card shows "설정을 저장하지 못했어요", and the old name and badge may stay with a new account made under the same name.
@@ -184,9 +186,13 @@ swift run render-states <folder>          # draws every panel and menu-bar state
 swift scripts/render-icon.swift assets    # redraws assets/icon.png and assets/AppIcon.icns
 ```
 
-- `Sources/UsageCore`: the logic, with no AppKit. Everything outside the process comes in through `Environment`, so it runs under `swift test` with fakes.
-- `Sources/AIUsageBar`: the app. AppKit for the menu-bar item, SwiftUI for the panel.
-- `Sources/render-states`: draws the states with made-up `@example.com` accounts, including [`assets/preview.png`](assets/preview.png).
+The package is laid out as ports and adapters ([ADR 0007](docs/adr/0007-ports-and-adapters.md)). Each item below is a SwiftPM target.
+
+- `UsageCore`: the logic, in `Domain`, `Application`, `Ports` and `Presentation` folders. It never calls the OS itself and reaches the outside only through the protocols in `Ports`.
+- `UsageAdapters`: the real implementations of those ports: network, Keychain, processes, pseudo-terminals, files and iCloud Drive. Only the app and the tests link it.
+- `AIUsageBar`: the app. AppKit for the menu-bar item, SwiftUI for the panel, and `main.swift`, where the ports are wired to their adapters.
+- `render-states`: a development tool that draws the screen states as PNGs with made-up `@example.com` accounts, including [`assets/preview.png`](assets/preview.png).
+- `UsageCoreTests`: runs the core under `swift test` against a fake `Environment`. `ArchitectureGuardTests` fails when core code calls the OS directly.
 - Design records are in [`docs/adr`](docs/adr), and the words the code uses are in [GLOSSARY.md](GLOSSARY.md).
 
 `LedgerMemoryTests` and `LedgerFirstReadTests` measure the memory of the whole test process, so tests running beside them can push them over their limits. If one of them fails in a full run, run them alone: `swift test --no-parallel --filter 'LedgerMemoryTests|LedgerFirstReadTests'`. CI runs them that way.
