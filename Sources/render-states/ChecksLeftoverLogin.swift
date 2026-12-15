@@ -8,17 +8,12 @@ private final class ClearingSheetPanelStandIn: NSPanel {
     override var isKeyWindow: Bool { true }
 }
 
-@MainActor
-private func clearingSheetTree(_ view: NSView) -> [NSView] {
-    [view] + view.subviews.flatMap(clearingSheetTree)
-}
-
-/// The name screen while a login left at the path is signed out ("이전 로그인을
-/// 정리하는 중…", app-login spec 4.8): Return and keypad Enter press nothing,
+/// The name screen while a login left at the path is signed out ("Clearing
+/// the previous login…"): Return and keypad Enter press nothing,
 /// the name field is off and the spinner shows. The same keys on the same
-/// screen before the press reach "계속" once each, so a key that never got to
+/// screen before the press reach "Continue" once each, so a key that never got to
 /// the button does not pass for one the screen kept from it. Judged by how
-/// many times "계속"'s action ran, never by which key monitor saw a key.
+/// many times "Continue"'s action ran, never by which key monitor saw a key.
 @MainActor
 func checkClearingSheetKeys() {
     _ = NSApplication.shared
@@ -43,7 +38,7 @@ func checkClearingSheetKeys() {
             if !panel.performKeyEquivalent(with: down) { panel.sendEvent(down) }
             settle(0.2)
         }
-        let tree = clearingSheetTree(hosting)
+        let tree = subviewTree(hosting)
         let name = tree.lazy.compactMap { $0 as? NSTextField }.first { $0.isEditable }
         return (presses, name?.isEnabled, tree.filter { $0 is NSProgressIndicator }.count)
     }

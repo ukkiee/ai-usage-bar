@@ -2,27 +2,9 @@ import AppKit
 import SwiftUI
 import UsageCore
 
-/// Stands in for `UsagePanel` (app target, not built here) as far as Esc
-/// goes.
-private final class PartialRemovalPanelStandIn: NSPanel {
-    var escapes = 0
-    override var canBecomeKey: Bool { true }
-    override var isKeyWindow: Bool { true }
-    override func cancelOperation(_ sender: Any?) { escapes += 1 }
-    override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 { return cancelOperation(nil) }
-        super.keyDown(with: event)
-    }
-}
-
-@MainActor
-private func partialRemovalTree(_ view: NSView) -> [NSView] {
-    [view] + view.subviews.flatMap(partialRemovalTree)
-}
-
-/// The "계정 제거" card after a sign-out that worked and a Trash move that
-/// did not ("로그아웃은 됐지만 휴지통으로 옮기지 못했어요", app-login spec 4.5,
-/// AC-5): Return, Esc and keypad Enter each do what its one button "확인"
+/// The "Remove Account" card after a sign-out that worked and a Trash move
+/// that did not ("Signed out, but couldn't move it to the Trash"): Return, Esc
+/// and keypad Enter each do what its one button "OK"
 /// does, closing the ending (`SettingsActions.closeRemovalEnding`, which
 /// takes the panel back to settings) exactly once for this Account, and
 /// nothing else: no removal runs, nothing is saved, no key reaches the
@@ -57,7 +39,7 @@ func checkSignedOutNotMovedCardKeys() {
             card = SubscreenCard(view: shown.view, cancel: { cancels += 1; shown.cancel() })
         }
         let hosting = NSHostingView(rootView: SubscreenView(title: row.name, content: AnyView(counted)))
-        let panel = PartialRemovalPanelStandIn(contentRect: NSRect(x: 0, y: 0, width: PanelView.width, height: 600), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let panel = PanelStandIn(contentRect: NSRect(x: 0, y: 0, width: PanelView.width, height: 600), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         defer { panel.contentView = nil }
         panel.contentView = hosting
         hosting.frame = NSRect(x: 0, y: 0, width: PanelView.width, height: 600)
@@ -67,7 +49,7 @@ func checkSignedOutNotMovedCardKeys() {
             hosting.layoutSubtreeIfNeeded()
         }
         settle()
-        func nameField() -> NSTextField? { partialRemovalTree(hosting).lazy.compactMap { $0 as? NSTextField }.first { $0.isEditable } }
+        func nameField() -> NSTextField? { subviewTree(hosting).lazy.compactMap { $0 as? NSTextField }.first { $0.isEditable } }
         func cardShown() -> Bool { nameField()?.isEnabled == false }
         guard nameField() != nil else { return measureFailures.append("partial removal card keys: no name field") }
         if !cardShown() { measureFailures.append("partial removal card keys \(name): the card is not up at the start") }
