@@ -370,7 +370,7 @@ extension Fixed {
     /// The "Remove Account" confirmation of a settings row, as `AccountRemoval`
     /// words it; `lock` stands for a folder that may not go to the Trash.
     static func removal(_ row: SettingsAccountRow, lock: String? = nil) -> RemovalConfirmation {
-        RemovalConfirmation(accountID: row.id, title: row.name + " " + RemovalConfirmation.openTitle, isCopy: row.copyWarning != nil, trashLock: lock)
+        RemovalConfirmation(accountID: row.id, title: RemovalConfirmation.title(row.name), isCopy: row.copyWarning != nil, trashLock: lock)
     }
 
     /// Mac Totals on, with two Other Macs read and one not downloaded. Its
