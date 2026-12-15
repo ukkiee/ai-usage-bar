@@ -5,7 +5,7 @@ import Foundation
 /// Return act only on the answer for the edit the sheet shows now, and only
 /// after the press checks the folder once more, so a slow check of an earlier
 /// input, or a folder that gained a login since, can never make a folder or
-/// start a CLI (spec 4.10).
+/// start a CLI.
 public struct NewAccountForm: Equatable, Sendable {
     public private(set) var sheet: AddAccountSheet
     /// Edits so far. An answer is matched to the edit it was asked for, not to
@@ -106,7 +106,7 @@ public struct NewAccountForm: Equatable, Sendable {
         guard isCurrent(check), var plan = loginPlan, Self.answers(fresh, check) else { return nil }
         if pressWaited, fresh.canLogIn, let next = fresh.plan, Self.onlyFreedByEarlierFlow(plan, next) {
             // The earlier flow moved its folder away while this press waited:
-            // the folder is made afresh, as the wait was for (spec 4.10).
+            // the folder is made afresh, as the wait was for.
             plan = next
             sheet.plan = next
         }
@@ -192,34 +192,36 @@ public struct NewAccountForm: Equatable, Sendable {
     }
 }
 
-/// The words of 계정 추가's screens before the login (spec 4.10): the service
-/// list, then the name.
+/// The words of Add Account's screens before the login: the service list,
+/// then the name.
 public enum AddAccountScreens {
-    public static let servicesGuide = "로그인할 서비스를 고르세요."
-    public static let continueTitle = "계속"
+    public static var servicesGuide: String { localized("로그인할 서비스를 고르세요.", en: "Choose a service to sign in to.") }
+    public static var continueTitle: String { localized("계속", en: "Continue") }
 
     public static func serviceName(_ provider: Provider) -> String { provider == .claude ? "Claude" : "Codex" }
 
-    /// "Claude 계정 추가".
-    public static func nameTitle(_ provider: Provider) -> String { serviceName(provider) + " 계정 추가" }
+    /// "Add Claude Account".
+    public static func nameTitle(_ provider: Provider) -> String {
+        localized(serviceName(provider) + " 계정 추가", en: "Add " + serviceName(provider) + " Account")
+    }
 
-    /// "다시 로그인" as it opens: ready, the CLI not started. Codex's CLI drops
+    /// "Sign In Again" as it opens: ready, the CLI not started. Codex's CLI drops
     /// the folder's login as soon as it starts, so only the button starts it.
     public static func relogin(_ account: AccountSnapshot, homeDirectory: String, commandFound: Bool) -> AddAccountSheet {
         .relogin(account, homeDirectory: homeDirectory, commandFound: commandFound, phase: .editing)
     }
 }
 
-/// Whether a move of the panel's screens ends what 계정 추가's form was
+/// Whether a move of the panel's screens ends what Add Account's form was
 /// typing (`NewAccountForm.leave`): ‹, ⌘,, the panel closing (`closed`),
-/// a "다시 로그인", or any other way off its screens. The form shows on the
+/// a "Sign In Again", or any other way off its screens. The form shows on the
 /// name screen and on the login screen after it: a reopened panel keeps only
 /// the login screen (`reopen`), and a failed try's press is still the form's
 /// there. A login already started goes on (`running`), the panel closed or not.
 extension PanelNavigation {
     public static func leavesNameInput(from old: PanelNavigation, to new: PanelNavigation, running: PanelLogin?) -> Bool {
         // Any screen shown above or instead of the form's ends it: the service
-        // list pushed over a reopened login screen, or "다시 로그인", which
+        // list pushed over a reopened login screen, or "Sign In Again", which
         // takes the one form the screens keep.
         guard running == nil, old.path.contains(where: isFormScreen) else { return false }
         return !isFormScreen(new.screen)
