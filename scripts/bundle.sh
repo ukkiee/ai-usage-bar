@@ -48,7 +48,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleDevelopmentRegion</key><string>ko</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleLocalizations</key><array><string>en</string><string>ko</string></array>
     <key>CFBundleExecutable</key><string>AIUsageBar</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundleIdentifier</key><string>$bundle_id</string>
@@ -61,10 +62,18 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
-    <key>NSFileProviderDomainUsageDescription</key><string>iCloud 동기화를 켜면 iCloud Drive의 AI Usage Bar 폴더에 이 Mac의 토큰 수를 저장하고 다른 Mac의 값을 읽어요.</string>
+    <key>NSFileProviderDomainUsageDescription</key><string>With iCloud Sync on, this Mac's token counts are saved to the AI Usage Bar folder in iCloud Drive, and other Macs' values are read from it.</string>
 </dict>
 </plist>
 PLIST
+
+# The .lproj folders only steer text macOS draws itself (its own buttons, the
+# iCloud Drive prompt). The app's own strings follow AppLanguage, which looks
+# only at the first preferred language.
+for lang in en ko; do mkdir -p "$app/Contents/Resources/$lang.lproj"; done
+cat > "$app/Contents/Resources/ko.lproj/InfoPlist.strings" <<STRINGS
+"NSFileProviderDomainUsageDescription" = "iCloud 동기화를 켜면 iCloud Drive의 AI Usage Bar 폴더에 이 Mac의 토큰 수를 저장하고 다른 Mac의 값을 읽어요.";
+STRINGS
 
 # Ad-hoc: there is no Developer ID, so the app runs only where it was built or
 # where the user has allowed it.

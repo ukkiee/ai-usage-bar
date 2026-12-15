@@ -2,6 +2,9 @@ import AppKit
 import UsageCore
 import UsageAdapters
 
+// Before anything is drawn: every on-screen string reads it.
+AppLanguage.useAtLaunch(.from(preferredLanguages: Locale.preferredLanguages))
+
 // The copy launched first keeps its Menu-Bar Item; any other leaves before making one.
 let running = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }.map {
     SecondLaunch.RunningApp(bundleIdentifier: $0.bundleIdentifier, processIdentifier: $0.processIdentifier, launchDate: $0.launchDate)
