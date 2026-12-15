@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Codex's usage answer and request (AC-9).
+/// Codex's usage answer and request.
 @Suite struct CodexUsageTests {
     static let t0 = FakeMachine.sampleMoment                  // 2026-12-01T09:14:03Z
     static let hour: Double = 3600

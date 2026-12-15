@@ -3,7 +3,7 @@ import Testing
 import UsageCore
 
 /// A press on the menu bar strip around the Menu-Bar Item while the Usage
-/// Panel is open (spec 4.8 닫기, AC-14 "자기 칸 바로 위·아래 띠"), with the
+/// Panel is open, with the
 /// screens as measured on a three-display Mac: a 2560x1440 main screen whose
 /// visible frame stops 31pt under its top, and two more whose visible frame
 /// is the whole screen though the system draws a 30pt menu bar on each.
@@ -36,8 +36,8 @@ import UsageCore
     }
 
     /// The item's column of the menu bar: the system hands a press there to
-    /// the item (B3: a press on the strip above the item opens the closed
-    /// panel), so it is the item's own toggle that opens and closes.
+    /// the item (checked by hand on a real Mac: a press on the strip above the
+    /// item opens the closed panel), so it is the item's own toggle that opens and closes.
     static let column: [CGPoint] = [
         CGPoint(x: 1930, y: 1440),    // the screen's top row over the item
         CGPoint(x: 1930, y: 1437.5),  // the strip above the item

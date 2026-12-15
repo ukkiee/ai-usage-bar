@@ -10,11 +10,6 @@ private final class CheckKeyWindow: NSWindow {
 }
 
 @MainActor
-private func allSubviews(_ view: NSView) -> [NSView] {
-    [view] + view.subviews.flatMap(allSubviews)
-}
-
-@MainActor
 private func settle() {
     RunLoop.current.run(until: Date().addingTimeInterval(0.04))
 }
@@ -22,7 +17,7 @@ private func settle() {
 /// A Claude login screen whose code field is being edited, then a refused
 /// paste adds a line that takes it past the panel's cap: the field must stay
 /// the same one, keep the focus, take the next letter, and send the code on
-/// Return without opening the browser. A new Account and "다시 로그인" both.
+/// Return without opening the browser. A new Account and "Sign In Again" both.
 @MainActor
 func checkLoginCodeFieldAcrossCap() {
     for title in [nil, "claude-work 다시 로그인"] {
@@ -56,7 +51,7 @@ func checkLoginCodeFieldAcrossCap() {
         window.contentView = hosting
         hosting.frame = NSRect(x: 0, y: 0, width: PanelView.width, height: before.height)
         hosting.layoutSubtreeIfNeeded()
-        guard let field = allSubviews(hosting).lazy.compactMap({ $0 as? NSTextField }).first(where: { $0.isEditable }),
+        guard let field = subviewTree(hosting).lazy.compactMap({ $0 as? NSTextField }).first(where: { $0.isEditable }),
               window.makeFirstResponder(field) else {
             return measureFailures.append("login code \(label): no code field to focus")
         }
@@ -66,7 +61,7 @@ func checkLoginCodeFieldAcrossCap() {
         hosting.frame = NSRect(x: 0, y: 0, width: PanelView.width, height: after.height)
         hosting.layoutSubtreeIfNeeded()
         settle()
-        let same = allSubviews(hosting).contains { $0 === field }
+        let same = subviewTree(hosting).contains { $0 === field }
         let editing = field.currentEditor() != nil
         func key(_ letter: String, _ code: UInt16) {
             guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
@@ -84,7 +79,7 @@ func checkLoginCodeFieldAcrossCap() {
     }
 }
 
-/// "제거" on the grey button of the "계정 제거" card: 4.5:1 or more against
+/// "Remove" on the grey button of the "Remove Account" card: 4.5:1 or more against
 /// the greys measured under it in the flat and stand-in material pictures
 /// (dark #434244 and #3b3b3b, light #cfcecf and #d7d7d7), and still a red.
 @MainActor
@@ -139,7 +134,7 @@ func checkMeasuringSpinner() {
             let height = hosting.fittingSize.height
             hosting.frame = NSRect(origin: .zero, size: CGSize(width: PanelView.width, height: height))
             hosting.layoutSubtreeIfNeeded()
-            return (allSubviews(hosting).filter { $0 is NSProgressIndicator }.count, height)
+            return (subviewTree(hosting).filter { $0 is NSProgressIndicator }.count, height)
         }
         let measured = laidOut(measuring: true)
         let shown = laidOut(measuring: false)

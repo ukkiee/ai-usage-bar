@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Dates are the system time zone's (spec 4.5, AC-18, AC-19). When the user
+/// Dates are the system time zone's. When the user
 /// changes it while the app runs, the next update splits every kept event by
 /// the new local calendar, as a ledger read afresh in that zone would.
 @Suite(.timeLimit(.minutes(1))) struct LedgerTimeZoneTests {

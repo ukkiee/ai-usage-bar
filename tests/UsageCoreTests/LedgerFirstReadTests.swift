@@ -4,7 +4,7 @@ import Testing
 @testable import UsageCore
 
 /// The first read goes through a month of logs, many gigabytes on a busy machine,
-/// in one actor job (spec 4.5, AC-23). It must hold about one file at a time:
+/// in one actor job. It must hold about one file at a time:
 /// memory that grows with every file read pushes the Mac into swap and the read
 /// takes minutes. And it hands only the lines a counter can use to the JSON parser.
 @Suite(.timeLimit(.minutes(1))) struct LedgerFirstReadTests {

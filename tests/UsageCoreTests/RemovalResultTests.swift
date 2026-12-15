@@ -2,10 +2,10 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Which removal results forget the Account (app-login spec 4.5, 4.9, 4.12-4;
-/// AC-3, AC-5). The app takes the Account off the settings' list and the
-/// Token Usage ledger exactly when `forgetsAccount` is true, so each result's
-/// answer is pinned here from the spec, not from the implementation. Not
+/// Which removal results forget the Account. The app takes the Account off
+/// the settings' list and the Token Usage ledger exactly when
+/// `forgetsAccount` is true, so each result's answer is written out here,
+/// not derived from the implementation. Not
 /// seen here: the app target acting on that answer (`AppDelegate` calling
 /// `engine.accountRemoved`), which has no tests.
 @Suite struct RemovalResultTests {

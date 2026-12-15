@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// The Menu-Bar Item for one Account (AC-11 menu-bar part, AC-12 one-account part).
+/// The Menu-Bar Item for one Account.
 @Suite struct MenuBarModelTests {
     static let t0 = FakeMachine.sampleMoment
     let machine = FakeMachine()
@@ -106,7 +106,7 @@ import Testing
     }
 }
 
-/// The account states the warning lines are built from (AC-11 state decision).
+/// The account states the warning lines are built from.
 @Suite struct AccountHealthTests {
     static let t0 = FakeMachine.sampleMoment
     let machine = FakeMachine()

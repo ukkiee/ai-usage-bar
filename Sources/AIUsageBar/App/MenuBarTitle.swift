@@ -23,7 +23,7 @@ enum MenuBarTitle {
     /// Shown alone when no Account is shown. Set as the button's image, where
     /// the menu bar tints a template itself.
     static func appIcon() -> NSImage? {
-        let image = NSImage(systemSymbolName: "gauge.with.dots.needle.33percent", accessibilityDescription: "AI 사용량")
+        let image = NSImage(systemSymbolName: "gauge.with.dots.needle.33percent", accessibilityDescription: localized("AI 사용량", en: "AI usage"))
         image?.isTemplate = true
         return image
     }

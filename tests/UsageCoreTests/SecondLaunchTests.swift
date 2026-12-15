@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// A second launch while the app runs ends without a Menu-Bar Item (AC-36, spec 11).
+/// A second launch while the app runs ends without a Menu-Bar Item.
 @Suite struct SecondLaunchTests {
     static let bundleID = "io.github.ukkiee.ai-usage-bar"
 
@@ -23,7 +23,7 @@ import Testing
         #expect(!SecondLaunch.shouldQuit(bundleIdentifier: nil, processIdentifier: 200, running: [app(Self.bundleID, 100), app(nil, 300)]))
     }
 
-    /// Two copies starting together, each seeing the other (AC-36): exactly one stays.
+    /// Two copies starting together, each seeing the other: exactly one stays.
     @Test func twoCopiesThatSeeEachOtherLeaveExactlyOne() {
         let both = [app(Self.bundleID, 100), app(Self.bundleID, 200)]
         let quits = [Int32(100), 200].map { SecondLaunch.shouldQuit(bundleIdentifier: Self.bundleID, processIdentifier: $0, running: both) }

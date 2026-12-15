@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// After the sign-out (app-login spec 4.5, 4.12-2–4, AC-4, AC-5): a sign-out
-/// that failed changes nothing and offers "로그아웃 없이 제거", which moves the
+/// After the sign-out: a sign-out
+/// that failed changes nothing and offers "Remove Without Signing Out", which moves the
 /// folder to the Trash without running a CLI and forgets the Account; a
 /// sign-out that worked followed by a Trash that failed still forgets the
 /// Account, its folder left in the home with no login. Every CLI is
@@ -45,7 +45,7 @@ import Testing
         #expect(store.load().order.contains(id))
     }
 
-    // MARK: a sign-out that failed, then "로그아웃 없이 제거"
+    // MARK: a sign-out that failed, then "Remove Without Signing Out"
 
     @Test func everyFailedSignOutOffersRemovalWithoutSignOutAndChangesNothing() async throws {
         let engine = UsageEngine(environment: machine.environment)

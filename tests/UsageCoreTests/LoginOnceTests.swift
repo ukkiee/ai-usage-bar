@@ -62,7 +62,7 @@ private final class WatchingLauncher: TerminalLauncher, @unchecked Sendable {
     }
 }
 
-/// One code per ask (spec 4.10, AC-41): a code may go before the CLI first
+/// One code per ask: a code may go before the CLI first
 /// asks for it, and that first ask is not an ask again.
 @Suite(.serialized, .timeLimit(.minutes(1))) final class LoginCodeOnceTests {
     let machine = FakeMachine()
@@ -171,7 +171,7 @@ private final class WatchingLauncher: TerminalLauncher, @unchecked Sendable {
     }
 
     /// A line break or control character at either end refuses the code as
-    /// one inside does: only plain spaces come off the ends (spec 4.10).
+    /// one inside does: only plain spaces come off the ends.
     @Test(arguments: ["\nAb#S", "Ab#S\r\n", "\tAb#S", "Ab#S\u{2028}", "\n"])
     func aControlCharacterAtAnEndIsRefused(code: String) {
         let conversation = LoginConversation()
@@ -193,7 +193,7 @@ private final class WatchingLauncher: TerminalLauncher, @unchecked Sendable {
     }
 }
 
-/// The link (spec 4.10, AC-41): a hyperlink's URI is taken whole and as
+/// The link: a hyperlink's URI is taken whole and as
 /// written; its 8,192-byte limit counts the URI alone.
 @Suite struct LoginLinkLimitTests {
     static let prefix = "https://first.example/?state="
@@ -227,7 +227,7 @@ private final class WatchingLauncher: TerminalLauncher, @unchecked Sendable {
     }
 }
 
-/// The X (spec 4.10, AC-30, AC-41): it ends the login wherever it comes.
+/// The X: it ends the login wherever it comes.
 @Suite(.serialized, .timeLimit(.minutes(1))) final class LoginCancelTests {
     let machine = FakeMachine()
     private var groups: [pid_t] = []

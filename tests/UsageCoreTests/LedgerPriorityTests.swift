@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// The first read of the logs is what the usage chart waits for (AC-23). On a
+/// The first read of the logs is what the usage chart waits for. On a
 /// busy Mac, work at utility QoS can be held back behind everything else and
 /// kept on the efficiency cores, so the first read runs at the priority of work
 /// the user is waiting on. Later reads take only what was appended and run as

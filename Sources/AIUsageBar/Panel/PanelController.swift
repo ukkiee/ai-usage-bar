@@ -81,7 +81,7 @@ final class PanelController {
     private let onPickChartUnit: (ChartUnit) -> Void
     /// The settings screens' changes, which go through the app's one writer.
     private let settingsActions: SettingsActions
-    /// A folder picked for "기존 폴더 추가…".
+    /// A folder picked for "Add Existing Folder…".
     private let onFolderPicked: (String) -> Void
     private var navigation = PanelNavigation()
     /// The folder picker while it is up; there is at most one.
@@ -214,7 +214,7 @@ final class PanelController {
         watchClicks(besides: button.window)
         if droppedKeys { keyWatch?.skipsResign(of: panel) }
         observe()
-        // "N분 전 갱신" and staleness move with the clock as well as the snapshot.
+        // "Updated Nm ago" and staleness move with the clock as well as the snapshot.
         ticker = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.layout() }
         }
@@ -272,7 +272,7 @@ final class PanelController {
         picker?.makeKeyAndOrderFront(nil)
     }
 
-    /// The folder picker for "기존 폴더 추가…", over the panel and with the app
+    /// The folder picker for "Add Existing Folder…", over the panel and with the app
     /// brought forward so it takes the keys. The panel stays open and on the
     /// add-account screen meanwhile. Asking again while one is up brings that
     /// one forward.
@@ -286,7 +286,7 @@ final class PanelController {
         // Account folders start with a dot.
         picker.showsHiddenFiles = true
         picker.directoryURL = URL(fileURLWithPath: directory)
-        picker.prompt = "추가"
+        picker.prompt = localized("추가", en: "Add")
         picker.level = NSWindow.Level(rawValue: panel.level.rawValue + 1)
         self.picker = picker
         NSApp.activate()
@@ -388,7 +388,7 @@ final class PanelController {
     private var settingsModel: SettingsModel {
         SettingsModel(
             snapshot: state.snapshot, settings: state.settings, launchAtLogin: state.launchAtLogin,
-            version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "개발 빌드",
+            version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? localized("개발 빌드", en: "Development build"),
             homeDirectory: NSHomeDirectory(), now: Date()
         )
     }
@@ -501,7 +501,7 @@ final class PanelController {
     /// An Account's screen asks these while it draws. While its screen is
     /// the one shown they are asked afresh; once `leaving` says it was moved
     /// away from or its Account is gone, they keep the answers it last drew
-    /// with: a page sliding out must not redraw without its "계정 제거", nor
+    /// with: a page sliding out must not redraw without its "Remove Account", nor
     /// lose it to a redraw that comes before the move.
     static func answered(_ actions: SettingsActions, for id: String, leaving: @escaping () -> Bool) -> SettingsActions {
         var answered = actions
@@ -520,7 +520,7 @@ final class PanelController {
         return answered
     }
 
-    /// The open Account screen whose "계정 제거" waits for a login's process
+    /// The open Account screen whose "Remove Account" waits for a login's process
     /// group, and the timer asking again. The group lets its folder go in
     /// the background, which nothing here observes, so the screen is fitted
     /// again once removal is allowed.

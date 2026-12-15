@@ -2,11 +2,11 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// The new-account sheet between keystrokes (spec 4.10, AC-28): the login
+/// The new-account sheet between keystrokes: the login
 /// button and Return act only on a check of the edit the sheet shows now, and
 /// only while the folder still has no login. Checks are answered here in the
 /// order a slow one would arrive. Not covered: that the real text field reports
-/// every edit and the real Return key reaches the flow (B3).
+/// every edit and the real Return key reaches the flow.
 @Suite(.timeLimit(.minutes(1))) struct NewAccountFormTests {
     let machine = FakeMachine()
     let maker = RecordingFolderMaker()

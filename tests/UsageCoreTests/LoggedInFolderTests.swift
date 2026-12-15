@@ -4,7 +4,7 @@ import Testing
 
 /// A new Account's login never starts in a folder that may hold a login of
 /// either service (read or not, or not known to be there or not), nor in the
-/// real folder of a listed Account (spec 4.10, 4.14, AC-28·29). The sheet's
+/// real folder of a listed Account. The sheet's
 /// check and the press run the same check, so both are covered by it.
 @Suite(.timeLimit(.minutes(1))) struct LoggedInFolderTests {
     let machine = FakeMachine()

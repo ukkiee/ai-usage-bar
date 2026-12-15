@@ -4,7 +4,7 @@ import Testing
 
 /// A new Account's login that ends without one moves the folder its flow made,
 /// whole, to the Trash once every CLI of the flow has ended, deletes nothing,
-/// and touches nothing else (spec 4.10 정리 규칙, AC-28). Runs are begun and run through `NewAccountFolder` the way the
+/// and touches nothing else. Runs are begun and run through `NewAccountFolder` the way the
 /// app's flow does.
 @Suite(.serialized, .timeLimit(.minutes(1))) struct NewAccountFolderCleanupTests {
     let machine = FakeMachine()

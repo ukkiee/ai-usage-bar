@@ -2,9 +2,9 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// The settings screens as a model (spec 4.9, 4.15): the general section's
+/// The settings screens as a model: the general section's
 /// lines, each Account row with its warnings and its Account screen's fields,
-/// and the changes the screens write (AC-2 warning, AC-3, AC-4, AC-25, AC-26, AC-27).
+/// and the changes the screens write.
 @Suite(.timeLimit(.minutes(1))) struct SettingsWindowTests {
     static let seoul = TimeZone(identifier: "Asia/Seoul")!
     static let nine = PanelModelTests.nine
@@ -23,7 +23,7 @@ import Testing
 
     // MARK: General
 
-    /// No price table line: the table is only downloaded on its own (AC-25).
+    /// No price table line: the table is only downloaded on its own.
     @Test func theGeneralSectionSaysLaunchAtLoginRefreshAndVersion() {
         let general = model(Snapshot(), launchAtLogin: false).general
         #expect(general.launchAtLoginTitle == "로그인 시 실행")
@@ -157,7 +157,7 @@ import Testing
     }
 }
 
-/// Launch at login (AC-27): on at the first launch, the user's choice after.
+/// Launch at login: on at the first launch, the user's choice after.
 @Suite struct LaunchAtLoginTests {
     let machine = FakeMachine()
     var store: SettingsStore { SettingsStore(environment: machine.environment) }

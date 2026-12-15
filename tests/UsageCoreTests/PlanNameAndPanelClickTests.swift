@@ -3,9 +3,8 @@ import Testing
 @testable import UsageCore
 
 /// The Plan chip: a reading saved before the rename under its current name, a
-/// plan read now as the parser spelled it (spec 4.4 Plan, AC-8, AC-9, AC-15),
-/// and what a click does while the panel is open
-/// (spec 4.15 "한도 재설정" chip, AC-14, AC-39).
+/// plan read now as the parser spelled it,
+/// and what a click does while the panel is open.
 /// Not covered here: that the app's event monitor follows `PanelClick`;
 /// `PanelController.route` maps the event's window to a place and is
 /// checked by an offscreen probe, not by this target, which has no AppKit.
@@ -91,7 +90,7 @@ import Testing
     // MARK: Clicks while the panel is open
 
     /// The first click off an open popover anywhere in the panel (empty space,
-    /// 종료, 설정, 새로 고침, another chip) only closes the popover: the click
+    /// Quit, Settings, Refresh, another chip) only closes the popover: the click
     /// is not delivered, so nothing under it acts.
     @Test func aClickInThePanelOffTheOpenPopoverOnlyClosesIt() {
         #expect(PanelClick.inPanel.outcome(popoverOpen: true) == .closePopoverOnly)

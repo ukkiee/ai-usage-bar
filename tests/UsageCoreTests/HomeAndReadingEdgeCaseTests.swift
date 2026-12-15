@@ -5,7 +5,7 @@ import Testing
 /// Edge cases across homes, readings and the menu bar: linked and renamed homes,
 /// failed reads, Resets that cannot be believed, the other Provider's stored
 /// reading, and which Window sets the menu-bar number.
-@Suite struct OldPollerCaseTests {
+@Suite struct HomeAndReadingEdgeCaseTests {
     static let t0 = FakeMachine.sampleMoment
     static let hour: Double = 3600
     static let day: Double = 86_400

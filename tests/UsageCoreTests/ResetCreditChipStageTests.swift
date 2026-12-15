@@ -2,10 +2,11 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// The chip's colour step (reset-highlight spec 4.2, AC-2, AC-3, AC-9, AC-10):
+/// The chip's colour step:
 /// the step of the earliest-expiring live credit, green when none expires,
 /// and no step (the default text colour) when the expiries are not known.
-/// Expected steps come from the spec's table: under 72 hours red, under 168
+/// Expected steps are written out, not taken from `ResetCreditStage`: under
+/// 72 hours red, under 168
 /// orange, under 336 yellow, else or no expiry green.
 @Suite(.timeLimit(.minutes(1))) struct ResetCreditChipStageTests {
     let machine = FakeMachine()
@@ -52,13 +53,13 @@ import Testing
         return await engine.loadResetCredits(machine.path(".codex"))
     }
 
-    /// Claude's weekly grant 45 hours out and a Fable grant 3 months out (AC-2).
+    /// Claude's weekly grant 45 hours out and a Fable grant 3 months out.
     @Test func claudesChipTakesItsEarliestGrant() async throws {
         let snapshot = await claudeSnapshot(ending: [("fable", "full", minutes(90 * 24 * 60)), ("weekly", "weekly", minutes(45 * 60))])
         #expect(try line(snapshot).chipLevel == .red)
     }
 
-    /// A Codex credit 10 days out and one that never expires (AC-2).
+    /// A Codex credit 10 days out and one that never expires.
     @Test func codexsChipTakesItsEarliestCreditOverOneThatNeverExpires() async throws {
         let snapshot = await codexSnapshot(expiring: [nil, minutes(10 * 24 * 60)])
         #expect(try line(snapshot).chipLevel == .yellow)
@@ -70,7 +71,7 @@ import Testing
     }
 
     /// The earliest grant passing its `ends_at` leaves the line, and the
-    /// chip takes the next one's step on the same snapshot (AC-2).
+    /// chip takes the next one's step on the same snapshot.
     @Test func aGrantThatEndsHandsTheChipToTheNextGrant() async throws {
         let snapshot = await claudeSnapshot(ending: [("weekly", "weekly", minutes(30)), ("full", "full", minutes(100 * 60))])
         #expect(try line(snapshot).chipLevel == .red)
@@ -79,7 +80,7 @@ import Testing
     }
 
     /// The same snapshot drawn 72 hours 1 minute and 71 hours 59 minutes
-    /// before the earliest credit expires (AC-9).
+    /// before the earliest credit expires.
     @Test func theChipMovesWithTheClockOnTheSameSnapshot() async throws {
         let snapshot = await codexSnapshot(expiring: [minutes(72 * 60 + 1), nil])
         #expect(try line(snapshot).chipLevel == .orange)
@@ -88,7 +89,7 @@ import Testing
     }
 
     /// A list no read has brought in yet: the refresh does not get one, as
-    /// its list request fails (AC-3).
+    /// its list request fails.
     @Test func aCodexChipBeforeItsListIsReadHasNoStep() async throws {
         let engine = codexEngine(count: 2)
         machine.http.reply(to: Credits.codexList, status: 500, body: Data())
@@ -98,7 +99,7 @@ import Testing
         #expect(line.chipLevel == nil)
     }
 
-    /// The popover's read failed and no list came before it (AC-3).
+    /// The popover's read failed and no list came before it.
     @Test func aCodexChipWhoseFirstReadFailedHasNoStep() async throws {
         let engine = codexEngine(count: 2)
         machine.http.reply(to: Credits.codexList, status: 500, body: Data())
@@ -108,7 +109,7 @@ import Testing
         #expect(line.chipLevel == nil)
     }
 
-    /// The usage answer counts two, the list holds none (AC-3).
+    /// The usage answer counts two, the list holds none.
     @Test func aCountWithAnEmptyListHasNoStep() async throws {
         let line = try line(await codexSnapshot(expiring: [], count: 2))
         #expect(line.chipText == "2회 사용 가능")
@@ -116,7 +117,7 @@ import Testing
         #expect(line.chipLevel == nil)
     }
 
-    /// "0회" stays the dimmed chip with no colour, even with a list (AC-3).
+    /// "None" stays the dimmed chip with no colour, even with a list.
     @Test func noneLeftHasNoStep() async throws {
         let line = try line(await codexSnapshot(expiring: [minutes(60)], count: 0))
         #expect(line.chipText == "0회")
@@ -124,8 +125,8 @@ import Testing
         #expect(line.chipLevel == nil)
     }
 
-    /// The chip's spoken name is "한도 재설정 N회 사용 가능" whatever its step,
-    /// or none (AC-10).
+    /// The chip's spoken name is "Reset credits, N available" whatever its step,
+    /// or none.
     @Test func theSpokenNameDoesNotChangeWithTheStep() async throws {
         let staged = try line(await codexSnapshot(expiring: [minutes(45 * 60), nil]))
         #expect(staged.chipLevel == .red)

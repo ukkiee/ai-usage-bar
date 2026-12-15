@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// "이전 로그인을 정리하는 중…" stays on the screen whose press started that
-/// sign-out (app-login spec 4.8): a press the name screen let go, before or
+/// "Clearing the previous login…" stays on the screen whose press started that
+/// sign-out: a press the name screen let go, before or
 /// while its sign-out runs, changes no later form. The
 /// forms here stand in for the flow's, in the order the flow hands them over.
 /// Not covered: that `AddAccountFlow` (app target, no tests) lets the press go

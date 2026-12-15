@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Codex token refresh (AC-7, spec 4.3): when it is asked for, what is sent, and
+/// Codex token refresh: when it is asked for, what is sent, and
 /// how the rotated login is saved into the one credential file the app writes.
 @Suite struct CodexTokenRefreshTests {
     static let tokenURL = "https://auth.openai.com/oauth/token"
@@ -384,7 +384,7 @@ import Testing
         #expect(!machine.log.text.contains("codex login"))
     }
 
-    // MARK: Copies (AC-2)
+    // MARK: Copies
 
     @Test func twoCopiesOfOneLoginAreNeverRefreshed() async {
         machine.http.reply(to: Codex.usageURL, body: Fixture.capturedBody("codex-usage-1.json"))

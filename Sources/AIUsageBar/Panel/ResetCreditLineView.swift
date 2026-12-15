@@ -2,11 +2,11 @@ import AppKit
 import SwiftUI
 import UsageCore
 
-/// The "한도 재설정" line under an Account's Window rows: the name from the
+/// The "Reset credits" line under an Account's Window rows: the name from the
 /// left column's x, in the Window names' font and colour, and at the right
 /// end the chip. With one or more left the chip is a small capsule button,
-/// "N회 사용 가능", that opens the popover of rows (`ResetCreditsController`);
-/// with none it is a dimmed "0회" that cannot be pressed. The name is not a
+/// "N available", that opens the popover of rows (`ResetCreditsController`);
+/// with none it is a dimmed "None" that cannot be pressed. The name is not a
 /// Window name: it may run under where a bar would be and never widens the
 /// left column.
 struct ResetCreditLineView: View {
@@ -30,15 +30,15 @@ struct ResetCreditLineView: View {
     }
 }
 
-/// The chip at the right end of the "한도 재설정" line. Every string comes from
+/// The chip at the right end of the "Reset credits" line. Every string comes from
 /// `PanelResetCredits`. The app shows credits and never spends one, so the
-/// model's claim fields (buttons, results, "다시 확인") are not drawn.
+/// model's claim fields (buttons, results, "Check Again") are not drawn.
 struct ResetCreditChipView: View {
     nonisolated static let height: CGFloat = 20
     nonisolated static let padding: CGFloat = 8
 
     /// How far the chip reaches past the end of its text: the capsule's
-    /// padding, or nothing for the bare "0회".
+    /// padding, or nothing for the bare "None".
     nonisolated static func trailingOutset(_ line: PanelResetCredits) -> CGFloat {
         line.isChipEnabled ? padding : 0
     }
@@ -149,8 +149,8 @@ private struct ChipAnchor: NSViewRepresentable {
 /// What the popover over a chip holds: one row per credit, numbered in
 /// circles joined by a line, the kind in bold over its expiry, the time left
 /// on the right. Before the list is read it is already as tall as the rows
-/// the chip counts (`ResetCreditPopoverMotion.rowSlots`), with "불러오는 중…"
-/// or "목록을 불러오지 못했어요" in the middle of that room, so the list coming in
+/// the chip counts (`ResetCreditPopoverMotion.rowSlots`), with "Loading…"
+/// or "Couldn't load the list" in the middle of that room, so the list coming in
 /// does not resize it. Rows read again are dimmed rather than pushed down.
 struct ResetCreditPopoverView: View {
     nonisolated static let width: CGFloat = 272
@@ -228,7 +228,7 @@ private struct ResetCreditRowView: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(spacing: 3) {
-                Text("\(number)")
+                Text(String(number))
                     .font(.system(size: 10.5, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(numberColor)

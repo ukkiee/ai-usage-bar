@@ -4,7 +4,7 @@ import Testing
 import UsageAdapters
 
 /// One file is one file to the ledger, whatever paths it is found at, and its
-/// share is its own (spec 4.14, AC-18, AC-21, AC-22, AC-23): the same inode at
+/// share is its own: the same inode at
 /// two paths or under another name counts once; a rollout copied within its home
 /// and then deleted counts once even when a scan saw both; a file replaced at
 /// its path takes out only its own share, so a message another file also holds

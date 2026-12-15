@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// One process holds a state folder's lock (AC-36, AC-6, spec 4.14): a copy that
+/// One process holds a state folder's lock: a copy that
 /// finds `instance.lock` held by another ends before it makes a Menu-Bar Item, whatever
 /// list of running copies it saw, so the Delegated Refresh limit holds between
 /// processes too. Each case starts this test binary again as real child

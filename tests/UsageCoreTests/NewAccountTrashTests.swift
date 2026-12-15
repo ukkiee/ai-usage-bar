@@ -3,9 +3,9 @@ import Testing
 @testable import UsageCore
 
 /// The new-account flow's end moves only the folder it made, whole, to the
-/// Trash, and only once every condition of spec 4.10 정리 규칙 is known to
-/// hold; a CLI starts only in the folder and links prepared for it; a group
-/// not seen to end keeps its folder held (AC-28·41·42·43).
+/// Trash, and only once every condition for moving it is known to hold; a CLI
+/// starts only in the folder and links prepared for it; a group not seen to end
+/// keeps its folder held.
 @Suite(.serialized, .timeLimit(.minutes(1))) struct NewAccountTrashTests {
     let machine = FakeMachine()
     private let observer = ObserveTrash()

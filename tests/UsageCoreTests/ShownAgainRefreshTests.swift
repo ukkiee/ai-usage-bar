@@ -17,11 +17,11 @@ private final class BlockOneKeychainRead: KeychainReader, @unchecked Sendable {
     }
 }
 
-/// Showing a Hidden Account again runs the same refresh as the button and ⌘R
-/// (spec 4.2, AC-4): discovery first, so every shown Account is read on the
+/// Showing a Hidden Account again runs the same refresh as the button and ⌘R:
+/// discovery first, so every shown Account is read on the
 /// login its folder holds at that moment, judged for copies and lost
-/// rotations (AC-6, AC-7). A Codex list kept for 15 minutes is used again only
-/// for the owner that read it (spec 4.15, AC-39).
+/// rotations. A Codex list kept for 15 minutes is used again only
+/// for the owner that read it.
 @Suite(.serialized, .timeLimit(.minutes(1))) struct ShownAgainRefreshTests {
     let state = EngineStateTests()
     var m: FakeMachine { state.machine }
@@ -340,7 +340,7 @@ private final class BlockOneKeychainRead: KeychainReader, @unchecked Sendable {
         m.http.reply(to: Claude.usageURL, body: Fixture.capturedBody("claude-usage-1.json"))
         m.http.reply(to: Credits.claudeGrants, body: Fixture.capturedBody("claude-reset-grants.json"))
         let engine = UsageEngine(environment: m.environment)
-        // The first refresh reads the list too (reset-highlight spec 4.4);
+        // The first refresh reads the list too;
         // only the reads after it wait.
         _ = await engine.refresh()
         let oldReadsBefore = listReads(bearer: "old")
@@ -383,7 +383,7 @@ private final class BlockOneKeychainRead: KeychainReader, @unchecked Sendable {
         _ = try await m.finish(opening, "first list ended")
         _ = try await m.finish(reopened, "reopened list ended")
         // The first opening goes out on the login the latest refresh had
-        // found (spec 4.15); each login is asked once.
+        // found; each login is asked once.
         #expect(listReads(bearer: "old") - oldReadsBefore <= 1)
         #expect(listReads(bearer: "new") == 1)
     }

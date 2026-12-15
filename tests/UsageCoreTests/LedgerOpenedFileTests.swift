@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Each log is counted once (spec 4.5, AC-21): a file renamed while it is read,
+/// Each log is counted once: a file renamed while it is read,
 /// or another file put at its path, never has its bytes counted as the other's,
 /// and a shared folder's sessions go to the Account whose history holds them
 /// even when a read of that history fails part way.

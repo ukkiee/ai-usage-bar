@@ -1,7 +1,7 @@
 import AppKit
 import UsageCore
 
-/// A Provider logo with its Account Badge, as in the prototype icons: a filled
+/// A Provider logo with its Account Badge: a filled
 /// circle at the bottom right with the letter cut out of it, and a clear ring
 /// that parts it from the logo. A template image: SwiftUI tints it with
 /// `.renderingMode(.template)`, the Menu-Bar Item through `MenuBarTitle.tinted`.

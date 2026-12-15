@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Several Accounts side by side: the Menu-Bar Item (AC-12 several-account part)
-/// and one slow Account among them (AC-31).
+/// Several Accounts side by side: the Menu-Bar Item
+/// and one slow Account among them.
 @Suite(.timeLimit(.minutes(1))) struct MultiAccountTests {
     static let t0 = FakeMachine.sampleMoment
     let machine = FakeMachine()
@@ -86,7 +86,7 @@ import Testing
         #expect(bar.items.map(\.badge) == [nil, "S", nil, "W"])
     }
 
-    // MARK: One slow Account (AC-31)
+    // MARK: One slow Account
 
     /// The other three are asked while the slow one is still waiting, and keep
     /// their values once its 15 seconds run out. The slow one is first in order,
@@ -104,7 +104,7 @@ import Testing
 
         #expect(snapshot.accounts.map(\.problem) == [.connectionFailed, nil, nil, nil])
         #expect(menuBar(snapshot).items.map(\.text) == ["–", "8%", "0%", "60%"])
-        // Codex's list, which the refresh also reads (reset-highlight spec 4.4), is left out.
+        // Codex's list, which the refresh also reads, is left out.
         #expect(machine.http.requests.filter { $0.url.absoluteString != Credits.codexList }.map(\.timeout) == [15, 15, 15, 15])
     }
 }

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// The guards around a Reset Credit claim (spec 4.15): which login a request id
+/// The guards around a Reset Credit claim: which login a request id
 /// belongs to, the claims file read and written before any request of a press,
 /// a claim with no known result checked again under its own id, and the rows and
 /// counts the panel offers meanwhile.

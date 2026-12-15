@@ -5,7 +5,7 @@ import UsageCore
 /// A screen past the usage screen: "‹" back and the title on top, the content
 /// under it. The panel's frame (`PanelRoot`) draws the background.
 struct SubscreenView: View {
-    static let backName = "뒤로"
+    static var backName: String { localized("뒤로", en: "Back") }
 
     let title: String
     let content: AnyView
@@ -69,7 +69,7 @@ struct SubscreenOwnsTitle: PreferenceKey {
 }
 
 /// A card a screen floats over the middle of the whole panel, past its
-/// scrolling, with the screen dimmed behind it (the "계정 제거" confirmation).
+/// scrolling, with the screen dimmed behind it (the "Remove Account" confirmation).
 struct SubscreenCard {
     let view: AnyView
     /// What Esc and Return do while the card is up: the card's own cancel.
@@ -197,7 +197,7 @@ private struct CardAnchor: NSViewRepresentable {
 }
 
 /// The surface of a card floated over a screen: the dragged Account row and
-/// the "계정 제거" confirmation. The panel's own material (glass on 26, its
+/// the "Remove Account" confirmation. The panel's own material (glass on 26, its
 /// stand-in below) over a little of the window colour, an edge, and a shadow
 /// drawn only outside it.
 struct FloatingCardSurface: ViewModifier {

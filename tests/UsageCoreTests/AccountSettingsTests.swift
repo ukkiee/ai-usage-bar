@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Names, badges and order: what they start as (AC-3, AC-4 defaults) and what the
+/// Names, badges and order: what they start as and what the
 /// settings store keeps of the user's changes.
 @Suite struct AccountSettingsTests {
     let machine = FakeMachine()

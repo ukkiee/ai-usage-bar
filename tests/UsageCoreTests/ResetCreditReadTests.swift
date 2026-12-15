@@ -2,8 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Reading Reset Credits (native-menubar spec 4.15, AC-15; reset-highlight spec
-/// 4.4, AC-7, AC-8): Codex's count from its usage answer, its list read quietly
+/// Reading Reset Credits: Codex's count from its usage answer, its list read quietly
 /// at the first refresh and then once an hour (every 15 minutes while a read
 /// fails or the list and the count disagree), and when the line is opened
 /// unless a list read within 15 minutes is at hand; Claude's grants at most
@@ -24,7 +23,7 @@ import Testing
         machine.http.reply(to: Codex.usageURL, body: Fixture.body(CodexUsageTests.answer(extra: extra)))
     }
 
-    /// The list is read at the first refresh, with no line opened (spec 4.4),
+    /// The list is read at the first refresh, with no line opened,
     /// with the same request opening the line sends; opening it right after
     /// asks nothing.
     @Test func theCountComesFromUsageAndTheListIsReadAtTheFirstRefresh() async throws {
@@ -69,7 +68,7 @@ import Testing
         #expect(machine.requests(to: Credits.codexList).count == 2)
     }
 
-    /// The refresh's failed read says nothing (spec 4.4); opening the line
+    /// The refresh's failed read says nothing; opening the line
     /// reads again at once and says so when that fails too.
     @Test func aListThatCannotBeReadSaysSoAndIsAskedForAgain() async throws {
         machine.http.reply(to: Credits.codexList, status: 500, body: Data())
@@ -115,12 +114,11 @@ import Testing
     }
 }
 
-/// Codex's list read with no line opened (reset-highlight spec 4.4, AC-7,
-/// AC-8): at the first refresh, then at the first refresh an hour after the
-/// last read; 15 minutes after the last try while a read fails or the list
-/// and the count disagree. It never shows "불러오는 중…" or a failure, and a
-/// failed one leaves the rows it had. Expected counts follow the spec's
-/// timeline of refreshes five minutes apart.
+/// Codex's list read with no line opened: at the first refresh, then at the
+/// first refresh an hour after the last read; 15 minutes after the last try
+/// while a read fails or the list and the count disagree. It never shows
+/// "Loading…" or a failure, and a failed one leaves the rows it had. Expected
+/// counts follow a timeline of refreshes five minutes apart.
 @Suite(.timeLimit(.minutes(1))) struct CodexResetCreditBackgroundReadTests {
     let machine = FakeMachine()
     var id: String { machine.path(".codex") }
@@ -210,7 +208,7 @@ import Testing
     }
 
     /// While the hour's read is out and after it fails, the line keeps the
-    /// rows it had, with no "불러오는 중…" or failure.
+    /// rows it had, with no "Loading…" or failure.
     @Test func aReadOutOrFailedKeepsTheRowsItHad() async throws {
         let engine = UsageEngine(environment: machine.environment)
         await engine.refresh()
@@ -248,7 +246,7 @@ import Testing
         #expect(opened.statusText == "목록을 불러오지 못했어요")
     }
 
-    /// A read the line started counts as a try (spec 4.4 (1)): with no list
+    /// A read the line started counts as a try: with no list
     /// yet, the refreshes 5 and 10 minutes after the line's failed read ask
     /// nothing, and the one 15 minutes after asks.
     @Test func theLinesFailedReadCountsAsATry() async {
@@ -271,7 +269,7 @@ import Testing
     /// since the opening asked). Overlapping reads show only the one started
     /// last, and the line's read is the one that started last: the refresh
     /// asks nothing, the line shows how its read ended rather than
-    /// "불러오는 중…", and opening it again asks (spec 4.4, AC-8).
+    /// "Loading…", and opening it again asks.
     @Test func aRefreshWhileTheLinesReadIsOutLeavesThatReadToEndTheLoading() async throws {
         let engine = UsageEngine(environment: machine.environment)
         await engine.refresh()
@@ -343,12 +341,11 @@ import Testing
     }
 }
 
-/// A failed read of Codex's list with a list read before it (reset-highlight
-/// agreement c, spec 4.2, 6, AC-3): the chip keeps the step of the list before
-/// it, while the popover says "목록을 불러오지 못했어요" and shows no rows.
-/// Only a failed read with no list before it leaves the chip with no step.
-/// Expected steps come from the spec's table: 168 hours or more and under 336
-/// yellow.
+/// A failed read of Codex's list with a list read before it: the chip keeps the
+/// step of the list before it, while the popover says "Couldn't load the list"
+/// and shows no rows. Only a failed read with no list before it leaves the chip
+/// with no step. Expected steps are written out, not taken from
+/// `ResetCreditStage`: 168 hours or more and under 336 yellow.
 @Suite(.timeLimit(.minutes(1))) struct CodexResetCreditFailedReadTests {
     let machine = FakeMachine()
     var id: String { machine.path(".codex") }
@@ -544,7 +541,7 @@ import Testing
     }
 }
 
-/// How a grant becomes a row (spec 4.15): the kind, "×N", whether "사용" is on.
+/// How a grant becomes a row: the kind, "×N", whether "Use" is on.
 @Suite struct ClaudeResetGrantShapeTests {
     let now = FakeMachine.sampleMoment
 

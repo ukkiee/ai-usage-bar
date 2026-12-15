@@ -3,8 +3,8 @@ import Testing
 @testable import UsageCore
 
 /// `readings.json` that could not be read when the app started and reads
-/// again later gives back the other Accounts' last values in the same run
-/// (spec 4.14): an Account whose read then fails shows its stored Reading.
+/// again later gives back the other Accounts' last values in the same run:
+/// an Account whose read then fails shows its stored Reading.
 @Suite(.timeLimit(.minutes(1))) struct ReadingsReadAgainTests {
     let machine = FakeMachine()
     var readings: String { machine.state + "/readings.json" }

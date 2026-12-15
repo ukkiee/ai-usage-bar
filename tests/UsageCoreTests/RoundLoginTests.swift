@@ -3,7 +3,7 @@ import Testing
 @testable import UsageCore
 
 /// One round's limit requests and its token ledger use the same login: the one
-/// the round renewed or read again (G2, AC-7, AC-22, spec 13.3, 4.14). And a
+/// the round renewed or read again. And a
 /// settings change asked for during the restore at launch is applied after it.
 @Suite(.timeLimit(.minutes(1))) struct RoundLoginTests {
     static let tokenURL = "https://auth.openai.com/oauth/token"

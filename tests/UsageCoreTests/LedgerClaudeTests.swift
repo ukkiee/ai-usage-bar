@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Claude transcripts into the token ledger (AC-21): the four fields, the cache
+/// Claude transcripts into the token ledger: the four fields, the cache
 /// write split, duplicate lines, `<synthetic>`, and which Account a line belongs to.
 @Suite struct LedgerClaudeTests {
     /// 2026-12-01 12:00 in Seoul. Every line below is on 2026-11-30 Seoul time.

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Logging in with the Provider's own CLI (spec 4.10, AC-28, AC-30): the
+/// Logging in with the Provider's own CLI: the
 /// command, arguments and environment it starts with, and what counts as done.
 @Suite(.timeLimit(.minutes(1))) struct CLILoginTests {
     let machine = FakeMachine()
@@ -287,7 +287,7 @@ extension CLILoginTests {
     }
 
     /// The CLI wrote auth.json, but the folder can no longer be searched: the
-    /// file is there, so the keyring is not the reason (spec 4.14).
+    /// file is there, so the keyring is not the reason.
     @Test func codexAuthJSONThatIsThereButCannotBeReadIsAPlainFailure() async throws {
         writesCodexLogin()
         machine.makeFolder(".codex-test")

@@ -3,7 +3,7 @@ import Testing
 @testable import UsageCore
 
 /// A state file that holds a broken entry or cannot be read costs only what it
-/// must (spec 4.14, G6, G17): a stored Reading that is not an object drops that
+/// must: a stored Reading that is not an object drops that
 /// Account alone, an older multi-line file keeps its sound Accounts, and a
 /// `readings.json` the app cannot read is never written over, but joined with
 /// the new Readings once it reads again.
@@ -96,7 +96,7 @@ import Testing
 /// "There is no file" only when the file system says so (ENOENT, ENOTDIR). A
 /// path behind a folder that may not be searched, or a link whose target may
 /// not be reached, is a file there but unread: a copy's fingerprint is kept
-/// (G11) and a settings file or its link is neither written over nor lost (G12).
+/// and a settings file or its link is neither written over nor lost.
 @Suite(.serialized, .timeLimit(.minutes(1))) struct UnknownPresenceTests {
     static let tokenURL = "https://auth.openai.com/oauth/token"
 
@@ -228,7 +228,7 @@ import Testing
     }
 }
 
-/// A refresh token is never sent while it may be spent (G11, AC-2, AC-7): one
+/// A refresh token is never sent while it may be spent: one
 /// the lost-rotation record holds, one the record cannot be read to rule out,
 /// or one this run saw held twice and could not write down.
 @Suite(.timeLimit(.minutes(1))) struct SpentTokenTests {

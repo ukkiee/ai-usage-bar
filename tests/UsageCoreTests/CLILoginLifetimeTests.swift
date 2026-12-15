@@ -22,8 +22,8 @@ private final class UnreadTerminal: TerminalLauncher, TerminalSession, @unchecke
     }
 }
 
-/// The X and the 15-minute limit end a login whenever they come (spec 4.10,
-/// AC-41): while a code waits to be written, and while the login the CLI
+/// The X and the 15-minute limit end a login whenever they come: while a code waits to be written,
+/// and while the login the CLI
 /// left is checked after it exits.
 ///
 /// Fakes stand for the terminal and the Keychain here; the live terminal's

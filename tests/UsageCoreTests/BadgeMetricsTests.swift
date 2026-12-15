@@ -2,7 +2,7 @@ import AppKit
 import Testing
 import UsageCore
 
-/// The Account Badge on a logo (spec 4.7 메뉴바 칸, 4.8 계정 블록 머리): a
+/// The Account Badge on a logo: a
 /// circle half the logo wide at 32 points and at the menu bar's 16, with the
 /// letter in the middle of the circle by its ink.
 @Suite struct BadgeMetricsTests {

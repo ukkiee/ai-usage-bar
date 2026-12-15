@@ -2,9 +2,9 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Each popover row's expiry stage (reset-highlight spec 4.1, AC-1, AC-4, AC-9,
-/// AC-10). Expected stages come from the spec's table: under 72 hours red,
-/// under 168 orange, under 336 yellow, else or no expiry green, past red.
+/// Each popover row's expiry stage. Expected stages are written out, not taken
+/// from `ResetCreditStage`: under 72 hours red, under 168 orange, under 336
+/// yellow, else or no expiry green, past red.
 @Suite(.timeLimit(.minutes(1))) struct ResetCreditRowStageTests {
     let machine = FakeMachine()
     var now: Date { FakeMachine.sampleMoment }
@@ -73,7 +73,7 @@ import Testing
         #expect(rows.map(\.level) == [.red, .orange, .yellow, .green])
     }
 
-    /// The same snapshot drawn a minute either side of 72 hours left (AC-9).
+    /// The same snapshot drawn a minute either side of 72 hours left.
     @Test func theStageMovesWithTheClockOnTheSameSnapshot() async throws {
         let snapshot = await codexSnapshot(expiring: [minutes(72 * 60 + 1)])
         #expect(try rows(snapshot).map(\.level) == [.orange])
@@ -82,7 +82,7 @@ import Testing
     }
 
     /// The spoken name holds the number, kind, expiry and time left and says
-    /// nothing of the stage (AC-10). The clock reads 2026-12-01 18:14 in Seoul.
+    /// nothing of the stage. The clock reads 2026-12-01 18:14 in Seoul.
     @Test func theSpokenNameDoesNotChangeWithTheStage() async throws {
         let rows = try rows(await codexSnapshot(expiring: [minutes(45 * 60), minutes(10 * 24 * 60), nil]))
         #expect(rows.map(\.level) == [.red, .yellow, .green])

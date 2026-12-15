@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Claiming a Reset Credit (spec 4.15, AC-40). The two guarantees: a claim
+/// Claiming a Reset Credit. The two guarantees: a claim
 /// whose result is unknown goes out again only under the same request id for
 /// the same credit, kept on disk before anything is sent; and a claim goes out
 /// only when the user asks, one request per press, never on its own.
@@ -21,7 +21,7 @@ import Testing
         machine.http.reply(to: Credits.codexConsume, status: status, body: Credits.json(body))
     }
 
-    /// An engine as the app has one when the user presses "재설정": refreshed,
+    /// An engine as the app has one when the user presses "Reset": refreshed,
     /// with the line opened.
     func opened() async -> UsageEngine {
         let engine = UsageEngine(environment: machine.environment)
@@ -148,8 +148,8 @@ import Testing
         await engine.claimResetCredit(account: id, credit: "credit-a")
         #expect(Set(sentIDs).count == 1, "30 days to the second")
 
-        // "다시 확인" of an id gone from the file sends nothing and goes; the
-        // next "사용" takes a new id.
+        // "Check Again" of an id gone from the file sends nothing and goes; the
+        // next "Use" takes a new id.
         machine.clock.advance(by: 1)
         let gone = await engine.claimResetCredit(account: id, credit: "credit-a")
         #expect(claims.count == 2)

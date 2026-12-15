@@ -46,7 +46,7 @@ final class Gate: @unchecked Sendable {
     }
 }
 
-/// The engine's jobs in order when they overlap (AC-2, AC-4, AC-7, AC-31): the
+/// The engine's jobs in order when they overlap: the
 /// restore at launch is one of them, the hidden check comes right before each
 /// request, and an Account shown again by any path is read.
 @Suite(.timeLimit(.minutes(1))) struct EngineOrderTests {

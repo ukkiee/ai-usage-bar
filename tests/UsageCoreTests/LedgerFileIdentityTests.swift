@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Which file a path holds decides whose share is in the ledger (spec 4.14,
-/// AC-21, AC-22, AC-23): another file at the same path takes the old one's
+/// Which file a path holds decides whose share is in the ledger: another file at the same path
+/// takes the old one's
 /// share out and is read from the start; a file gone from its path and found
 /// under the same name in the same home's log folders is counted once; a file
 /// found nowhere was deleted and its share stays, in the dates of the zone in

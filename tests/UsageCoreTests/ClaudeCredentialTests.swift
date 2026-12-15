@@ -3,7 +3,7 @@ import Testing
 @testable import UsageCore
 import UsageAdapters
 
-/// Which Claude credential answers, and that none is ever written (AC-5, ADR 0001).
+/// Which Claude credential answers, and that none is ever written (ADR 0001).
 /// The winning credential is observed in the Authorization header of the usage request.
 @Suite struct ClaudeCredentialTests {
     static let expiry: Double = 1_796_130_071_781

@@ -3,7 +3,7 @@ import Testing
 @testable import UsageCore
 
 /// A whole-number credit count an Int holds is shown as it is, even past 2^53
-/// where a Double has no room for every whole number (AC-9).
+/// where a Double has no room for every whole number.
 @Suite struct LargeCreditCountTests {
     /// The answer with `available_count` written as `count`, digits as they come.
     func credits(_ count: String) -> Int? {

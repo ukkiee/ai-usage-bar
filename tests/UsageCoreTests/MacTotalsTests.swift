@@ -73,7 +73,7 @@ extension PanelModel {
     }
 }
 
-/// "오늘" of a row: tokens over cost.
+/// "Today" of a row: tokens over cost.
 func today(_ row: PanelTokenRow?) -> String? {
     row.map { $0.cells[0].tokens + " " + $0.cells[0].cost }
 }

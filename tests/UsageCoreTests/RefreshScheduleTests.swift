@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// When refreshes happen and that only one runs at a time (AC-31, AC-20 dedup).
+/// When refreshes happen and that only one runs at a time.
 @Suite(.timeLimit(.minutes(1))) struct RefreshScheduleTests {
     let machine = FakeMachine()
 

@@ -4,8 +4,8 @@ import Testing
 
 /// How a refresh, a change in the settings and a read of one Account share the
 /// engine's Accounts and logins when they overlap: no request for a Hidden
-/// Account (AC-4), never a used login (spec 4.3, AC-7), every change seen by
-/// the app at once (AC-20), and no refresh dropped (AC-31).
+/// Account, never a used login, every change seen by
+/// the app at once, and no refresh dropped.
 @Suite(.timeLimit(.minutes(1))) struct EngineStateTests {
     static let tokenURL = "https://auth.openai.com/oauth/token"
 
@@ -22,7 +22,7 @@ import Testing
     }
 
     /// Requests with this bearer other than Codex's list, which a refresh
-    /// also reads (reset-highlight spec 4.4): the reads of limits and logins.
+    /// also reads: the reads of limits and logins.
     func limitReads(bearer token: String) -> Int {
         machine.http.requests.filter { $0.headers["Authorization"] == "Bearer " + token && $0.url.absoluteString != Credits.codexList }.count
     }

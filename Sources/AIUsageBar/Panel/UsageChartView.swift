@@ -131,7 +131,7 @@ struct UsageChartView: View {
     }
 }
 
-/// "금액 | 토큰": two small buttons, the picked one filled.
+/// "Cost | Tokens": two small buttons, the picked one filled.
 private struct UnitSwitch: View {
     let selected: ChartUnit
     let onPick: (ChartUnit) -> Void

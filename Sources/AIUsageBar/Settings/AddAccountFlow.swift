@@ -4,7 +4,7 @@ import SwiftUI
 import UsageCore
 import UsageAdapters
 
-/// Runs a new account's login and "다시 로그인" for the panel's screens: the
+/// Runs a new account's login and "Sign In Again" for the panel's screens: the
 /// name screen's form, then the login screen with the CLI's link and the code
 /// typed for it. UsageCore checks, plans and logs in; this only keeps the
 /// screens' state and starts what it decided. The app owns one for as long as it runs, so a login
@@ -22,7 +22,7 @@ final class AddAccountFlow {
     private var mode: Mode?
     /// The login whose CLI runs now, if any.
     private(set) var running: PanelLogin?
-    /// Why the last folder picked for "기존 폴더 추가…" was refused.
+    /// Why the last folder picked for "Add Existing Folder…" was refused.
     var folderRefusal: String?
     /// The login screen's own state: the link read, the code field.
     private(set) var loginScreen: LoginScreen?
@@ -54,7 +54,7 @@ final class AddAccountFlow {
     /// The new Account's folder of the login now running, which moves the
     /// folder it made to the Trash when the login ends without one.
     @ObservationIgnored private var newFolder: NewAccountFolder?
-    /// "다시 로그인"'s runs since its button was pressed: a switch's run
+    /// "Sign In Again"'s runs since its button was pressed: a switch's run
     /// tells the login of the run it replaced instead of starting a CLI.
     @ObservationIgnored private var reloginRuns: ReloginRuns?
 
@@ -73,7 +73,7 @@ final class AddAccountFlow {
         self.engine = engine
     }
 
-    /// 계정 추가's service list opened afresh.
+    /// "Add Account"'s service list opened afresh.
     func openAddAccount() {
         guard login == nil else { return }
         folderRefusal = nil
@@ -90,7 +90,7 @@ final class AddAccountFlow {
         check(provider: provider, name: AccountCreation(environment: environment).nextFreeName(provider, accounts: state.snapshot.accounts))
     }
 
-    /// The "다시 로그인" screen, ready: its button starts the CLI (`logIn`).
+    /// The "Sign In Again" screen, ready: its button starts the CLI (`logIn`).
     /// Codex's CLI drops the folder's login as soon as it starts, so opening
     /// the screen starts nothing.
     func relogin(_ id: String) {
@@ -167,10 +167,10 @@ final class AddAccountFlow {
         }
     }
 
-    /// "계속", or "브라우저로 로그인" on the login screen.
+    /// "Continue", or "Sign In with Browser" on the login screen.
     func logIn() { logIn(.browser) }
 
-    /// "기기 코드로 로그인" (Codex only). On the "다시 로그인" screen nothing ran
+    /// "Sign In with Device Code" (Codex only). On the "Sign In Again" screen nothing ran
     /// before this press: Codex's CLI drops the folder's login as it starts.
     func useDeviceCode() {
         guard loginScreen?.hasDeviceCodeOption == true else { return }
@@ -224,7 +224,7 @@ final class AddAccountFlow {
                 guard !Task.isCancelled, login == nil, case .new(let checked) = mode else { return }
                 let folder = NewAccountFolder(creation: creation, maker: Self.maker)
                 // A login left at the path is signed out before anything is
-                // made (spec 4.8); the sheet shows it only while the CLI runs.
+                // made; the sheet shows it only while the CLI runs.
                 if fresh.canLogIn, let next = fresh.plan, checked.loginPlan != nil {
                     let press = clearingScreen.begin()
                     let cleared = await folder.clearLeftoverLogin(before: next, clearing: { [weak self] in
@@ -353,7 +353,7 @@ final class AddAccountFlow {
         self.conversation = conversation
         if let current { onStarted(current) }
         // A new Account's folder is looked at again just before each CLI,
-        // a switch between the two ways too; "다시 로그인" logs in over its own.
+        // a switch between the two ways too; "Sign In Again" logs in over its own.
         let cli = CLILogin(environment: environment)
         let reloginRuns = reloginRuns ?? ReloginRuns(cli: cli, provider: provider, home: home)
         let runID = UUID()
@@ -421,7 +421,7 @@ final class AddAccountFlow {
 
     /// A try that ended without a login. The new-account form drops its plan
     /// and is checked again, which keeps the button off while the CLI is
-    /// missing; the "다시 로그인" screen turns its button off then too.
+    /// missing; the "Sign In Again" screen turns its button off then too.
     private func ended(_ phase: AddAccountSheet.Phase, commandFound: Bool) {
         switch mode {
         case .new(var form):

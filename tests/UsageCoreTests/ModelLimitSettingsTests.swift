@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// The Account screen's "모델별 한도" switches (spec 4.15, AC-38): saved per
+/// The Account screen's "Model limits" switches: saved per
 /// Account by window id, taking only that Account's row out of the panel,
 /// kept across a restart and while a reading lacks the window.
 @Suite struct ModelLimitSettingsTests {
@@ -78,7 +78,8 @@ import Testing
         #expect(SettingsAccountRow.modelLimitsTitle == "모델별 한도")
     }
 
-    /// The switches of the old display tab are not read: everything shows.
+    /// A settings file that holds per-window display switches (`modelLimits`,
+    /// `resetCredits`) is read as everything shown.
     @Test func anOldFilesModelLimitsAndResetCreditsSwitchesAreIgnored() throws {
         let machine = FakeMachine()
         try FileManager.default.createDirectory(atPath: machine.state, withIntermediateDirectories: true)

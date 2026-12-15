@@ -3,7 +3,7 @@ import Testing
 @testable import UsageCore
 import UsageAdapters
 
-/// The login screen's reading of the CLI's terminal (spec 4.10, AC-41): the
+/// The login screen's reading of the CLI's terminal: the
 /// first https link out of colour codes and OSC 8 hyperlinks, a code sent once
 /// as one line, and the CLI asking for the code again.
 @Suite struct LoginOutputTests {
@@ -153,7 +153,7 @@ import UsageAdapters
     }
 }
 
-/// The login screen (spec 4.10, AC-41).
+/// The login screen.
 @Suite struct LoginScreenTests {
     @Test func theLinkButtonsAreOffUntilALinkIsRead() {
         var screen = LoginScreen(provider: .claude)
@@ -197,8 +197,8 @@ import UsageAdapters
         #expect(conversation.takeInput() == nil)
     }
 
-    /// One code at a time: pressing "붙여넣기" again, or Return after it,
-    /// sends nothing until the CLI asks again (spec 4.10).
+    /// One code at a time: pressing "Paste" again, or Return after it,
+    /// sends nothing until the CLI asks again.
     @Test func aSecondCodeWaitsUntilTheCLIAsksAgain() throws {
         let conversation = LoginConversation()
         conversation.received(Data(LoginOutputTests.claudeOutput.utf8))
@@ -258,8 +258,8 @@ import UsageAdapters
     }
 }
 
-/// "다시 로그인" waits for its button: Codex's CLI drops the folder's login as
-/// soon as it starts (spec 4.10).
+/// "Sign In Again" waits for its button: Codex's CLI drops the folder's login as
+/// soon as it starts.
 @Suite struct ReloginStartTests {
     @Test func theReloginScreenOpensReadyAndNotRunning() {
         let account = AccountSnapshot(provider: .codex, home: "/h/.codex-work", name: "codex-work", isDefault: false)
@@ -364,7 +364,7 @@ import UsageAdapters
     }
 }
 
-/// The name screen's first name (spec 4.10): the first number from 2 up whose
+/// The name screen's first name: the first number from 2 up whose
 /// folder is not there and is no listed Account's folder name.
 @Suite struct NextFreeNameTests {
     let machine = FakeMachine()

@@ -1,7 +1,7 @@
 import Testing
 import UsageCore
 
-/// How token counts and API-Equivalent Costs read in the panel (spec 4.6, AC-17).
+/// How token counts and API-Equivalent Costs read in the panel.
 @Suite struct NumberFormatTests {
     @Test(arguments: [
         (812, "812"),

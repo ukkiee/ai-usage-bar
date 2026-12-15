@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// The Usage Chart under the token table (spec 4.8, AC-19): 30 bars, one per
+/// The Usage Chart under the token table: 30 bars, one per
 /// local date up to today, each the sum over the shown Accounts. Logs and
 /// prices are `TokenLogs`'s.
 @Suite struct UsageChartTests {
@@ -93,7 +93,7 @@ import Testing
         #expect(panel.tokenTable?.rows.first?.cells.flatMap { [$0.tokens, $0.cost] } == ["0", "$0.00", "0", "$0.00", "0", "$0.00"])
     }
 
-    // MARK: The saved unit (AC-19)
+    // MARK: The saved unit
 
     var store: SettingsStore { SettingsStore(environment: logs.machine.environment) }
 

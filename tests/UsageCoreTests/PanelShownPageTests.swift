@@ -4,8 +4,7 @@ import Testing
 
 /// The leaving screen slides out as the very page and height the window had
 /// as the slide began, or as a watched change asking for the move was about
-/// to land, whatever its screen would make now (spec 4.15 패널 화면 전환,
-/// AC-14).
+/// to land, whatever its screen would make now.
 /// `Panel` steps through what `PanelController` does on a move: the move's
 /// own fit, layouts before the slide's frame, the frame, the end.
 /// Not covered here: that `PanelController` fits every frame through
@@ -72,7 +71,7 @@ import Testing
     /// What the login screen makes once the flow is emptied.
     static let emptied: Page = ("Claude에 로그인", 279)
 
-    /// "다시 로그인" asked for while the snapshot changes under the panel:
+    /// "Sign In Again" asked for while the snapshot changes under the panel:
     /// the layouts before the slide's frame keep the usage page at 492pt.
     @Test func enteringReloginKeepsTheUsagePageUntilItsFrame() throws {
         var panel = Panel(.usage, [.usage: Self.usage, .relogin("a"): Self.codexLogin])
@@ -152,7 +151,7 @@ import Testing
     }
 
     /// An Account left the list: the page that makes its screen now reads a
-    /// list without it (no "계정 제거", 210pt), and a fit between the change
+    /// list without it (no "Remove Account", 210pt), and a fit between the change
     /// and its move already made that page. The leaving screen is still the
     /// page the window had as the change was about to land, 244pt, at every
     /// fit until the slide's frame; it is let go once the next page is on.

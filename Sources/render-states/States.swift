@@ -1,8 +1,8 @@
 import Foundation
 import UsageCore
 
-/// One picture to draw, dark and light: a state from spec chapter 6, or a
-/// settings picture, as listed in `RenderState.all`.
+/// One picture to draw, dark and light: a panel, menu-bar or settings
+/// picture, as listed in `RenderState.all`.
 struct RenderState {
     enum Content {
         /// `popover`: the Account whose Reset Credit popover is up.
@@ -15,24 +15,24 @@ struct RenderState {
     }
 
     enum Screen {
-        /// `confirmingMacTotals`: "iCloud 동기화" turned on and asking first.
+        /// `confirmingMacTotals`: "iCloud Sync" turned on and asking first.
         case settings(SettingsModel, confirmingMacTotals: Bool = false)
         /// The settings screen while a row is dragged by its ≡ handle.
         case settingsDragging(SettingsModel, AccountDrag, background: PanelBackground = .glassStandIn)
         /// One Account's screen, by its row.
         case account(SettingsAccountRow)
-        /// An Account screen with its "계정 제거" confirmation up.
+        /// An Account screen with its "Remove Account" confirmation up.
         /// `background`: the pre-26 material can be forced in place of the glass stand-in.
-        /// `removing`: "제거" pressed, the sign-out under way.
+        /// `removing`: "Remove" pressed, the sign-out under way.
         case accountRemoving(SettingsAccountRow, RemovalConfirmation, removing: Bool = false, failure: String? = nil, background: PanelBackground = .glassStandIn)
         /// An Account screen whose removal ended as `RemovalResult` says: its
-        /// line, and "로그아웃 없이 제거" after a failed sign-out.
+        /// line, and "Remove Without Signing Out" after a failed sign-out.
         case accountRemovalEnded(SettingsAccountRow, RemovalConfirmation, RemovalResult, background: PanelBackground = .glassStandIn)
-        /// 계정 추가's service list.
+        /// "Add Account"'s service list.
         case addAccountServices(folderRefusal: String? = nil)
-        /// 계정 추가's name screen.
+        /// "Add Account"'s name screen.
         case addAccountName(AddAccountSheet)
-        /// A login screen (new Account or "다시 로그인"), drawn without a header.
+        /// A login screen (new Account or "Sign In Again"), drawn without a header.
         case login(LoginScreen, AddAccountSheet)    }
 
     let number: Int
@@ -87,7 +87,7 @@ enum Fixed {
         return account
     }
 
-    /// The prototype's four Accounts (panel-b.png), all fresh.
+    /// The four example Accounts, all fresh.
     static func four(read: Bool = true) -> [AccountSnapshot] {
         [
             account(.claude, "claude", email: "me@example.com", plan: "Ultra", [
@@ -113,7 +113,7 @@ enum Fixed {
         )
     }
 
-    /// The measured prices (spec 8) of the two models the ledger uses.
+    /// The measured prices of the two models the ledger uses.
     static let prices = PriceTable(json: Data(#"""
         {"claude-opus-5-5": {"input_cost_per_token": 4e-6, "output_cost_per_token": 2e-5, "cache_read_input_token_cost": 2e-7,
                              "cache_creation_input_token_cost": 5e-6, "cache_creation_input_token_cost_above_1hr": 8e-6},
@@ -121,8 +121,8 @@ enum Fixed {
                            "cache_creation_input_token_cost": 1e-5}}
         """#.utf8))
 
-    /// 30 days of tokens for the four Accounts, lighter at weekends, in the
-    /// prototype's proportions. `unpriced` adds codex-auto-review lines to codex.
+    /// 30 days of tokens for the four Accounts, lighter at weekends. `unpriced`
+    /// adds codex-auto-review lines to codex.
     static func ledger(unpriced: Bool = false) -> TokenLedger {
         let today = LedgerDay(now, timeZone: timeZone)
         let accounts: [(name: String, model: String, scale: Double)] = [
@@ -192,7 +192,7 @@ extension RenderState {
             resetsAt: Fixed.seoul("2026-12-05 09:00")
         ))
 
-        // "다시 로그인" for claude, started: the link read, then the CLI asking
+        // "Sign In Again" for claude, started: the link read, then the CLI asking
         // for the code again after reading one.
         var reloginRunning = AddAccountScreens.relogin(Fixed.four()[0], homeDirectory: "/fixed", commandFound: true)
         reloginRunning.phase = .running
@@ -208,7 +208,7 @@ extension RenderState {
             RenderState(number: 3, slug: "stale-login-expired", content: .panel(Fixed.snapshot(staleExpired))),
             RenderState(number: 4, slug: "stale-connection-failed", content: .panel(Fixed.snapshot(unreachable))),
             RenderState(number: 6, slug: "one-account", content: .panel(Fixed.snapshot([Fixed.four()[0]]))),
-            // Only 5시간 and 주간 under logos with an email: the Window names, not
+            // Only 5-hour and Weekly under logos with an email: the Window names, not
             // the logo, set the left column.
             RenderState(number: 6, slug: "codex-only", content: .panel(Fixed.snapshot(Array(Fixed.four()[2...])))),
             RenderState(number: 7, slug: "all-hidden", content: .panel(Fixed.snapshot(hidden))),
@@ -327,7 +327,7 @@ extension Fixed {
         return screen
     }
 
-    /// The new-account form as settings-add.png shows it: Claude, "work",
+    /// The new-account form with example values: Claude, "work",
     /// links shared like claude-sub.
     static func addSheet(_ provider: Provider = .claude, name: String = "work", problem: String? = nil, phase: AddAccountSheet.Phase = .editing) -> AddAccountSheet {
         AddAccountSheet(
@@ -339,11 +339,11 @@ extension Fixed {
         )
     }
 
-    /// The settings screens over the prototype's four Accounts plus a backup
+    /// The settings screens over the four example Accounts plus a backup
     /// copy of codex (hidden, badge "W" like codex-work), with codex-work's
     /// login expired: the copy warning, the expired status, a hidden row and
     /// a shared badge in one list.
-    /// `addedByHand`: the backup copy was added with "기존 폴더 추가…".
+    /// `addedByHand`: the backup copy was added with "Add Existing Folder…".
     /// `fableOff`: claude's Fable switch is off.
     /// The third row lifted by the middle of its handle and dragged into the
     /// upper half of the second: its card hangs between the first two rows,
@@ -367,7 +367,7 @@ extension Fixed {
         return drag
     }
 
-    /// The "계정 제거" confirmation of a settings row, as `AccountRemoval`
+    /// The "Remove Account" confirmation of a settings row, as `AccountRemoval`
     /// words it; `lock` stands for a folder that may not go to the Trash.
     static func removal(_ row: SettingsAccountRow, lock: String? = nil) -> RemovalConfirmation {
         RemovalConfirmation(accountID: row.id, title: row.name + " " + RemovalConfirmation.openTitle, isCopy: row.copyWarning != nil, trashLock: lock)
@@ -442,7 +442,7 @@ extension Fixed {
         case read, loading, failed
     }
 
-    /// The prototype's four Accounts with Reset Credits: claude holds a weekly
+    /// The four example Accounts with Reset Credits: claude holds a weekly
     /// grant and a Fable grant of two resets (one not usable now), codex two
     /// credits (one never expires), codex-work none. `codexWork` gives
     /// codex-work one credit in that state instead.
@@ -518,7 +518,7 @@ extension Fixed {
 
     /// Chips with no step, in the default text colour: codex counts two
     /// before its list is read, codex-work counts one with an empty list,
-    /// and claude has none left ("0회", dimmed).
+    /// and claude has none left ("None", dimmed).
     static func chipsWithoutStage() -> [AccountSnapshot] {
         var accounts = four()
         accounts[0].resetCreditList = ResetCreditList(items: [])

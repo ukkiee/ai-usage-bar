@@ -2,21 +2,34 @@ import AppKit
 import SwiftUI
 import UsageCore
 
-/// Draws every state in `RenderState.all` as PNGs, dark and light, offscreen
-/// (validation boundary B2): `swift run render-states <folder>`.
+/// Draws every state in `RenderState.all` as PNGs, dark and light, offscreen:
+/// `swift run render-states <folder> [--language ko|en]`. Korean unless
+/// `--language en` is given.
 ///
 /// Panels and their settings screens sit on a fixed backdrop. Glass cannot be
-/// drawn offscreen, so they use a flat stand-in except state 13, which forces
-/// the pre-26 material.
+/// drawn offscreen, so they use a flat stand-in except the `pre-26-material`
+/// state, which forces the pre-26 material.
 /// The menu bar is the app's own title (MenuBarTitle) drawn by AppKit under a
 /// dark or light appearance on a flat strip: it shows the colours the title
 /// takes, not how a wallpaper behind the real menu bar sets them off.
 
-let arguments = CommandLine.arguments.dropFirst()
-guard let folder = arguments.first else {
-    FileHandle.standardError.write(Data("usage: render-states <folder>\n".utf8))
+func exitWithUsage() -> Never {
+    FileHandle.standardError.write(Data("usage: render-states <folder> [--language ko|en]\n".utf8))
     exit(2)
 }
+
+var arguments = Array(CommandLine.arguments.dropFirst())
+var language = AppLanguage.korean
+if let flag = arguments.firstIndex(of: "--language") {
+    let languages = ["ko": AppLanguage.korean, "en": .english]
+    guard flag + 1 < arguments.count, let picked = languages[arguments[flag + 1]] else { exitWithUsage() }
+    language = picked
+    arguments.removeSubrange(flag...(flag + 1))
+}
+guard arguments.count == 1, let folder = arguments.first, !folder.hasPrefix("-") else { exitWithUsage() }
+// Before anything reads a string: `RenderState.all` and the views' static
+// names are built in the language current when they are first read.
+AppLanguage.useAtLaunch(language)
 try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
 
 struct Backdrop: View {
@@ -45,7 +58,7 @@ struct MenuBarStrip: View {
 }
 
 /// What the status item's button holds: the title, or the app icon alone.
-/// Made once per row of state 14 and drawn under each appearance in turn, as
+/// Made once per row of the `menu-bar` states and drawn under each appearance in turn, as
 /// the app keeps one title while the menu bar turns light or dark.
 @MainActor
 enum MenuBarContent {
@@ -233,7 +246,7 @@ func checkFitted(_ page: SubscreenView, _ name: String) {
     if abs(fitted - laidOut) > 0.5 { fitMismatches.append("\(name): fitted \(fitted), window \(laidOut)") }
 }
 
-/// An empty panel's "설정 열기" is an AppKit button, which ImageRenderer draws
+/// An empty panel's "Open Settings" is an AppKit button, which ImageRenderer draws
 /// as a placeholder; such a panel is drawn in a window like the settings screens.
 @MainActor
 func hasEmptyAction(_ state: RenderState) -> Bool {
@@ -306,7 +319,7 @@ func checkMeasureReports() {
 }
 
 /// Codex's timed-out device code screen under a 360pt cap: the panel is the
-/// cap tall and its scroll view holds the whole screen, "기기 코드로 로그인" included.
+/// cap tall and its scroll view holds the whole screen, "Sign In with Device Code" included.
 @MainActor
 func checkLowLogin() {
     guard let state = RenderState.all.first(where: { $0.slug == "login-codex-device-timed-out" }),

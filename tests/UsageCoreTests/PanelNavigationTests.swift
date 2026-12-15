@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Which screen the Usage Panel opens on and how its screens move (spec 4.15,
-/// AC-37): every opening starts on the usage screen unless a login the
+/// Which screen the Usage Panel opens on and how its screens move: every opening starts on the
+/// usage screen unless a login the
 /// screens started still runs.
 @Suite struct PanelNavigationTests {
     func walked(_ screens: PanelScreen...) -> PanelNavigation {
@@ -97,7 +97,7 @@ import Testing
         #expect(navigation.screen == .relogin("/h/.codex"))
     }
 
-    /// 계정 추가: the service, then the name, then the login once it starts;
+    /// "Add Account": the service, then the name, then the login once it starts;
     /// when it is done or dropped the settings screen is back with the new
     /// Account, and an opening meanwhile shows the login screen.
     @Test func addingAnAccountGoesServiceThenNameThenLoginThenSettings() {
@@ -139,7 +139,7 @@ import Testing
     }
 
     /// The X goes back to where the login began, however its screen was
-    /// reached since (spec 4.10): settings for a new Account.
+    /// reached since: settings for a new Account.
     @Test func aNewAccountsLoginReachedFromAnotherScreenGoesBackToSettings() {
         var navigation = walked(.addAccount, .newAccountName(.claude))
         navigation.loginStarted(.newAccount)
@@ -155,7 +155,7 @@ import Testing
         #expect(!navigation.isForward)
     }
 
-    /// "다시 로그인" goes back to the screen it was pressed on, after the panel
+    /// "Sign In Again" goes back to the screen it was pressed on, after the panel
     /// was closed and opened, or its screen reached another way.
     @Test func aReloginGoesBackToWhereItWasPressed() {
         var navigation = walked(.account("/h/.claude"))

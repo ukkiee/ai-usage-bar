@@ -3,7 +3,7 @@ import Testing
 @testable import UsageCore
 
 /// A new Account's CLI never starts in a folder holding a login of either
-/// service (spec 4.10, AC-28·43): switching between the browser and the device
+/// service: switching between the browser and the device
 /// code looks at the folder again once the run before it is gone.
 @Suite(.serialized, .timeLimit(.minutes(1))) struct NewAccountSwitchFolderTests {
     enum Found: CaseIterable, Sendable { case codexFile, claudeFile, claudeKeychain }

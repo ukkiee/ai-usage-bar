@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// The app state folder edited by hand or left half-written (spec 4.4, 4.12,
-/// AC-10, AC-36): the app keeps starting and refreshing, and what it gives up is
+/// The app state folder edited by hand or left half-written: the app keeps starting and refreshing,
+/// and what it gives up is
 /// the broken Account or field only.
 @Suite struct BrokenStateFileTests {
     static let t0 = FakeMachine.sampleMoment                      // 2026-12-01T09:14:03Z
@@ -195,7 +195,7 @@ import Testing
 
         var expected = AppSettings(accounts: [a: AccountSettings(name: "Work")], launchAtLoginSet: true)
         // The added folders read as none; what stood there is kept for the next
-        // save, and the list counts as not known whole (spec 4.14).
+        // save, and the list counts as not known whole.
         expected.unreadAddedFolders = .field(.number(7))
         #expect(store.load() == expected)
 

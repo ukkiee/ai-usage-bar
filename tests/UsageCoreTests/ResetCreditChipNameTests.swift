@@ -3,9 +3,9 @@ import Testing
 @testable import UsageCore
 
 /// The Reset Credit line is a row of its own under the Window rows: the name
-/// "한도 재설정" on the left, the chip "N회 사용 가능" (or a dimmed "0회") on
-/// the right, and the chip's VoiceOver name "한도 재설정 N회 사용 가능"
-/// (spec 4.15 칩 줄); the panel passes them on as made.
+/// "Reset credits" on the left, the chip "N available" (or a dimmed "None") on
+/// the right, and the chip's VoiceOver name "Reset credits, N available";
+/// the panel passes them on as made.
 @Suite struct ResetCreditChipNameTests {
     static let nine = PanelModelTests.nine
     static let seoul = PanelModelTests.seoul

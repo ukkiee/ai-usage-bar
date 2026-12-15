@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// How a Claude usage answer becomes a Usage Reading (AC-8, AC-10), observed
+/// How a Claude usage answer becomes a Usage Reading, observed
 /// through the engine's snapshot and the menu-bar model.
 @Suite struct ClaudeResponseTests {
     static let now = FakeMachine.sampleMoment                   // 2026-12-01T09:14:03Z
@@ -123,7 +123,7 @@ import Testing
         #expect(snapshot.accounts.first?.problem == .unreadableResponse)
     }
 
-    // MARK: Clamping (AC-10)
+    // MARK: Clamping
 
     @Test func aShareAbove100IsClampedTo100AndLogged() async {
         let used = await reading(["limits": [Self.limit("weekly_all", 130, Self.weeklyReset)]])?.windows.first?.used
@@ -145,7 +145,7 @@ import Testing
         #expect(machine.log.messages.isEmpty)
     }
 
-    // MARK: Resets (AC-10)
+    // MARK: Resets
 
     @Test(arguments: [
         "2026-12-01T08:14:03Z",   // an hour ago
@@ -186,7 +186,7 @@ import Testing
         #expect(window?.resetsAt == nil)
     }
 
-    // MARK: The older top-level fields (AC-8)
+    // MARK: The older top-level fields
 
     @Test func theOlderFieldsProduceTheSessionAndWeeklyWindowsTheLimitsWould() async {
         let fromLimits = await reading(Self.live)?.windows.prefix(2)

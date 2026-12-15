@@ -2,29 +2,11 @@ import AppKit
 import SwiftUI
 import UsageCore
 
-/// Stands in for `UsagePanel` (app target, not built here) as far as Esc
-/// goes.
-private final class FailedCardPanelStandIn: NSPanel {
-    var escapes = 0
-    override var canBecomeKey: Bool { true }
-    override var isKeyWindow: Bool { true }
-    override func cancelOperation(_ sender: Any?) { escapes += 1 }
-    override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 { return cancelOperation(nil) }
-        super.keyDown(with: event)
-    }
-}
-
-@MainActor
-private func failedCardTree(_ view: NSView) -> [NSView] {
-    [view] + view.subviews.flatMap(failedCardTree)
-}
-
-/// The "계정 제거" card after a failed sign-out ("로그아웃하지 못했어요" and
-/// "로그아웃 없이 제거", app-login spec 4.5, 6): Return, Esc and keypad Enter
+/// The "Remove Account" card after a failed sign-out ("Couldn't sign out" and
+/// "Remove Without Signing Out"): Return, Esc and keypad Enter
 /// each cancel the card as before (the card's cancel runs once, the key
 /// reaches no window, Esc leaves the panel open) and none of them presses
-/// "로그아웃 없이 제거" or "제거". A key counts as taken as in
+/// "Remove Without Signing Out" or "Remove". A key counts as taken as in
 /// `checkRemovingCardKeys`: by the card's cancel calls, as local monitors
 /// run in no fixed order. Each key gets a card of its own, since the first
 /// one closes it.
@@ -52,7 +34,7 @@ func checkSignOutFailedCardKeys() {
             card = SubscreenCard(view: shown.view, cancel: { cancels += 1; shown.cancel() })
         }
         let hosting = NSHostingView(rootView: SubscreenView(title: row.name, content: AnyView(counted)))
-        let panel = FailedCardPanelStandIn(contentRect: NSRect(x: 0, y: 0, width: PanelView.width, height: 600), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let panel = PanelStandIn(contentRect: NSRect(x: 0, y: 0, width: PanelView.width, height: 600), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         defer { panel.contentView = nil }
         panel.contentView = hosting
         hosting.frame = NSRect(x: 0, y: 0, width: PanelView.width, height: 600)
@@ -62,7 +44,7 @@ func checkSignOutFailedCardKeys() {
             hosting.layoutSubtreeIfNeeded()
         }
         settle()
-        func nameField() -> NSTextField? { failedCardTree(hosting).lazy.compactMap { $0 as? NSTextField }.first { $0.isEditable } }
+        func nameField() -> NSTextField? { subviewTree(hosting).lazy.compactMap { $0 as? NSTextField }.first { $0.isEditable } }
         func cardShown() -> Bool { nameField()?.isEnabled == false }
         guard nameField() != nil else { return measureFailures.append("failed card keys: no name field") }
         if !cardShown() { measureFailures.append("failed card keys \(name): the card is not up at the start") }
@@ -97,7 +79,7 @@ func checkSignOutFailedCardKeys() {
     print("SIGN_OUT_FAILED_CARD_KEYS \(lines.joined(separator: "; "))")
 }
 
-/// "로그아웃 없이 제거" on the failed card, held to 4.5:1 as the card's other
+/// "Remove Without Signing Out" on the failed card, held to 4.5:1 as the card's other
 /// button labels are. Measured in the pictures `render-states` saves for that
 /// card (the flat stand-in and the pre-26 material, dark and light): inside the
 /// button, the fill is the colour most pixels have and the label is the pixel
@@ -106,7 +88,7 @@ func checkSignOutFailedCardKeys() {
 ///
 /// The button is found by drawing the card once more with removal not allowed
 /// (`SettingsActions.mayRemove`), which dims the buttons it guards and moves
-/// nothing: the widest band of rows that changed is "로그아웃 없이 제거", the
+/// nothing: the widest band of rows that changed is "Remove Without Signing Out", the
 /// one full-width button among them. Not covered: the real glass behind the
 /// panel, which cannot be drawn offscreen; the stand-in and the material stand
 /// for it.

@@ -5,7 +5,7 @@ import Testing
 /// A Claude login lands in the Keychain item, `.credentials.json`, or both.
 /// A CLI that exited 0 logged in when either store holds an access token: an
 /// empty `claudeAiOauth` in one store does not hide a token in the other,
-/// though reading usage still picks one store (spec 4.10, AC-28, AC-30, AC-42).
+/// though reading usage still picks one store.
 @Suite(.serialized, .timeLimit(.minutes(1))) struct EitherStoreConfirmsLoginTests {
     enum Item: String, CaseIterable, Sendable {
         case none, empty, token, blocked

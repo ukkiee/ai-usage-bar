@@ -5,7 +5,7 @@ import Testing
 /// Logs on a fake machine for the table and chart suites: two Accounts, one
 /// with an Unpriced Model, lines on each period boundary.
 ///
-/// Prices are the measured entries (spec 8): claude-opus-5-5 input 4e-6,
+/// Prices are the measured entries: claude-opus-5-5 input 4e-6,
 /// output 2e-5; gpt-6.2-astra input 8e-6, output 4e-5; codex-auto-review has
 /// none, so it is an Unpriced Model.
 struct TokenLogs {
@@ -53,8 +53,8 @@ struct TokenLogs {
     }
 }
 
-/// The token and API-Equivalent Cost table under the Account blocks (spec 4.8,
-/// AC-17, AC-18, AC-23), built from a snapshot the fake engine read from logs.
+/// The token and API-Equivalent Cost table under the Account blocks, built from a snapshot the fake
+/// engine read from logs.
 @Suite struct TokenTableTests {
     let logs = TokenLogs()
     var machine: FakeMachine { logs.machine }
@@ -69,7 +69,7 @@ struct TokenLogs {
         (row?.cells ?? []).flatMap { [$0.tokens, $0.cost] }
     }
 
-    // MARK: Rows and periods (AC-17, AC-18)
+    // MARK: Rows and periods
 
     @Test func eachShownAccountHasARowOfTokensOverCostForTodaySevenAndThirtyDays() async throws {
         writeClaudeLogs()
@@ -100,7 +100,7 @@ struct TokenLogs {
         #expect(one.total == nil)
     }
 
-    // MARK: First read (AC-23)
+    // MARK: First read
 
     @Test func untilTheFirstReadOfTheLogsEndsTheTableSaysTheLogsAreBeingRead() async throws {
         writeClaudeLogs()
@@ -122,7 +122,7 @@ struct TokenLogs {
         #expect(panel.tokenTable == nil)
     }
 
-    // MARK: Footnote (AC-17)
+    // MARK: Footnote
 
     @Test func theFootnoteShowsWhenSomeCellEndsInAPlus() async throws {
         writeClaudeLogs()

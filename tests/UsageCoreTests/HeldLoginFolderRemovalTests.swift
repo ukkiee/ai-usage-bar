@@ -4,7 +4,7 @@ import Testing
 
 /// A folder a CLI login holds, from its start until its group has ended after
 /// the X, is neither moved nor forgotten under another name, nor with a folder
-/// that holds it (spec 4.15 removal line, AC-42). The screen has let the login
+/// that holds it. The screen has let the login
 /// go then, so no login folder is passed: only what the CLI login holds counts.
 @Suite(.serialized, .timeLimit(.minutes(1))) struct HeldLoginFolderRemovalTests {
     let m = FakeMachine()
