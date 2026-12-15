@@ -11,7 +11,7 @@ struct LoginSyncRound: Sendable {
     var fresh: Bool
     /// This run has gone `LoginSyncPlan.settle` without a launch or a sleep.
     var settled: Bool
-    /// Homes whose login comes from another Mac ("다른 Mac에서 로그인 받기").
+    /// Homes whose login comes from another Mac ("Receive login from other Macs").
     var receives: Set<String>
 
     struct Prepared: Sendable {

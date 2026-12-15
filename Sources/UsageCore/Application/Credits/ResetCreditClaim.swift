@@ -22,10 +22,10 @@ struct ResetCreditClaim {
         case outcome(ResetClaimOutcome)
     }
 
-    /// The id the claim goes out under, on disk before this returns. "다시 확인"
+    /// The id the claim goes out under, on disk before this returns. "Check Again"
     /// (\`recheck\`) sends its own id and only while it is on disk for this
     /// owner's credit: gone means another folder or run has its result
-    /// already. Only a "사용" may take a new id. \`owner\` is Claude's
+    /// already. Only a "Use" may take a new id. \`owner\` is Claude's
     /// organization or Codex's account id.
     func take(owner: String, service: Provider, credit: String, recheck: String?, home: String) -> Taken {
         let claims = ResetClaims(environment: environment)

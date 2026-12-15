@@ -98,7 +98,7 @@ actor TokenLedgerReader {
     /// The zone `rows` hold dates in, and their first kept date.
     private var timeZone: TimeZone?
     private var firstKeptDay: LedgerDay?
-    /// Accounts removed since the last update, by id (app-login spec 4.9).
+    /// Accounts removed since the last update, by id.
     private var removed: Set<String> = []
 
     /// Takes a removed Account out of the ledger on the next update: every file
@@ -333,7 +333,7 @@ actor TokenLedgerReader {
     }
 
     /// Decides, before any line is read, which earlier state each found file
-    /// goes on from, and returns the files to read, one path per file (spec 4.14):
+    /// goes on from, and returns the files to read, one path per file:
     /// - a file is its identity (device and inode): found at another path or
     ///   name it goes on, and found at several paths (hard links) it is read at
     ///   one, the path it was read at before when that is among them;
@@ -348,7 +348,7 @@ actor TokenLedgerReader {
     /// - a found file whose state holds a removed Account's share, or a rollout
     ///   its login started, comes out and is read again with the Accounts left;
     /// - a state no found file takes loses only the removed Account's share
-    ///   and the duplicate keys counted for it (app-login spec 4.9), and is
+    ///   and the duplicate keys counted for it, and is
     ///   read anew if found again.
     /// Shares come out before anything is read. A duplicate key a removed share
     /// held is free again, and every found file that held it without counting

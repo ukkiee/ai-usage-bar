@@ -1,6 +1,6 @@
 import Foundation
 
-/// Which homes may have their login renewed now (app-login spec 4.10). A
+/// Which homes may have their login renewed now. A
 /// removal closes its home for as long as it runs: a Delegated Refresh or a
 /// Codex token refresh that wrote a new login after the sign-out would sign
 /// the folder back in. A renewal enters right before it starts anything and

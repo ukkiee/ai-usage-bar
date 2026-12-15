@@ -50,7 +50,7 @@ struct ResetClaims {
         }
     }
 
-    /// The request id a "사용" claims `credit` with for the login `owner` owns:
+    /// The request id a "Use" claims `credit` with for the login `owner` owns:
     /// the one a claim with no known result left for it, or a new one, on disk
     /// before this returns. nil when the file cannot be read or written, and
     /// then no claim may go out: a later press could not find this id again.
@@ -89,7 +89,7 @@ struct ResetClaims {
     }
 
     /// Whether `requestID` is still on disk for this owner's credit, as
-    /// "다시 확인" needs it to be: false once its claim has a known result,
+    /// "Check Again" needs it to be: false once its claim has a known result,
     /// here or in another folder or run. nil when the file cannot be read.
     func holds(_ requestID: String, owner: String, service: Provider, credit: String) -> Bool? {
         let entries: [String: Any]

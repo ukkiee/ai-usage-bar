@@ -7,7 +7,8 @@ import Foundation
 ///   2. credentials   (Codex refresh, Delegated Refresh)
 ///   3. limits        (Claude and Codex, then one more read of a refused Claude
 ///                     login; Hidden Accounts are skipped), then Claude's Reset
-///                     Credits for an Account not asked for them within an hour
+///                     Credits for an Account not asked for them within
+///                     `ResetClaimRules.grantInterval`
 ///                     (after the profile of a login renewed since)
 ///   4. token ledger, then Mac Totals in the background when it is on
 ///   5. price table
@@ -119,11 +120,11 @@ public actor UsageEngine {
     private var unverified: [String: String] = [:]
     /// How many claims that went out have had their follow-up reads end, and
     /// for each owner (`unconfirmedKey`) the count when its last one did: a
-    /// "사용" pressed before that sends nothing.
+    /// "Use" pressed before that sends nothing.
     private var claimsFollowedUp = 0
     private var ownerFollowedUp: [String: Int] = [:]
     /// Each line's latest claim result, by a serial that only grows, so the
-    /// end of "재설정했어요" never takes down a result that came after it.
+    /// end of "Reset done" never takes down a result that came after it.
     private var resultsShown = 0
     private var resultSerials: [String: Int] = [:]
 
@@ -242,7 +243,7 @@ public actor UsageEngine {
     }
 
     /// Finds the Accounts again and reads `id` at once (steps 1 to 3 for it
-    /// alone): after a CLI login made a new Account or renewed one ("다시 로그인"),
+    /// alone): after a CLI login made a new Account or renewed one ("Sign In Again"),
     /// or a folder was added or taken off the list by hand. A running job is
     /// waited for first, so its write-back cannot undo this read.
     public func rediscover(reading id: String? = nil) async -> Snapshot {
@@ -257,7 +258,7 @@ public actor UsageEngine {
     }
 
     /// Finds the Accounts again after `id` was removed and takes its share out
-    /// of the token ledger at once (app-login spec 4.9), so the ledger is the
+    /// of the token ledger at once, so the ledger is the
     /// one read afresh with the Accounts left. A first read of the logs still
     /// running was given the Accounts from before the removal, so the share
     /// comes out once it ends. That wait holds no job: the first read can take
@@ -593,7 +594,7 @@ public actor UsageEngine {
             if let known = creditLogins[id], known != key {
                 if case .claude = login {
                     // With no organization read, a renewed token is the same
-                    // login: nothing is read again for it (one grant read an hour).
+                    // login: nothing is read again for it (one grant read per `ResetClaimRules.grantInterval`).
                     if let organization = organizations[id] ?? unverified[id] {
                         organizations[id] = nil
                         unverified[id] = organization
@@ -608,7 +609,7 @@ public actor UsageEngine {
 
     /// The rows, count (whichever Provider), list and grant read times and
     /// organization of the Account's login. A claim of it that is out keeps
-    /// its "재설정 중…".
+    /// its "Resetting…".
     private func forgetCredits(_ id: String) {
         organizations[id] = nil
         unverified[id] = nil
@@ -717,8 +718,9 @@ public actor UsageEngine {
     }
 
     /// Claude's grants are rate-limited hard, so each Account is asked at most
-    /// once an hour: at the first refresh of a run, then at the first refresh
-    /// an hour after the last ask, and right after a claim.
+    /// once per `ResetClaimRules.grantInterval`: at the first refresh of a run,
+    /// then at the first refresh that long after the last ask, and right after
+    /// a claim.
     private func readDueResetGrants() async {
         await verifyOrganizations()
         let now = environment.clock.uptime()
@@ -768,7 +770,7 @@ public actor UsageEngine {
     }
 
     /// Opening an Account's Reset Credit line. Codex's list is read unless one
-    /// read within 15 minutes is at hand and no read failed since; Claude's
+    /// read within `ResetClaimRules.listKeptFor` is at hand and no read failed since; Claude's
     /// rows come with its grants, so nothing is asked for. A Hidden Account is
     /// never asked.
     public func loadResetCredits(_ id: String) async -> Snapshot {
@@ -784,9 +786,9 @@ public actor UsageEngine {
 
     /// Codex's list is read with no line opened, so the chip knows what the
     /// count alone does not. An Account is due at the first refresh of a run,
-    /// an hour after its last whole read, or 15 minutes after its last ask
-    /// while it has no list or its list disagrees with the usage answer's
-    /// count; never more than once in 15 minutes. Only an Account with one or
+    /// `ResetClaimRules.listReadInterval` after its last whole read, or while
+    /// it has no list or its list disagrees with the usage answer's count; never
+    /// sooner than `ResetClaimRules.listRetryInterval` after its last ask. Only an Account with one or
     /// more left and a Codex login is read. A read the line started that is
     /// still out keeps the refresh's read from going (`readCreditList`).
     private func readDueCreditLists() async {
@@ -809,13 +811,13 @@ public actor UsageEngine {
         }
     }
 
-    /// A quiet read (`readDueCreditLists`) shows neither "불러오는 중…" nor a
+    /// A quiet read (`readDueCreditLists`) shows neither "Loading…" nor a
     /// failure. A read that fails leaves the list as it was; one the line
     /// started says it failed, and the popover shows that in place of the rows.
     private func readCreditList(_ id: String, auth: CodexAuth, quietly: Bool = false) async {
         // Checked as the read starts, not when it was chosen: the line may have
         // started a read in between, and a quiet read started after it would
-        // take the rows from it, so the line's "불러오는 중…" would never end.
+        // take the rows from it, so the line's "Loading…" would never end.
         if quietly, accounts.first(where: { $0.id == id })?.resetCreditList.isLoading == true { return }
         let serial = startCreditRead(id)
         let login = Self.creditLogin(.codex(auth))
@@ -883,8 +885,8 @@ public actor UsageEngine {
         return snapshot
     }
 
-    /// The claim "재설정" sends from the row of \`credit\` the panel draws now:
-    /// "다시 확인" when it is the credit of the owner's unconfirmed claim.
+    /// The claim "Reset" sends from the row of \`credit\` the panel draws now:
+    /// "Check Again" when it is the credit of the owner's unconfirmed claim.
     func claimResetCredit(account id: String, credit: String) async -> Snapshot {
         guard let account = accounts.first(where: { $0.id == id }) else { return snapshot }
         let list = shown(account).resetCreditList
@@ -942,8 +944,8 @@ public actor UsageEngine {
 
     /// The gate every claim passes, in this order: the claims file is read
     /// and written; the folder's login is read again from disk and its owner
-    /// must be the one the dialog was opened for (else "재설정하지 못했어요");
-    /// a "사용" of an owner with a claim of this run still unconfirmed, or one
+    /// must be the one the dialog was opened for (else "Couldn't reset");
+    /// a "Use" of an owner with a claim of this run still unconfirmed, or one
     /// still being followed up when this press came (\`pressedAt\`), sends
     /// nothing; only then is the credit itself checked and the request id
     /// taken. Right before the claim goes, the folder must still hold that
@@ -1040,7 +1042,7 @@ public actor UsageEngine {
 
     /// Puts the result on the line and sends it to \`changes\` at once. A result
     /// known for an owner's unconfirmed claim goes on every line that offered
-    /// "다시 확인" for it, and takes the button off them all.
+    /// "Check Again" for it, and takes the button off them all.
     private func settle(_ claimed: Claimed, target: ResetClaimTarget) {
         let id = target.account
         let at = environment.clock.now()
@@ -1078,7 +1080,7 @@ public actor UsageEngine {
         return resultsShown
     }
 
-    /// "재설정했어요" shows for five seconds of the monotonic clock from when it
+    /// "Reset done" shows for `PanelResetCredits.claimedShownFor` of the monotonic clock from when it
     /// was known, whatever the wall clock does. Then the result itself is
     /// taken off the lines it went on, so the snapshot sent is a new one the
     /// app draws again; a result that came since on a line is left alone.

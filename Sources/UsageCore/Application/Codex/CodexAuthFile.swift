@@ -52,7 +52,7 @@ struct CodexAuthFile {
 
     static let asideName = "auth.json.before-login"
 
-    /// Before "다시 로그인" of a login another Mac holds too (Login Sync): `codex
+    /// Before "Sign In Again" of a login another Mac holds too (Login Sync): `codex
     /// login` revokes the login it finds before it starts, which would end it
     /// on that Mac as well, so `auth.json` is moved aside first. nil when it is
     /// aside or there was none; else why the login must not start.
@@ -71,7 +71,7 @@ struct CodexAuthFile {
         }
     }
 
-    static let notSetAside = "다른 Mac과 공유 중인 로그인을 옮기지 못해 로그인을 시작하지 않았어요. 그대로 로그인하면 다른 Mac의 로그인도 끊겨요."
+    static var notSetAside: String { localized("다른 Mac과 공유 중인 로그인을 옮기지 못해 로그인을 시작하지 않았어요. 그대로 로그인하면 다른 Mac의 로그인도 끊겨요.", en: "Couldn't set aside the login shared with another Mac, so sign-in didn't start. Signing in anyway would end the other Mac's login too.") }
 
     /// After a login that left no `auth.json`: the one set aside goes back.
     func bringBack(home: String) {

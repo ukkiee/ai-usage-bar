@@ -1,57 +1,79 @@
 import Foundation
 
-/// What the "계정 제거" confirmation shows (spec 4.15, app-login spec 4.2).
+/// What the "Remove Account" confirmation shows.
 /// Cancel is the default button; nothing is asked beyond the one confirmation.
 public struct RemovalConfirmation: Equatable, Sendable {
-    public static let cancelTitle = "취소"
+    public static var cancelTitle: String { localized("취소", en: "Cancel") }
     /// The Account screen's button that brings the confirmation up.
-    public static let openTitle = "계정 제거"
-    public static let removeTitle = "제거"
-    public static let signOutNote = "로그아웃되고, 폴더는 휴지통으로 옮겨요."
-    public static let copyNote = "다른 계정과 같은 로그인 사본이라 로그아웃하지 않아요."
+    public static var openTitle: String { localized("계정 제거", en: "Remove Account") }
+    public static var removeTitle: String { localized("제거", en: "Remove") }
+    public static var signOutNote: String { localized("로그아웃되고, 폴더는 휴지통으로 옮겨요.", en: "Signs out and moves the folder to the Trash.") }
+    public static var copyNote: String { localized("다른 계정과 같은 로그인 사본이라 로그아웃하지 않아요.", en: "Not signed out: it's a copy of another account's login.") }
     /// Instead of `copyNote` for a login another Mac holds too (Login Sync).
-    public static let sharedNote = "다른 Mac과 함께 쓰는 로그인이라 로그아웃하지 않아요."
+    public static var sharedNote: String { localized("다른 Mac과 함께 쓰는 로그인이라 로그아웃하지 않아요.", en: "Not signed out: another Mac uses this login too.") }
     /// After `copyNote` when the copy's folder goes to the Trash.
-    public static let copyTrashNote = "폴더만 휴지통으로 옮겨요."
+    public static var copyTrashNote: String { localized("폴더만 휴지통으로 옮겨요.", en: "Only the folder goes to the Trash.") }
     /// Before the `trashLock` reason when a folder that stays is signed out.
-    public static let keptSignOutNote = "로그아웃돼요."
-    public static let signingOut = "로그아웃하는 중…"
-    public static let signOutFailed = "로그아웃하지 못했어요"
+    public static var keptSignOutNote: String { localized("로그아웃돼요.", en: "Signs out.") }
+    public static var signingOut: String { localized("로그아웃하는 중…", en: "Signing out…") }
+    public static var signOutFailed: String { localized("로그아웃하지 못했어요", en: "Couldn't sign out") }
     /// The failed card's second button (`AccountRemoval.removeWithoutSignOut`).
-    public static let removeWithoutSignOutTitle = "로그아웃 없이 제거"
-    public static let signedOutNotMoved = "로그아웃은 됐지만 휴지통으로 옮기지 못했어요"
+    public static var removeWithoutSignOutTitle: String { localized("로그아웃 없이 제거", en: "Remove Without Signing Out") }
+    public static var signedOutNotMoved: String { localized("로그아웃은 됐지만 휴지통으로 옮기지 못했어요", en: "Signed out, but couldn't move it to the Trash") }
     /// The one button of a card a removal ended on with the Account forgotten
     /// (`RemovalResult.holdsAccountScreen`); also its spoken name.
-    public static let acknowledgeTitle = "확인"
-    public static let linkedNote = "링크된 폴더라 휴지통으로 옮기지 않아요."
-    public static let outsideHomeNote = "홈 폴더 밖이라 휴지통으로 옮기지 않아요."
-    public static let protectedNote = "이 폴더는 휴지통으로 옮기지 않아요."
-    public static let trashFailed = "휴지통으로 옮기지 못했어요"
-    public static let saveFailed = "설정을 저장하지 못했어요"
-    public static let notRemovable = "기본 계정은 제거할 수 없어요"
-    public static let loggingIn = "로그인 중인 계정은 제거할 수 없어요"
+    public static var acknowledgeTitle: String { localized("확인", en: "OK") }
+    public static var linkedNote: String { localized("링크된 폴더라 휴지통으로 옮기지 않아요.", en: "A linked folder isn't moved to the Trash.") }
+    public static var outsideHomeNote: String { localized("홈 폴더 밖이라 휴지통으로 옮기지 않아요.", en: "A folder outside your home isn't moved to the Trash.") }
+    public static var protectedNote: String { localized("이 폴더는 휴지통으로 옮기지 않아요.", en: "This folder isn't moved to the Trash.") }
+    public static var trashFailed: String { localized("휴지통으로 옮기지 못했어요", en: "Couldn't move it to the Trash") }
+    public static var saveFailed: String { localized("설정을 저장하지 못했어요", en: "Couldn't save settings") }
+    public static var notRemovable: String { localized("기본 계정은 제거할 수 없어요", en: "The default account can't be removed") }
+    public static var loggingIn: String { localized("로그인 중인 계정은 제거할 수 없어요", en: "An account that is signing in can't be removed") }
 
     /// The screen button's name, by the Account's spoken name.
-    public static func openName(_ spokenName: String) -> String { spokenName + " " + openTitle }
-    /// The confirmation's "제거" button's name, by the Account's spoken name.
-    public static func removeName(_ spokenName: String) -> String { spokenName + " " + removeTitle }
-    /// "로그아웃 없이 제거"'s name, by the Account's spoken name.
-    public static func removeWithoutSignOutName(_ spokenName: String) -> String { spokenName + " " + removeWithoutSignOutTitle }
+    public static func openName(_ spokenName: String) -> String {
+        switch AppLanguage.current {
+        case .korean: spokenName + " " + openTitle
+        case .english: "Remove " + spokenName
+        }
+    }
+    /// The confirmation's `removeTitle` button's name, by the Account's spoken name.
+    public static func removeName(_ spokenName: String) -> String {
+        switch AppLanguage.current {
+        case .korean: spokenName + " " + removeTitle
+        case .english: "Remove " + spokenName
+        }
+    }
+    /// `removeWithoutSignOutTitle`'s name, by the Account's spoken name.
+    public static func removeWithoutSignOutName(_ spokenName: String) -> String {
+        switch AppLanguage.current {
+        case .korean: spokenName + " " + removeWithoutSignOutTitle
+        case .english: "Remove " + spokenName + " without signing out"
+        }
+    }
+    /// The card's title, by the Account's name.
+    public static func title(_ name: String) -> String {
+        switch AppLanguage.current {
+        case .korean: name + " " + openTitle
+        case .english: "Remove " + name
+        }
+    }
 
     public var accountID: String
-    /// "<이름> 계정 제거".
+    /// "Remove <name>".
     public var title: String
-    /// What "제거" does, in the one line the card shows (app-login spec 4.2),
+    /// What "Remove" does, in the one line the card shows,
     /// `trashLock` included.
     public var note: String
     /// Why the folder stays where it is; nil when it goes to the Trash.
     public var trashLock: String?
-    /// Whether "제거" signs the folder out first ("로그아웃하는 중…" meanwhile):
+    /// Whether "Remove" signs the folder out first ("Signing out…" meanwhile):
     /// every Account but a copy, whether or not its folder may go to the Trash.
     public var signsOut: Bool
 
-    /// `isCopy`: the Account holds another Account's login, or may (app-login
-    /// spec 4.7), and a sign-out would end it for both (`codex logout` revokes
+    /// `isCopy`: the Account holds another Account's login, or may, and a
+    /// sign-out would end it for both (`codex logout` revokes
     /// the token on the server).
     /// `sharedWithOtherMacs`: why it is taken for one is that another Mac holds the login.
     public init(accountID: String, title: String, isCopy: Bool, trashLock: String?, sharedWithOtherMacs: Bool = false) {
@@ -71,7 +93,7 @@ public struct RemovalConfirmation: Equatable, Sendable {
 public enum RemovalResult: Equatable, Sendable {
     case removed
     /// Nothing changed: the folder, its login and the settings are as they were.
-    /// The card offers "로그아웃 없이 제거".
+    /// The card offers "Remove Without Signing Out".
     case signOutFailed(SignOutFailure)
     /// Signed out and forgotten, but the folder stays where it was: with no
     /// login left, discovery passes it by without `removedFolders`.
@@ -86,7 +108,7 @@ public enum RemovalResult: Equatable, Sendable {
     /// The settings no longer hold the Account: the app forgets it too.
     public var forgetsAccount: Bool { self == .removed || self == .signedOutNotMoved }
 
-    /// Whether the card offers "로그아웃 없이 제거": only once a sign-out failed.
+    /// Whether the card offers "Remove Without Signing Out": only once a sign-out failed.
     public var offersRemovalWithoutSignOut: Bool {
         if case .signOutFailed = self { return true }
         return false
@@ -106,9 +128,9 @@ public enum RemovalResult: Equatable, Sendable {
     }
 }
 
-/// "계정 제거": the app signs the Account's folder out through its Provider
+/// "Remove Account": the app signs the Account's folder out through its Provider
 /// CLI, reads it back, moves the folder to the Trash and forgets the Account,
-/// each step only once the one before it worked (app-login spec 4.3). The CLI
+/// each step only once the one before it worked. The CLI
 /// deletes the login; the app writes or deletes no credential itself (ADR
 /// 0001, ADR 0004). A folder that may not go to the Trash is signed out and
 /// forgotten where it is; a copy is never signed out.
@@ -122,8 +144,8 @@ public struct AccountRemoval: Sendable {
     private var files: any FileSystem { environment.files }
 
     /// How long a sign-out waits for a login renewal of the home already
-    /// running: the latest either kind of renewal can end, plus two seconds
-    /// (app-login spec 4.10). One still running then fails the sign-out, so
+    /// running: the latest either kind of renewal can end, plus two seconds.
+    /// One still running then fails the sign-out, so
     /// nothing changes.
     static let renewalWait = max(DelegatedRefreshTiming().latestEnd, CodexTokenRefresh.latestEnd) + 2
 
@@ -138,7 +160,7 @@ public struct AccountRemoval: Sendable {
         return !FolderLogins.shared.whileHeld { isLoggingIn(account.home, loginFolder: loginFolder, held: $0) }
     }
 
-    /// Whether the Account screen has a "계정 제거" button at all: not for a
+    /// Whether the Account screen has a "Remove Account" button at all: not for a
     /// Default Account under any name. One logging in has it, turned off.
     public func offersRemoval(_ account: AccountSnapshot) -> Bool {
         !account.isDefault && !isDefaultHome(account.home)
@@ -170,7 +192,7 @@ public struct AccountRemoval: Sendable {
     public func confirmation(for account: AccountSnapshot) -> RemovalConfirmation {
         RemovalConfirmation(
             accountID: account.id,
-            title: account.name + " " + RemovalConfirmation.openTitle,
+            title: RemovalConfirmation.title(account.name),
             isCopy: treatsAsCopy(account),
             trashLock: trashRefusal(account),
             sharedWithOtherMacs: account.isSharedWithOtherMacs && !account.isCopy && !account.isCopyUnconfirmed
@@ -179,7 +201,7 @@ public struct AccountRemoval: Sendable {
 
     /// Whether the removal takes the Account for a copy and never signs it out:
     /// one, or one the last look could not tell apart from one, or any while
-    /// the record of copies cannot be read now (app-login spec 4.7), or a login
+    /// the record of copies cannot be read now, or a login
     /// another Mac holds too (Login Sync, ADR 0006): `codex logout` revokes it
     /// on the server, there as well.
     public func treatsAsCopy(_ account: AccountSnapshot) -> Bool {
@@ -225,7 +247,7 @@ public struct AccountRemoval: Sendable {
     /// in `removedFolders`. A copy (`treatsAsCopy`) is never signed out: its
     /// folder goes to the Trash, or stays when it may not, and it is forgotten.
     /// No login renewal starts for the home while this runs (`RenewalGate`),
-    /// and the sign-out waits for one already running (app-login spec 4.10).
+    /// and the sign-out waits for one already running.
     public func remove(_ account: AccountSnapshot, trasher: any FolderTrash, loginFolder: String? = nil) async -> RemovalResult {
         RenewalGate.shared.close(account.home)
         defer { RenewalGate.shared.open(account.home) }
@@ -269,11 +291,11 @@ public struct AccountRemoval: Sendable {
         return forgetKept(account, real: real, loginFolder: loginFolder)
     }
 
-    /// "로그아웃 없이 제거", offered once a sign-out failed: no CLI runs and no
+    /// "Remove Without Signing Out", offered once a sign-out failed: no CLI runs and no
     /// second confirmation is asked. The folder goes to the Trash with its
     /// login left as it is (a Claude Keychain item stays), then the Account is
     /// forgotten; a Trash that fails changes nothing. A folder that may not go
-    /// to the Trash is only forgotten (app-login spec 4.5).
+    /// to the Trash is only forgotten.
     public func removeWithoutSignOut(_ account: AccountSnapshot, trasher: any FolderTrash, loginFolder: String? = nil) -> RemovalResult {
         RenewalGate.shared.close(account.home)
         defer { RenewalGate.shared.open(account.home) }
@@ -349,7 +371,7 @@ public struct AccountRemoval: Sendable {
         return .removed
     }
 
-    /// A folder picked with "기존 폴더 추가…" and accepted as `provider`: off
+    /// A folder picked with "Add Existing Folder…" and accepted as `provider`: off
     /// `removedFolders`, and on the added list unless discovery finds it in
     /// the home by itself, under a name of that same service. A `.claude-x`
     /// folder holding a Codex login is found only on the added list.

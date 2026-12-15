@@ -1,7 +1,7 @@
 import Foundation
 
 /// Why a sign-out did not count. Each is logged; the screens show one line
-/// whatever it was (spec 4.5).
+/// whatever it was.
 public enum SignOutFailure: Equatable, Sendable {
     /// No `claude` or `codex` where the CLI search looks: nothing ran.
     case noCommand
@@ -22,8 +22,8 @@ public enum SignOutResult: Equatable, Sendable {
 }
 
 /// Signs one folder out through its Provider CLI, `claude auth logout` or
-/// `codex logout`, then reads the folder back the usual read-only way
-/// (spec 4.3, 4.4). The CLI deletes its own credential; the app only reads
+/// `codex logout`, then reads the folder back the usual read-only way.
+/// The CLI deletes its own credential; the app only reads
 /// (ADR 0001, ADR 0004). An exit code of 0 proves nothing by itself: both
 /// CLIs exit 0 when nothing was signed in.
 public struct CLISignOut: Sendable {

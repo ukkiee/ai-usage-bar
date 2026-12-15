@@ -13,7 +13,7 @@ public struct AccountSettings: Codable, Equatable, Sendable {
     /// in the answer, so it names the same window after a restart, and an id
     /// stays here while a reading lacks that window.
     public var offModelLimits: [String]
-    /// "다른 Mac에서 로그인 받기" (Login Sync, ADR 0006): this Codex login comes
+    /// "Receive login from other Macs" (Login Sync, ADR 0006): this Codex login comes
     /// from another Mac, which renews it; this Mac renews it only when that
     /// Mac has not, being off.
     public var receivesLogin: Bool
@@ -70,24 +70,24 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// The app has put itself in the login items once (or the user has set the
     /// switch), so a later launch leaves the user's choice alone.
     public var launchAtLoginSet: Bool
-    /// Folders added with "기존 폴더 추가…", as picked. One that has lost its
+    /// Folders added with "Add Existing Folder…", as picked. One that has lost its
     /// login stays here (not an Account) until the user takes it off the list.
     public var addedFolders: [String]
     /// What of the stored `addedFolders` does not read as folder paths (a hand
     /// edit gone wrong), as it was. A save writes it back, so the list counts as
     /// not known whole (`SettingsStore.mayNotKnowAddedFolders`) until the user
-    /// puts it right: a copy's fingerprint is not forgotten meanwhile (spec 4.14).
+    /// puts it right: a copy's fingerprint is not forgotten meanwhile.
     var unreadAddedFolders: UnreadAddedFolders?
-    /// Real paths of folders taken off the list with "계정 제거" while they
-    /// stay on disk: discovery skips them under any name (spec 4.15).
+    /// Real paths of folders taken off the list with "Remove Account" while they
+    /// stay on disk: discovery skips them under any name.
     public var removedFolders: [String]
     /// What of the stored `removedFolders` does not read as paths, as it was,
     /// so a save writes it back.
     var unreadRemovedFolders: UnreadAddedFolders?
-    /// Mac Totals ("iCloud 동기화", ADR 0005). Off until the user turns it on:
+    /// Mac Totals ("iCloud Sync", ADR 0005). Off until the user turns it on:
     /// while off, nothing touches iCloud Drive.
     public var macTotals: Bool
-    /// Login Sync ("Codex 로그인 공유", ADR 0006). Off until the user turns it on,
+    /// Login Sync ("Share Codex login", ADR 0006). Off until the user turns it on,
     /// and at work only while `macTotals` is on too: it goes through the same
     /// iCloud Drive folder.
     public var codexLoginSync: Bool
@@ -243,19 +243,19 @@ enum KeptJSON: Codable, Equatable, Sendable {
     }
 }
 
-/// The settings screen's display section (spec 4.15): two menus, how shares
+/// The settings screen's display section: two menus, how shares
 /// and Resets are written everywhere (menu bar, Window rows, VoiceOver), and
 /// the switches, each item of the Usage Panel the user can leave out of every
 /// Account. Switches are on by default and one missing from the file is on; a
 /// menu value missing or not known is its default. Model-Scoped Windows are
 /// switched per Account (`AccountSettings.offModelLimits`) and Reset Credits
-/// always show, so an older file's `modelLimits` and `resetCredits` are not
+/// always show, so a file's `modelLimits` and `resetCredits` keys are not
 /// read.
-/// Session, Weekly and length Windows have no switch and always show. An older
-/// file's `limits` key is not a coding key, so it is ignored, not an error.
+/// Session, Weekly and length Windows have no switch and always show. A
+/// `limits` key in the file is not a coding key, so it is ignored, not an error.
 public struct PanelDisplay: Codable, Equatable, Sendable {
-    public static let usageShownTitle = "사용량 표시"
-    public static let resetTimesTitle = "재설정 시각"
+    public static var usageShownTitle: String { localized("사용량 표시", en: "Show usage as") }
+    public static var resetTimesTitle: String { localized("재설정 시각", en: "Reset times") }
 
     public var tokenTable: Bool
     public var chart: Bool
@@ -285,21 +285,25 @@ public struct PanelDisplay: Codable, Equatable, Sendable {
         )
     }
 
+    /// `id` is the switch's coding key, the same in every language; `title`
+    /// is what the row says.
     public struct Item: Identifiable, Sendable {
-        public var id: String { title }
+        public let id: String
         public let title: String
         public let keyPath: WritableKeyPath<PanelDisplay, Bool> & Sendable
     }
 
     /// The display section's switches, in its order.
-    public static let items: [Item] = [
-        Item(title: "토큰 · API 환산 금액", keyPath: \.tokenTable),
-        Item(title: "그래프", keyPath: \.chart),
-        Item(title: "계정 이메일", keyPath: \.email),
-    ]
+    public static var items: [Item] {
+        [
+            Item(id: CodingKeys.tokenTable.rawValue, title: localized("토큰 · API 환산 금액", en: "Tokens · API-equivalent cost"), keyPath: \.tokenTable),
+            Item(id: CodingKeys.chart.rawValue, title: localized("그래프", en: "Chart"), keyPath: \.chart),
+            Item(id: CodingKeys.email.rawValue, title: localized("계정 이메일", en: "Account email"), keyPath: \.email),
+        ]
+    }
 }
 
-/// "사용량 표시": whether shares are written as what is left or what is
+/// "Show usage as": whether shares are written as what is left or what is
 /// used. The colour step always follows the share left.
 public enum UsageShown: String, Codable, CaseIterable, Sendable, Identifiable {
     case left
@@ -308,22 +312,22 @@ public enum UsageShown: String, Codable, CaseIterable, Sendable, Identifiable {
     public var id: String { rawValue }
 }
 
-/// "재설정 시각": how every Window's Reset is written (`ResetFormat`).
+/// "Reset times": how every Window's Reset is written (`ResetFormat`).
 public enum ResetTimes: String, Codable, CaseIterable, Sendable, Identifiable {
     /// The Session Window counts down, the others show weekday and time.
     case automatic
     /// Every Window counts down.
     case timeLeft
-    /// Every Window shows its local time, "오늘 15:30" for today.
+    /// Every Window shows its local time, "Today 15:30" for today.
     case clockTime
 
     public var id: String { rawValue }
 
     public var label: String {
         switch self {
-        case .automatic: "자동"
-        case .timeLeft: "남은 시간"
-        case .clockTime: "정확한 시각"
+        case .automatic: localized("자동", en: "Automatic")
+        case .timeLeft: localized("남은 시간", en: "Time left")
+        case .clockTime: localized("정확한 시각", en: "Clock time")
         }
     }
 }
@@ -533,7 +537,7 @@ extension AppSettings {
         accounts[id, default: AccountSettings()].isHidden = !shown
     }
 
-    /// A "모델별 한도" switch of one Account screen, by the window's id.
+    /// A "Model limits" switch of one Account screen, by the window's id.
     public mutating func setModelLimit(_ windowID: String, on: Bool, for id: String) {
         var off = Set(accounts[id]?.offModelLimits ?? [])
         if on { off.remove(windowID) } else { off.insert(windowID) }
@@ -558,7 +562,7 @@ public protocol LoginItem: Sendable {
     func setEnabled(_ on: Bool) throws
 }
 
-/// "로그인 시 실행": on from the first launch, then whatever the user chose.
+/// "Launch at login": on from the first launch, then whatever the user chose.
 public enum LaunchAtLogin {
     /// Turns the login item on unless that was done (or the user chose) before.
     /// A registration the system refuses is tried again at the next launch.
@@ -581,25 +585,27 @@ public enum LaunchAtLogin {
 
 // MARK: - The settings screens
 
-/// What the settings screen and each Account screen show (spec 4.15). The app
+/// What the settings screen and each Account screen show. The app
 /// draws them inside the Usage Panel and computes nothing; each change goes
 /// through `SettingsStore.update` and then `UsageEngine.settingsChanged()`.
 public struct SettingsModel: Equatable, Sendable {
-    public static let title = "설정"
-    public static let sectionTitles = (accounts: "계정", display: "표시", general: "일반")
-    public static let noAccounts = "계정을 찾지 못했어요."
-    public static let displayNote = "모든 계정에 똑같이 적용돼요."
+    public static var title: String { localized("설정", en: "Settings") }
+    public static var sectionTitles: (accounts: String, display: String, general: String) {
+        (accounts: localized("계정", en: "Accounts"), display: localized("표시", en: "Display"), general: localized("일반", en: "General"))
+    }
+    public static var noAccounts: String { localized("계정을 찾지 못했어요.", en: "No accounts found.") }
+    public static var displayNote: String { localized("모든 계정에 똑같이 적용돼요.", en: "Applies to every account.") }
     /// The button under the Account list, and the title of the screen it opens.
-    public static let addAccountTitle = "계정 추가"
-    public static let newAccountTitle = "새 계정 로그인"
-    public static let addFolderTitle = "기존 폴더 추가…"
+    public static var addAccountTitle: String { localized("계정 추가", en: "Add Account") }
+    public static var newAccountTitle: String { localized("새 계정 로그인", en: "Sign In to a New Account") }
+    public static var addFolderTitle: String { localized("기존 폴더 추가…", en: "Add Existing Folder…") }
 
     public var general: SettingsGeneral
     /// In the user's order, hidden ones included.
     public var accounts: [SettingsAccountRow]
     public var display: PanelDisplay
 
-    /// `now` ages the Other Macs in the "iCloud 동기화" list.
+    /// `now` ages the Other Macs in the "iCloud Sync" list.
     public init(snapshot: Snapshot, settings: AppSettings, launchAtLogin: Bool, version: String, homeDirectory: String, now: Date) {
         general = SettingsGeneral(launchAtLogin: launchAtLogin, version: version, macTotals: settings.macTotals, macTotalsState: snapshot.macTotals,
                                   loginSync: settings.codexLoginSync, loginSyncState: snapshot.loginSync, now: now)
@@ -627,12 +633,14 @@ public struct SettingsModel: Equatable, Sendable {
 }
 
 public struct SettingsGeneral: Equatable, Sendable {
-    public let launchAtLoginTitle = "로그인 시 실행"
+    public var launchAtLoginTitle: String { localized("로그인 시 실행", en: "Launch at login") }
     public var launchAtLogin: Bool
-    public let refreshTitle = "새로 고침"
-    /// Fixed: the engine refreshes every five minutes.
-    public let refreshText = "5분마다"
-    public let versionTitle = "버전"
+    public var refreshTitle: String { localized("새로 고침", en: "Refresh") }
+    public var refreshText: String {
+        let minutes = Int(RefreshScheduler.interval / 60)
+        return localized("\(minutes)분마다", en: minutes == 1 ? "Every minute" : "Every \(minutes) minutes")
+    }
+    public var versionTitle: String { localized("버전", en: "Version") }
     public var versionText: String
     public var macTotals: SettingsMacTotals
     public var loginSync: SettingsLoginSync
@@ -646,19 +654,21 @@ public struct SettingsGeneral: Equatable, Sendable {
     }
 }
 
-/// "iCloud 동기화" in the general section (ADR 0005): a switch, a line under it,
+/// "iCloud Sync" in the general section (ADR 0005): a switch, a line under it,
 /// and the confirmation turning it on asks for first, since that is when macOS
 /// asks for iCloud Drive and a denial may not be undone.
 public struct SettingsMacTotals: Equatable, Sendable {
-    public static let title = PanelMacTotalsLine.title
-    public static let confirmText = "macOS가 iCloud Drive 접근을 물으면 허용을 눌러 주세요. 거절하면 되돌리지 못할 수 있어요."
+    public static var title: String { PanelMacTotalsLine.title }
+    public static var confirmText: String { localized("macOS가 iCloud Drive 접근을 물으면 허용을 눌러 주세요. 거절하면 되돌리지 못할 수 있어요.", en: "When macOS asks for iCloud Drive access, click Allow. Denying it may not be reversible.") }
     /// What goes to iCloud Drive and what never does, a line each.
-    public static let confirmDetails = [
-        "올리는 것: 토큰 수, Mac 이름·앱 버전·노트북 여부",
-        "올리지 않는 것: 로그인 정보, 이메일, 프롬프트, 경로",
-    ]
-    public static let confirmTitle = "켜기"
-    public static let cancelTitle = "취소"
+    public static var confirmDetails: [String] {
+        [
+            localized("올리는 것: 토큰 수, Mac 이름·앱 버전·노트북 여부", en: "Uploaded: token counts, Mac name, app version, whether it's a laptop"),
+            localized("올리지 않는 것: 로그인 정보, 이메일, 프롬프트, 경로", en: "Never uploaded: logins, emails, prompts, paths"),
+        ]
+    }
+    public static var confirmTitle: String { localized("켜기", en: "Turn On") }
+    public static var cancelTitle: String { localized("취소", en: "Cancel") }
 
     public var isOn: Bool
     /// Under the switch: what keeps Macs out while on (iCloud Drive off, access
@@ -680,7 +690,7 @@ public struct SettingsMacTotals: Equatable, Sendable {
         var warning = true
         switch state?.status ?? .checking {
         case .checking:
-            note = "iCloud Drive를 확인하는 중…"
+            note = localized("iCloud Drive를 확인하는 중…", en: "Checking iCloud Drive…")
             warning = false
         case .ready:
             // The list says it all, this Mac alone included.
@@ -690,39 +700,41 @@ public struct SettingsMacTotals: Equatable, Sendable {
                 devices = (state.thisMac.map { [SettingsMacDevice(thisMac: $0)] } ?? []) + state.others.map { SettingsMacDevice($0, now: now) }
             }
         case .iCloudDriveOff:
-            note = "이 Mac에서 iCloud Drive가 꺼져 있어요. 시스템 설정 > Apple 계정 > iCloud에서 켜세요."
+            note = localized("이 Mac에서 iCloud Drive가 꺼져 있어요. 시스템 설정 > Apple 계정 > iCloud에서 켜세요.",
+                             en: "iCloud Drive is off on this Mac. Turn it on in System Settings > Apple Account > iCloud.")
         case .accessDenied:
-            note = "iCloud Drive 접근이 거부됐어요. 시스템 설정 > 개인정보 보호 및 보안 > 파일 및 폴더에서 허용할 수 있는지 확인하세요."
+            note = localized("iCloud Drive 접근이 거부됐어요. 시스템 설정 > 개인정보 보호 및 보안 > 파일 및 폴더에서 허용할 수 있는지 확인하세요.",
+                             en: "iCloud Drive access was denied. Check whether you can allow it in System Settings > Privacy & Security > Files and Folders.")
         case .noMacID:
-            note = "이 Mac을 알아보지 못해 합산하지 않아요."
+            note = localized("이 Mac을 알아보지 못해 합산하지 않아요.", en: "Couldn't identify this Mac, so nothing is added up.")
         case .failed:
-            note = "iCloud Drive를 읽지 못했어요. 다음 새로 고침 때 다시 해요."
+            note = localized("iCloud Drive를 읽지 못했어요. 다음 새로 고침 때 다시 해요.", en: "Couldn't read iCloud Drive. Will retry at the next refresh.")
         }
         if state?.writeFailed == true {
-            note = [note, "이 Mac 값을 올리지 못했어요."].compactMap { $0 }.joined(separator: " ")
+            note = [note, localized("이 Mac 값을 올리지 못했어요.", en: "Couldn't upload this Mac's values.")].compactMap { $0 }.joined(separator: " ")
             warning = true
         }
         isWarning = warning
     }
 }
 
-/// A Mac in the list under "iCloud 동기화".
+/// A Mac in the list under "iCloud Sync".
 public struct SettingsMacDevice: Equatable, Sendable, Identifiable {
-    public static let thisMacTag = "이 Mac"
+    public static var thisMacTag: String { localized("이 Mac", en: "This Mac") }
 
     public var id: String
     public var name: String
     public var isThisMac: Bool
     /// Picks the icon; nil for a Mac whose app does not write it yet.
     public var kind: MacKind?
-    /// "AI Usage Bar 0.3.0 · 4분 전 업데이트", or why its values are not read ("내려받는 중").
+    /// "AI Usage Bar 0.3.0 · Updated 4m ago", or why its values are not read ("Downloading").
     public var detail: String
     public var isWarning: Bool
-    /// "MacBook Air, 이 Mac, AI Usage Bar 0.3.0, 지금 사용 중"
+    /// "MacBook Air, This Mac, AI Usage Bar 0.3.0, In use now"
     public var accessibilityLabel: String
 
     init(thisMac mac: MacTotalsMac) {
-        self.init(id: mac.id, name: mac.name, isThisMac: true, kind: mac.kind, parts: Self.version(mac.appVersion) + ["지금 사용 중"], isWarning: false)
+        self.init(id: mac.id, name: mac.name, isThisMac: true, kind: mac.kind, parts: Self.version(mac.appVersion) + [localized("지금 사용 중", en: "In use now")], isWarning: false)
     }
 
     init(_ other: OtherMac, now: Date) {
@@ -730,9 +742,10 @@ public struct SettingsMacDevice: Equatable, Sendable, Identifiable {
         if let problem = other.problemText {
             parts = [problem]
         } else if let ledger = other.ledger {
-            parts = Self.version(ledger.appVersion) + [OtherMac.ageText(now.timeIntervalSince(ledger.writtenAt)) + " 업데이트"]
+            let age = OtherMac.ageText(now.timeIntervalSince(ledger.writtenAt))
+            parts = Self.version(ledger.appVersion) + [localized(age + " 업데이트", en: "Updated " + age)]
         } else {
-            parts = ["읽지 못함"]
+            parts = [localized("읽지 못함", en: "Unreadable")]
         }
         self.init(id: other.id, name: other.shownName, isThisMac: false, kind: other.ledger?.kind, parts: parts, isWarning: other.problem != nil || other.ledger == nil)
     }
@@ -754,12 +767,12 @@ public struct SettingsMacDevice: Equatable, Sendable, Identifiable {
 
 /// One Account in the settings screen's list, and what its Account screen shows.
 public struct SettingsAccountRow: Equatable, Sendable, Identifiable {
-    public static let copyWarningText = "다른 계정의 로그인을 복사한 폴더예요. 이 계정은 로그인을 갱신하지 않아요."
-    public static let reloginTitle = "다시 로그인"
-    public static let showTitle = "보이기"
-    public static let modelLimitsTitle = "모델별 한도"
-    public static let hiddenTagText = "숨김"
-    public static let copyTagText = "사본"
+    public static var copyWarningText: String { localized("다른 계정의 로그인을 복사한 폴더예요. 이 계정은 로그인을 갱신하지 않아요.", en: "This folder holds a copy of another account's login. This account won't renew it.") }
+    public static var reloginTitle: String { localized("다시 로그인", en: "Sign In Again") }
+    public static var showTitle: String { localized("보이기", en: "Show") }
+    public static var modelLimitsTitle: String { localized("모델별 한도", en: "Model limits") }
+    public static var hiddenTagText: String { localized("숨김", en: "Hidden") }
+    public static var copyTagText: String { localized("사본", en: "Copy") }
 
     public var id: String
     public var provider: Provider
@@ -770,20 +783,20 @@ public struct SettingsAccountRow: Equatable, Sendable, Identifiable {
     public var subtitle: String
     /// The switch: off for a Hidden Account.
     public var isShown: Bool
-    /// "숨김" on a Hidden Account's row, which is also drawn dimmed.
+    /// "Hidden" on a Hidden Account's row, which is also drawn dimmed.
     public var hiddenTag: String? { isShown ? nil : Self.hiddenTagText }
-    /// "로그인 만료" with an orange triangle; the Account screen adds "다시 로그인".
+    /// "Login expired" with an orange triangle; the Account screen adds "Sign In Again".
     public var status: String?
     public var offersRelogin: Bool { status != nil }
-    /// "직접 추가" beside the name of a folder added by hand.
+    /// "Added manually" beside the name of a folder added by hand.
     public var addedTag: String?
     public var isAdded: Bool { addedTag != nil }
-    /// On the Account screen of a copy (spec 4.2).
+    /// On the Account screen of a copy.
     public var copyWarning: String?
-    /// "사본" on a copy's row.
+    /// "Copy" on a copy's row.
     public var copyTag: String? { copyWarning == nil ? nil : Self.copyTagText }
     public var info: SettingsAccountInfo
-    /// "다른 Mac" on a Codex Account's screen while Login Sync is at work.
+    /// "Other Macs" on a Codex Account's screen while Login Sync is at work.
     public var loginSync: SettingsAccountLoginSync?
     /// One switch per Model-Scoped Window in the Account's last reading, in its
     /// order; empty (and no group) for an Account without one.
@@ -792,11 +805,15 @@ public struct SettingsAccountRow: Equatable, Sendable, Identifiable {
     /// when another Account wears the same name.
     public var spokenName: String
     /// VoiceOver names: the row itself (it opens the Account screen), its ≡
-    /// handle, the show switch and "다시 로그인".
-    public var openName: String { spokenName + " 계정 설정" }
-    public var handleName: String { spokenName + " 순서 바꾸기" }
-    public var showSwitchName: String { spokenName + " 보이기" }
-    public var reloginName: String { spokenName + " 다시 로그인" }
+    /// handle, the show switch and "Sign In Again".
+    public var openName: String { localized(spokenName + " 계정 설정", en: spokenName + " account settings") }
+    public var handleName: String { localized(spokenName + " 순서 바꾸기", en: "Reorder " + spokenName) }
+    public var showSwitchName: String { localized(spokenName + " 보이기", en: "Show " + spokenName) }
+    public var reloginName: String { localized(spokenName + " 다시 로그인", en: "Sign in to " + spokenName + " again") }
+
+    static func badgeWarning(_ badge: String) -> String {
+        localized("같은 서비스에 배지 \(badge)인 계정이 또 있어요.", en: "Another account of this service also uses badge \(badge).")
+    }
 
     init(account: AccountSnapshot, typedName: String?, badgeShared: Bool, isAdded: Bool, offModelLimits: Set<String>, homeDirectory: String, spokenName: String) {
         self.spokenName = spokenName
@@ -806,9 +823,9 @@ public struct SettingsAccountRow: Equatable, Sendable, Identifiable {
         name = account.name
         email = account.email
         isShown = !account.isHidden
-        status = account.problem == .loginExpired ? "로그인 만료" : nil
+        status = account.problem == .loginExpired ? localized("로그인 만료", en: "Login expired") : nil
         copyWarning = account.isCopy ? Self.copyWarningText : nil
-        addedTag = isAdded ? "직접 추가" : nil
+        addedTag = isAdded ? localized("직접 추가", en: "Added manually") : nil
         let folder = (account.home as NSString).lastPathComponent
         let path = account.home.hasPrefix(homeDirectory + "/") ? "~" + account.home.dropFirst(homeDirectory.count) : account.home
         subtitle = account.email ?? path
@@ -817,7 +834,7 @@ public struct SettingsAccountRow: Equatable, Sendable, Identifiable {
             namePlaceholder: folder.hasPrefix(".") ? String(folder.dropFirst()) : folder,
             badge: account.badge ?? "",
             folder: path,
-            badgeWarning: badgeShared ? "같은 서비스에 배지 \(account.badge ?? "")인 계정이 또 있어요." : nil,
+            badgeWarning: badgeShared ? Self.badgeWarning(account.badge ?? "") : nil,
             canRemove: !account.isDefault
         )
         var seen = Set<String>()
@@ -825,12 +842,12 @@ public struct SettingsAccountRow: Equatable, Sendable, Identifiable {
             .filter { $0.id.hasPrefix(UsageWindow.modelScopedID("")) && seen.insert($0.id).inserted }
             .map { window in
                 let title = window.label.isEmpty ? String(window.id.dropFirst(UsageWindow.modelScopedID("").count)) : window.label
-                return SettingsModelLimit(id: window.id, title: title, isOn: !offModelLimits.contains(window.id), switchName: spokenName + " " + title + " 한도")
+                return SettingsModelLimit(id: window.id, title: title, isOn: !offModelLimits.contains(window.id), switchName: localized(spokenName + " " + title + " 한도", en: spokenName + " " + title + " limit"))
             }
     }
 }
 
-/// One "모델별 한도" switch of an Account screen.
+/// One "Model limits" switch of an Account screen.
 public struct SettingsModelLimit: Equatable, Sendable, Identifiable {
     /// The window's id, the key it is saved under.
     public var id: String
@@ -842,10 +859,10 @@ public struct SettingsModelLimit: Equatable, Sendable, Identifiable {
 
 /// The editable part of an Account screen.
 public struct SettingsAccountInfo: Equatable, Sendable {
-    public static let nameTitle = "이름"
-    public static let badgeTitle = "배지"
-    public static let badgeHelp = "한 글자, 비우면 배지 없음"
-    public static let folderTitle = "폴더"
+    public static var nameTitle: String { localized("이름", en: "Name") }
+    public static var badgeTitle: String { localized("배지", en: "Badge") }
+    public static var badgeHelp: String { localized("한 글자, 비우면 배지 없음", en: "One letter; leave empty for none") }
+    public static var folderTitle: String { localized("폴더", en: "Folder") }
 
     /// What the user typed; blank shows `namePlaceholder`, the folder name.
     public var name: String
@@ -854,7 +871,7 @@ public struct SettingsAccountInfo: Equatable, Sendable {
     /// "~/.claude-sub", read only.
     public var folder: String
     public var badgeWarning: String?
-    /// Every Account but the two Default Accounts can be taken off the list
-    /// (spec 4.15); `AccountRemoval.mayRemove` also keeps one logging in.
+    /// Every Account but the two Default Accounts can be taken off the list;
+    /// `AccountRemoval.mayRemove` also keeps one logging in.
     public var canRemove: Bool = false
 }
