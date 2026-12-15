@@ -75,27 +75,27 @@ Every folder directly in your home named `.claude`, `.claude-<name>`, `.codex` o
 
 ### Adding an account
 
-**Settings → Add Account**: pick Claude or Codex, pick a name (prefilled with the next free number), then "계속" (continue) creates `~/.claude-<name>` or `~/.codex-<name>` and runs `claude auth login` or `codex login` in it.
+**Settings → Add Account**: pick Claude or Codex, pick a name (prefilled with the next free number), then "Continue" creates `~/.claude-<name>` or `~/.codex-<name>` and runs `claude auth login` or `codex login` in it.
 
-- **Claude** ends on a page with a code: paste it into "코드". The code is never logged or saved.
-- **Codex** gets the browser's answer by itself. "기기 코드로 로그인" (`codex login --device-auth`) lets you enter a one-time code on another device within 15 minutes.
+- **Claude** ends on a page with a code: paste it into "Code". The code is never logged or saved.
+- **Codex** gets the browser's answer by itself. "Sign In with Device Code" (`codex login --device-auth`) lets you enter a one-time code on another device within 15 minutes.
 
 The login keeps running up to 15 minutes after the panel closes; the X cancels it. The new folder gets the same shared links (settings, skills, plugins and so on) as your first secondary account of that service, or a built-in list. Claude user MCP servers are not copied. If the login fails, the folder goes to the Trash, never deleted, and stays put when the app cannot tell it is safe to move.
 
 ### Signing back in
 
-"Sign In Again" is on an expired account's warning line and its account screen. Nothing runs until you press "브라우저로 로그인" (log in with browser) or "기기 코드로 로그인", because `codex login` clears the folder's login as soon as it starts.
+"Sign In Again" is on an expired account's warning line and its account screen. Nothing runs until you press "Sign In with Browser" or "Sign In with Device Code", because `codex login` clears the folder's login as soon as it starts.
 
 ### Removing an account
 
-"Remove Account" is on every account but the two defaults, and asks first; the card says in one line what will happen. "제거" (remove) signs the folder out with `claude auth logout` or `codex logout`, checks that no login is left, moves the folder to the Trash, and forgets the account. The folder is never deleted: put back from the Trash, it is signed out. The account's tokens leave the token table and chart at once.
+"Remove Account" is on every account but the two defaults, and asks first; the card says in one line what will happen. "Remove" signs the folder out with `claude auth logout` or `codex logout`, checks that no login is left, moves the folder to the Trash, and forgets the account. The folder is never deleted: put back from the Trash, it is signed out. The account's tokens leave the token table and chart at once.
 
 - **Folders that stay.** A linked folder, one outside your home, or one holding a default account's folder or the app's state never goes to the Trash. It is signed out and stays where it is.
 - **Copies are not signed out**, since signing one out can end the other account's login too (`codex logout` tries to revoke the token on the server). The folder goes to the Trash, or stays when it may not be moved, with its login still valid. An account the app cannot confirm is not a copy is treated as one, for example while it cannot read another login of the same service; the card then says it will not sign out.
-- **A failed sign-out changes nothing.** No CLI found, the CLI still running after 30 seconds, an exit code other than 0, or a login still there afterwards: the card shows "로그아웃하지 못했어요" (could not sign out) and offers "Remove Without Signing Out". That moves the folder to the Trash with its login left as it is (a Claude Keychain item stays) and asks nothing more.
+- **A failed sign-out changes nothing.** No CLI found, the CLI still running after 30 seconds, an exit code other than 0, or a login still there afterwards: the card shows "Couldn't sign out" and offers "Remove Without Signing Out". That moves the folder to the Trash with its login left as it is (a Claude Keychain item stays) and asks nothing more.
 - **Token refreshes wait.** No token refresh starts for the account while it is removed. One already running is waited for until the latest it could still stop, plus two seconds; past that the sign-out fails as above.
-- **Signed out but not moved.** If the Trash fails after a sign-out, the app says so ("로그아웃은 됐지만 휴지통으로 옮기지 못했어요") and still forgets the account. The folder stays, with no login, so it is not listed again.
-- **Leftover logins are cleared.** A Claude login can be left in the Keychain with no folder, by an account removed with an older version, removed without signing out, or removed as a copy. A new Claude account under that name signs it out first ("이전 로그인을 정리하는 중…", clearing the previous login). If that fails, the login does not start ("이전 로그인을 지우지 못했어요", could not clear the previous login), and the folder the sign-out made goes to the Trash if no login file is in it.
+- **Signed out but not moved.** If the Trash fails after a sign-out, the app says so ("Signed out, but couldn't move it to the Trash") and still forgets the account. The folder stays, with no login, so it is not listed again.
+- **Leftover logins are cleared.** A Claude login can be left in the Keychain with no folder, by an account removed with an older version, removed without signing out, or removed as a copy. A new Claude account under that name signs it out first ("Clearing the previous login…"). If that fails, the login does not start ("Couldn't clear the previous login"), and the folder the sign-out made goes to the Trash if no login file is in it.
 
 ## Reset credits
 
@@ -123,8 +123,8 @@ The app only **shows** reset credits, never spends them. Each account ends with 
 
 Copying `auth.json` to another Mac makes both Macs hold one refresh token. Codex spends it on every renewal, so the Mac that renews second presents a spent token and the server can end the login for both. "Share Codex login" (settings, General, under "iCloud Sync") keeps such a copy in step. It is **off by default** and works only while "iCloud Sync" is on. Design: [ADR 0006](docs/adr/0006-codex-login-sync-through-icloud-drive.md).
 
-1. Turn it on on the Mac where you run `codex login` and press "새 키 만들기" (new key). The key goes to the clipboard.
-2. On the other Mac, copy the key there, turn it on and press "붙여넣은 키 쓰기" (use pasted key). Then open the Codex account's screen and turn on "Receive login from other Macs".
+1. Turn it on on the Mac where you run `codex login` and press "Make New Key". The key goes to the clipboard.
+2. On the other Mac, copy the key there, turn it on and press "Use Pasted Key". Then open the Codex account's screen and turn on "Receive login from other Macs".
 
 - **The Mac where you sign in renews at 5 days left,** and the other Mac takes the new login within a round or two of iCloud bringing it. A receiving Mac renews by itself only at 2 days left, when the other Mac has not (it is off). Early renewal waits for an hour of rounds after a launch or a sleep, so a Mac never acts on old files.
 - **A Mac behind never renews.** Its token is spent; it waits for the new login, and its account screen says so.
@@ -173,7 +173,7 @@ Copying `auth.json` to another Mac makes both Macs hold one refresh token. Codex
 - **Folders that stay can't be added back at once.** A folder kept out of the Trash is left signed out, and "Add Existing Folder…" refuses it until you sign in there with the CLI.
 - **Shared Codex settings.** With an Amazon Bedrock setting, `codex logout` edits the account's `config.toml`. If that file is a shared link, other Codex accounts' settings change too.
 - **Removal with the panel closed.** A removal goes on to the end if the panel closes, but its result line is not shown (it is logged).
-- **Settings that fail to save.** If saving fails after the folder went to the Trash, the card shows "설정을 저장하지 못했어요", and the old name and badge may stay with a new account made under the same name.
+- **Settings that fail to save.** If saving fails after the folder went to the Trash, the card shows "Couldn't save settings", and the old name and badge may stay with a new account made under the same name.
 - **A removed account's shared logs move.** Its sessions in a log folder shared with another account now count for the account that owns that folder (usually `~/.claude`).
 - **Copies across a restart.** If the app cannot write its state folder when it finds a copy, and quits before it can, it may refresh that copy's old token after a restart.
 - **A full menu bar** can hide the item.
