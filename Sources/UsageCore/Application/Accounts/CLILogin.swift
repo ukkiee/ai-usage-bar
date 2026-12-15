@@ -1,7 +1,7 @@
 import Foundation
 
 /// Writes the codes the screen sent beside the login's reading loop, one at a
-/// time: a CLI that reads no input must not hold up 취소 or the time limit.
+/// time: a CLI that reads no input must not hold up Cancel or the time limit.
 private final class InputWriter: @unchecked Sendable {
     private let session: any TerminalSession
     private let lock = NSLock()
@@ -126,18 +126,18 @@ public enum CLILoginOutcome: Equatable, Sendable {
     /// Exit code 0 and a login in the folder.
     case loggedIn
     case cancelled
-    /// No `claude`/`codex` where the search looks (spec 4.3).
+    /// No `claude`/`codex` where the search looks.
     case commandMissing
     /// What the sheet shows.
     case failed(String)
 }
 
-/// Logs an Account in with its Provider's own CLI on a pseudo-terminal
-/// (spec 4.10): `claude auth login` or `codex login`, with the Account's folder
+/// Logs an Account in with its Provider's own CLI on a pseudo-terminal:
+/// `claude auth login` or `codex login`, with the Account's folder
 /// as `CLAUDE_CONFIG_DIR`/`CODEX_HOME` unless it is the Default Account. The
 /// CLI writes the login; the app only checks that one is there (ADR 0001).
 public struct CLILogin: Sendable {
-    /// Long enough for a browser sign-in with a second factor; the sheet's 취소
+    /// Long enough for a browser sign-in with a second factor; the sheet's Cancel
     /// ends it sooner.
     public static let deadline: TimeInterval = 15 * 60
     static let poll: Double = 0.25
@@ -145,11 +145,11 @@ public struct CLILogin: Sendable {
     static let exitWait: Double = 5
 
     /// Exit code 0 but no login in the folder.
-    public static let noClaudeLogin = "로그인 정보가 저장되지 않았어요"
-    public static let timedOut = "시간이 초과돼 로그인을 중단했어요"
+    public static var noClaudeLogin: String { localized("로그인 정보가 저장되지 않았어요", en: "No login was saved") }
+    public static var timedOut: String { localized("시간이 초과돼 로그인을 중단했어요", en: "Sign-in timed out and was stopped") }
     /// Codex may be set to keep its login in the system keyring, where this app
     /// cannot read it (it reads only `auth.json`).
-    public static let noCodexAuthFile = "auth.json이 만들어지지 않았어요. Codex가 로그인 정보를 키체인에 두도록 설정돼 있으면 이 앱에서 인식할 수 없어요."
+    public static var noCodexAuthFile: String { localized("auth.json이 만들어지지 않았어요. Codex가 로그인 정보를 키체인에 두도록 설정돼 있으면 이 앱에서 인식할 수 없어요.", en: "auth.json wasn't created. If Codex is set to keep logins in the Keychain, this app can't read them.") }
 
     let environment: Environment
 
@@ -158,8 +158,8 @@ public struct CLILogin: Sendable {
     }
 
     /// The first `claude` or `codex` in ~/.local/bin, then PATH, then the two
-    /// Homebrew prefixes: the order Delegated Refresh looks for `claude` in
-    /// (spec 4.3). A login item gets no shell PATH.
+    /// Homebrew prefixes: the order Delegated Refresh looks for `claude` in.
+    /// A login item gets no shell PATH.
     public func findCommand(_ provider: Provider) -> String? {
         searchPath.lazy.map { $0 + "/" + provider.rawValue }.first { environment.files.isExecutableFile(atPath: $0) }
     }
@@ -204,7 +204,7 @@ public struct CLILogin: Sendable {
     }
 
     /// `run` for a new Account's flow, or with `newAccount` false for
-    /// "다시 로그인"'s runs (`ReloginRuns`). `mayStart` is asked last, with
+    /// "Sign In Again"'s runs (`ReloginRuns`). `mayStart` is asked last, with
     /// nothing awaited between it and the CLI's start: a refusal starts no CLI
     /// and ends the run as `.failed` with it.
     func run(_ provider: Provider, home: String, method: LoginMethod, newAccount: Bool = true,
@@ -257,7 +257,7 @@ public struct CLILogin: Sendable {
             session = try environment.terminals.start(request(provider, home: home, command: command, method: method))
         } catch {
             environment.log.log("\(provider.rawValue) \(home): login could not start (\(error))")
-            return .failed(provider.rawValue + "를 실행하지 못했어요")
+            return .failed(localized(provider.rawValue + "를 실행하지 못했어요", en: "Couldn't run " + provider.rawValue))
         }
         record.session = session
         // Its stop takes it off the list.
@@ -290,7 +290,7 @@ public struct CLILogin: Sendable {
             if let conversation { writer.write({ conversation.takeInput() }, written: { conversation.written() }) }
         }
         // A CLI can close its terminal and keep running: the wait for its exit
-        // code stays within what the limit has left, and 취소 still ends it.
+        // code stays within what the limit has left, and Cancel still ends it.
         let left = Self.deadline - (environment.clock.uptime() - start)
         let status = await (session as? any TerminalExitStatus)?.exitStatus(within: min(Self.exitWait, max(left, 0)))
         record.exitStatus = status
@@ -332,7 +332,7 @@ public struct CLILogin: Sendable {
             if progress.deviceCodeRefused { return LoginScreen.deviceCodeUnavailable }
             if progress.deviceCodeTimedOut { return timedOut }
         }
-        return "로그인하지 못했어요" + (status.map { " (종료 코드 \($0))" } ?? "")
+        return localized("로그인하지 못했어요", en: "Couldn't sign in") + (status.map { localized(" (종료 코드 \($0))", en: " (exit code \($0))") } ?? "")
     }
 
     /// `work`'s result, or nil as soon as the task is cancelled; the work then
@@ -351,7 +351,7 @@ public struct CLILogin: Sendable {
 
     /// Only "no such file" counts as missing: an auth.json the app may not read
     /// (a folder it cannot search, a file it cannot open) is there, so the
-    /// keyring is not why there is no login (spec 4.14).
+    /// keyring is not why there is no login.
     static func isMissing(_ path: String, files: any FileSystem) -> Bool {
         do {
             _ = try files.contents(atPath: path)
@@ -731,7 +731,7 @@ public struct LoginOutputReader: Equatable, Sendable {
         byte <= 0x20 || byte == 0x7F || byte == UInt8(ascii: "\"") || byte == UInt8(ascii: "'") || byte == UInt8(ascii: "<") || byte == UInt8(ascii: ">")
     }
 
-    /// Only an https link with a host: "브라우저 열기" opens nothing else.
+    /// Only an https link with a host: "Open Browser" opens nothing else.
     /// A plain link loses the punctuation that may end the sentence around it.
     static func httpsLink(_ bytes: [UInt8], trimming: Bool = true) -> String? {
         var bytes = bytes
@@ -835,32 +835,32 @@ public final class LoginConversation: @unchecked Sendable {
     }
 }
 
-/// The login screen of a new Account and of "다시 로그인" (spec 4.10): no header,
+/// The login screen of a new Account and of "Sign In Again": no header,
 /// the logo and title, a code field for Claude only, the link buttons, and the
 /// wait for the browser.
 public struct LoginScreen: Equatable, Sendable {
-    public static let guide = "브라우저에서 계속하세요. 로그인되면 이 화면이 닫혀요."
-    public static let waitingText = "브라우저를 기다리는 중…"
-    public static let cancelName = "로그인 취소"
-    public static let codeTitle = "코드"
-    public static let codePlaceholder = "브라우저에 나온 코드"
-    public static let pasteTitle = "붙여넣기"
-    public static let copyLinkTitle = "링크 복사"
-    public static let openBrowserTitle = "브라우저 열기"
-    public static let codeAskedAgain = "코드를 받지 못했어요. 브라우저에 나온 코드를 그대로 붙여넣어 주세요."
-    public static let codeNotOneLine = "코드에 줄바꿈이 있어 보내지 않았어요. 브라우저에 나온 코드 한 줄만 붙여넣어 주세요."
-    public static let deviceCodeTitle = "기기 코드로 로그인"
-    public static let deviceCodeGuide = "다른 기기에서 아래 주소를 열고 코드를 입력하세요. 코드는 15분 동안 유효해요."
-    public static let deviceCodeAddressTitle = "주소"
-    public static let deviceCodeCodeTitle = "코드"
-    public static let deviceCodePending = "코드를 받는 중…"
-    public static let copyCodeTitle = "코드 복사"
-    public static let deviceCodeCaution = "직접 시작한 로그인일 때만 입력하세요."
-    public static let deviceCodeWaitingText = "코드 입력을 기다리는 중…"
-    public static let deviceCodeUnavailable = "이 계정은 기기 코드 로그인을 쓸 수 없어요. 브라우저로 로그인해 주세요."
+    public static var guide: String { localized("브라우저에서 계속하세요. 로그인되면 이 화면이 닫혀요.", en: "Continue in your browser. This screen closes once you're signed in.") }
+    public static var waitingText: String { localized("브라우저를 기다리는 중…", en: "Waiting for the browser…") }
+    public static var cancelName: String { localized("로그인 취소", en: "Cancel Sign-In") }
+    public static var codeTitle: String { localized("코드", en: "Code") }
+    public static var codePlaceholder: String { localized("브라우저에 나온 코드", en: "Code shown in the browser") }
+    public static var pasteTitle: String { localized("붙여넣기", en: "Paste") }
+    public static var copyLinkTitle: String { localized("링크 복사", en: "Copy Link") }
+    public static var openBrowserTitle: String { localized("브라우저 열기", en: "Open Browser") }
+    public static var codeAskedAgain: String { localized("코드를 받지 못했어요. 브라우저에 나온 코드를 그대로 붙여넣어 주세요.", en: "The code didn't arrive. Paste the code from the browser exactly.") }
+    public static var codeNotOneLine: String { localized("코드에 줄바꿈이 있어 보내지 않았어요. 브라우저에 나온 코드 한 줄만 붙여넣어 주세요.", en: "The code has a line break, so it wasn't sent. Paste only the one-line code from the browser.") }
+    public static var deviceCodeTitle: String { localized("기기 코드로 로그인", en: "Sign In with Device Code") }
+    public static var deviceCodeGuide: String { localized("다른 기기에서 아래 주소를 열고 코드를 입력하세요. 코드는 15분 동안 유효해요.", en: "On another device, open the address below and enter the code. The code is valid for 15 minutes.") }
+    public static var deviceCodeAddressTitle: String { localized("주소", en: "Address") }
+    public static var deviceCodeCodeTitle: String { localized("코드", en: "Code") }
+    public static var deviceCodePending: String { localized("코드를 받는 중…", en: "Getting the code…") }
+    public static var copyCodeTitle: String { localized("코드 복사", en: "Copy Code") }
+    public static var deviceCodeCaution: String { localized("직접 시작한 로그인일 때만 입력하세요.", en: "Enter it only if you started this sign-in yourself.") }
+    public static var deviceCodeWaitingText: String { localized("코드 입력을 기다리는 중…", en: "Waiting for the code to be entered…") }
+    public static var deviceCodeUnavailable: String { localized("이 계정은 기기 코드 로그인을 쓸 수 없어요. 브라우저로 로그인해 주세요.", en: "This account can't use device-code sign-in. Sign in with the browser.") }
 
     public var provider: Provider
-    /// "Claude에 로그인", or "<이름> 다시 로그인".
+    /// "Sign In to Claude", or "Sign In to <name> Again".
     public var title: String
     public var progress = LoginProgress()
     /// The code field's text.
@@ -872,7 +872,8 @@ public struct LoginScreen: Equatable, Sendable {
 
     public init(provider: Provider, title: String? = nil) {
         self.provider = provider
-        self.title = title ?? (provider == .claude ? "Claude" : "Codex") + "에 로그인"
+        let service = provider == .claude ? "Claude" : "Codex"
+        self.title = title ?? localized(service + "에 로그인", en: "Sign In to " + service)
     }
 
     /// A new run of the CLI: nothing read, no code, no refusal from the last run.
@@ -898,10 +899,10 @@ public struct LoginScreen: Equatable, Sendable {
     /// Codex's CLI takes no code: its local server gets the browser's answer.
     public var hasCodeField: Bool { provider == .claude }
     public var link: String? { progress.link }
-    /// "링크 복사" and "브라우저 열기" wait for the link.
+    /// "Copy Link" and "Open Browser" wait for the link.
     public var canUseLink: Bool { progress.link != nil }
     public var problem: String? { codeRefusal ?? (progress.asksCodeAgain ? Self.codeAskedAgain : nil) }
-    /// The code field and "붙여넣기" rest while a code waits for the CLI's answer.
+    /// The code field and "Paste" rest while a code waits for the CLI's answer.
     public var canSendCode: Bool { hasCodeField && !progress.waitsForAnswer }
 
     /// Sends the field's code once and empties the field. Returns whether
@@ -924,7 +925,7 @@ public struct LoginScreen: Equatable, Sendable {
         }
     }
 
-    /// "붙여넣기": the clipboard's text into the field and sent, unless a code
+    /// "Paste": the clipboard's text into the field and sent, unless a code
     /// already waits for the CLI's answer; then the field is left as it is.
     @discardableResult
     public mutating func paste(_ text: String, to conversation: LoginConversation) -> Bool {
@@ -938,7 +939,7 @@ extension CLILogin.Ended {
     /// Whether a run a switch replaced had logged in by then: it told a login,
     /// or its CLI exited 0 before the cancel was seen and a login is read from
     /// `home` now. A run cancelled before or while its CLI ran has no exit
-    /// code and did not. New Accounts and "다시 로그인" both judge here.
+    /// code and did not. New Accounts and "Sign In Again" both judge here.
     func loggedInBeforeItsSwitch(_ provider: Provider, home: String, environment: Environment) async -> Bool {
         if outcome == .loggedIn { return true }
         guard outcome == .cancelled, exitStatus == 0 else { return false }
@@ -946,11 +947,11 @@ extension CLILogin.Ended {
     }
 }
 
-/// "다시 로그인"'s runs in its Account's folder. A switch between the browser
+/// "Sign In Again"'s runs in its Account's folder. A switch between the browser
 /// and the device code lets the running one go and runs the other: the
 /// switch's CLI starts only once the run it replaced has returned, and not at
-/// all when that one had logged in by then, whose login it tells instead
-/// (spec 4.10, AC-30, AC-43). A run that had not ended is stopped and its
+/// all when that one had logged in by then, whose login it tells instead.
+/// A run that had not ended is stopped and its
 /// group ended first, as `CLILogin` does for any run in the same folder.
 public final class ReloginRuns: @unchecked Sendable {
     private let cli: CLILogin

@@ -50,51 +50,55 @@ public struct AccountCreationPlan: Equatable, Sendable {
     public var sharedFrom: String?
 }
 
-/// The new-account sheet as drawn (spec 4.10, settings-add.png).
+/// The new-account sheet as drawn.
 public struct AddAccountSheet: Equatable, Sendable {
     public enum Phase: Equatable, Sendable {
         case editing
-        /// The CLI is running: "브라우저에서 로그인을 마쳐 주세요" and 취소.
+        /// The CLI is running: "Finish signing in in your browser" and Cancel.
         case running
         /// A login left under the folder's name is being signed out before
-        /// anything is made (spec 4.8): "이전 로그인을 정리하는 중…", "계속" off.
+        /// anything is made: "Clearing the previous login…", "Continue" off.
         case clearingLeftoverLogin
         case failed(String)
     }
 
-    public static let title = "새 계정 로그인"
-    public static let providerTitle = "서비스"
-    public static let nameTitle = "이름"
-    public static let logInTitle = "브라우저로 로그인"
-    public static let cancelTitle = "취소"
-    public static let waitingText = "브라우저에서 로그인을 마쳐 주세요"
-    public static let nameRule = "이름은 영문·숫자·-·_만 쓸 수 있어요"
-    public static let alreadyLoggedIn = "이미 로그인된 폴더예요"
-    public static let notAFolder = "같은 이름의 파일이 있어요"
-    public static let folderFailed = "폴더를 만들지 못했어요"
-    public static let folderUnknown = "폴더를 확인하지 못했어요"
-    public static let planChanged = "폴더 상태가 바뀌었어요. 확인하고 다시 눌러 주세요"
+    public static var title: String { localized("새 계정 로그인", en: "Sign In to a New Account") }
+    public static var providerTitle: String { localized("서비스", en: "Service") }
+    public static var nameTitle: String { localized("이름", en: "Name") }
+    public static var logInTitle: String { localized("브라우저로 로그인", en: "Sign In with Browser") }
+    public static var cancelTitle: String { localized("취소", en: "Cancel") }
+    public static var waitingText: String { localized("브라우저에서 로그인을 마쳐 주세요", en: "Finish signing in in your browser") }
+    public static var nameRule: String { localized("이름은 영문·숫자·-·_만 쓸 수 있어요", en: "Names may use only letters, digits, - and _") }
+    public static var alreadyLoggedIn: String { localized("이미 로그인된 폴더예요", en: "This folder is already signed in") }
+    public static var notAFolder: String { localized("같은 이름의 파일이 있어요", en: "A file with that name exists") }
+    public static var folderFailed: String { localized("폴더를 만들지 못했어요", en: "Couldn't create the folder") }
+    public static var folderUnknown: String { localized("폴더를 확인하지 못했어요", en: "Couldn't check the folder") }
+    public static var planChanged: String { localized("폴더 상태가 바뀌었어요. 확인하고 다시 눌러 주세요", en: "The folder changed. Check it and press again") }
     /// Under the name while a press waits for the try before to end.
-    public static let earlierFlowText = "이전 시도를 정리하는 중…"
-    /// Under the name while a login left at the path is signed out (spec 4.8).
-    public static let clearingLeftoverText = "이전 로그인을 정리하는 중…"
+    public static var earlierFlowText: String { localized("이전 시도를 정리하는 중…", en: "Cleaning up the previous attempt…") }
+    /// Under the name while a login left at the path is signed out.
+    public static var clearingLeftoverText: String { localized("이전 로그인을 정리하는 중…", en: "Clearing the previous login…") }
     /// The sign-out of a left login did not count: no CLI login starts.
-    public static let leftoverNotCleared = "이전 로그인을 지우지 못했어요"
+    public static var leftoverNotCleared: String { localized("이전 로그인을 지우지 못했어요", en: "Couldn't clear the previous login") }
 
-    public static func commandMissing(_ provider: Provider) -> String { provider.rawValue + " 명령을 찾지 못했어요" }
+    public static func commandMissing(_ provider: Provider) -> String {
+        localized(provider.rawValue + " 명령을 찾지 못했어요", en: "Couldn't find the " + provider.rawValue + " command")
+    }
+
+    static func folderLine(_ path: String) -> String { localized("폴더: ", en: "Folder: ") + path }
 
     /// A failed try's reason that the problem repeats is shown once, as the problem.
     mutating func showingRepeatedFailureOnce() {
         if case .failed(let reason) = phase, reason == problem { phase = .editing }
     }
 
-    /// "새 계정 로그인", or "<name> 다시 로그인" for an Account logged in again.
+    /// "Sign In to a New Account", or "Sign In to <name> Again" for an Account logged in again.
     public var title: String = Self.title
     /// No service picker and no name field: the folder is the Account's.
     public var isRelogin = false
     public var provider: Provider
     public var name: String
-    /// "폴더: ~/.claude-work".
+    /// "Folder: ~/.claude-work".
     public var folderText: String
     public var hint: String
     /// The warning under the name: why the button is off, or that the press
@@ -104,7 +108,7 @@ public struct AddAccountSheet: Equatable, Sendable {
     public var phase: Phase
     /// Nil when the name or the folder is refused.
     public var plan: AccountCreationPlan?
-    /// A press waits for the try before of the same folder: "계속" is off.
+    /// A press waits for the try before of the same folder: "Continue" is off.
     public var waitsForEarlierFlow = false
 
     public init(provider: Provider, name: String, folderText: String, hint: String, problem: String?, canLogIn: Bool, phase: Phase = .editing, plan: AccountCreationPlan? = nil) {
@@ -120,23 +124,26 @@ public struct AddAccountSheet: Equatable, Sendable {
 }
 
 extension AddAccountSheet {
-    /// "다시 로그인" of an Account: the same CLI login into its own folder.
+    /// "Sign In Again" of an Account: the same CLI login into its own folder.
     public static func relogin(_ account: AccountSnapshot, homeDirectory: String, commandFound: Bool, phase: Phase = .running) -> AddAccountSheet {
         let folder = account.home.hasPrefix(homeDirectory + "/") ? "~" + account.home.dropFirst(homeDirectory.count) : account.home
         var sheet = AddAccountSheet(
-            provider: account.provider, name: account.name, folderText: "폴더: " + folder, hint: "",
+            provider: account.provider, name: account.name, folderText: folderLine(folder), hint: "",
             problem: commandFound ? nil : commandMissing(account.provider), canLogIn: commandFound, phase: commandFound ? phase : .editing
         )
-        sheet.title = account.name + " " + PanelWarning.reloginTitle
+        switch AppLanguage.current {
+        case .korean: sheet.title = account.name + " " + PanelWarning.reloginTitle
+        case .english: sheet.title = "Sign In to " + account.name + " Again"
+        }
         sheet.isRelogin = true
         return sheet
     }
 }
 
-/// "새 계정 로그인": checks the name, plans the folder and its links, makes them.
+/// "Sign In to a New Account": checks the name, plans the folder and its links, makes them.
 /// The login itself is `CLILogin`; the app writes no login (ADR 0001).
 public struct AccountCreation: Sendable {
-    /// Taken from `.claude-sub` and `.codex-work` as measured (spec 12): the
+    /// Taken from `.claude-sub` and `.codex-work` as measured: the
     /// settings and records that are not tied to one login.
     public static let defaultLinks: [Provider: [String]] = [
         .claude: ["settings.json", "plugins", "projects", "skills", "output-styles"],
@@ -183,10 +190,17 @@ public struct AccountCreation: Sendable {
     /// and the name rule. Nothing on disk is looked at.
     public static func preview(provider: Provider, name: String, accounts: [AccountSnapshot], phase: AddAccountSheet.Phase = .editing) -> AddAccountSheet {
         let sharer = secondary(of: provider, in: accounts).map { ($0.home as NSString).lastPathComponent }.map { $0.hasPrefix(".") ? String($0.dropFirst()) : $0 }
-        var hint = "설정·스킬·플러그인은 " + (sharer.map { $0 + "처럼 " } ?? "") + "기본 계정과 공유해요."
-        if provider == .claude { hint += " 사용자 MCP는 따로 등록해야 해요." }
+        var hint: String
+        switch AppLanguage.current {
+        case .korean:
+            hint = "설정·스킬·플러그인은 " + (sharer.map { $0 + "처럼 " } ?? "") + "기본 계정과 공유해요."
+            if provider == .claude { hint += " 사용자 MCP는 따로 등록해야 해요." }
+        case .english:
+            hint = "Settings, skills and plugins are shared with the default account" + (sharer.map { ", as with " + $0 } ?? "") + "."
+            if provider == .claude { hint += " User MCP servers must be added separately." }
+        }
         return AddAccountSheet(
-            provider: provider, name: name, folderText: "폴더: ~/." + provider.rawValue + "-" + name, hint: hint,
+            provider: provider, name: name, folderText: AddAccountSheet.folderLine("~/." + provider.rawValue + "-" + name), hint: hint,
             problem: name.isEmpty || isValidName(name) ? nil : AddAccountSheet.nameRule, canLogIn: false, phase: phase
         )
     }
@@ -393,7 +407,7 @@ public struct AccountCreation: Sendable {
     /// needs no look, since making it fails when anything is there by then.
     /// What appears between this look and the first link is not seen.
     /// Whether a new Claude Account's path holds a login left behind with no
-    /// folder (spec 4.8): nothing is at the path, and Claude's Keychain has,
+    /// folder: nothing is at the path, and Claude's Keychain has,
     /// or may have, an item under the path as written. Codex keeps its login
     /// only in the folder, so it never has one.
     public func leftoverLogin(_ plan: AccountCreationPlan) async -> Bool {
@@ -514,7 +528,7 @@ final class NewAccountFlows: @unchecked Sendable {
 }
 
 /// The maker of one new-account flow, and the one place that decides how its
-/// CLI runs end (spec 4.10 정리 규칙): a login is told once, and only for a run
+/// CLI runs end: a login is told once, and only for a run
 /// whose CLI exited 0 with a login in the folder; no CLI starts once the flow
 /// has ended, or outside the folder and links prepared for it; the folder the
 /// flow made goes to the Trash, never deleted, when the flow ends without a
@@ -822,7 +836,7 @@ public final class NewAccountFolder: AccountFolderMaker, @unchecked Sendable {
         let credentials = ClaudeCredentialStore(environment: environment)
         var settled: [String]?
         for _ in 0..<Self.listTries {
-            // A folder gone or replaced is not asked about (spec 4.14), before
+            // A folder gone or replaced is not asked about, before
             // the list and again before the Keychain.
             guard made.isAtItsPath() else { return kept("it is not the folder this login made") }
             guard case .looked = made.lookInside() else { return kept("a login file may be there or something inside could not be looked at") }
@@ -911,12 +925,12 @@ public enum ExistingFolderCheck: Equatable, Sendable {
     case accepted(Provider)
     case refused(String)
 
-    public static let noLogin = "로그인 정보가 없는 폴더예요"
-    public static let alreadyListed = "이미 목록에 있는 폴더예요"
+    public static var noLogin: String { localized("로그인 정보가 없는 폴더예요", en: "This folder has no login") }
+    public static var alreadyListed: String { localized("이미 목록에 있는 폴더예요", en: "This folder is already in the list") }
 }
 
 extension AccountCreation {
-    /// "기존 폴더 추가…": the Provider told by the login the folder holds
+    /// "Add Existing Folder…": the Provider told by the login the folder holds
     /// (`auth.json` → Codex, a Claude login → Claude). A folder that is already
     /// an Account, or already on the added list, under any name (same realpath)
     /// is refused.
@@ -971,11 +985,11 @@ enum AccountLogins {
     }
 }
 
-/// "이전 로그인을 정리하는 중…" on the name screen (app-login spec 4.8) belongs
+/// "Clearing the previous login…" on the name screen belongs
 /// to the press that started that sign-out. The name screen keeps one press at
-/// a time: a press it let go (the screen left, a new form, "다시 로그인", an
+/// a time: a press it let go (the screen left, a new form, "Sign In Again", an
 /// edit, another press) changes no sheet when its sign-out starts or ends, so
-/// a later screen never shows it with its name field and "계속" off.
+/// a later screen never shows it with its name field and "Continue" off.
 public struct LeftoverClearingScreen: Sendable {
     private var press: UUID?
     /// What the press's sheet showed before its sign-out started.
@@ -983,7 +997,7 @@ public struct LeftoverClearingScreen: Sendable {
 
     public init() {}
 
-    /// A press of "계속" on the form shown now. Any earlier press is let go.
+    /// A press of "Continue" on the form shown now. Any earlier press is let go.
     public mutating func begin() -> UUID {
         let id = UUID()
         press = id
