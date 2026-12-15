@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import UsageCore
+import UsageAdapters
 
 /// The login on the live pseudo-terminal, with shell scripts standing in for
 /// `claude` in the fake machine's ~/.local/bin: the exit code read back, and

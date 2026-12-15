@@ -1,5 +1,6 @@
 import Foundation
 @testable import UsageCore
+import UsageAdapters
 
 /// Makes folders and links on the fake machine's disk and records each one, so a
 /// test can say exactly what the new-account flow made. A folder moved to the

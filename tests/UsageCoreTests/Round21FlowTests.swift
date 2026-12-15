@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import UsageCore
+import UsageAdapters
 
 /// Ways off the name screen end its typed form in one place
 /// (`PanelNavigation.leavesNameInput`, `NewAccountForm.leave`): a press still

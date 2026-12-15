@@ -1,5 +1,6 @@
 import AppKit
 import UsageCore
+import UsageAdapters
 
 // The copy launched first keeps its Menu-Bar Item; any other leaves before making one.
 let running = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }.map {

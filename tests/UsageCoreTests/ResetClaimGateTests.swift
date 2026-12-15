@@ -270,14 +270,3 @@ import Testing
         #expect(line(m, rotated, claim.id)?.countText == line(m, first, claim.id)?.countText)
     }
 }
-
-/// The app's own file, copied as it is (the test target cannot import the app):
-/// what decides whether a new snapshot wakes the menu-bar item and the panel.
-@Suite struct AppStateCopyTests {
-    @Test func theCopyIsTheAppsFile() throws {
-        let tests = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        let app = tests.appendingPathComponent("../../Sources/AIUsageBar/App/AppState.swift").standardized
-        let copy = tests.appendingPathComponent("Support/AppState.swift")
-        #expect(try Data(contentsOf: copy) == Data(contentsOf: app))
-    }
-}

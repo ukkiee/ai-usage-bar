@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import UsageCore
+import UsageAdapters
 
 /// A whole fake machine: a temporary home folder on disk, a clock that only moves
 /// when told to, and recording stand-ins for HTTP, the Keychain and processes.
@@ -49,6 +50,7 @@ final class FakeMachine: @unchecked Sendable {
             keychain: keychain,
             processes: processes,
             files: files,
+            folders: DarwinFolderInspector(),
             stateDirectory: state,
             log: log,
             terminals: terminal,

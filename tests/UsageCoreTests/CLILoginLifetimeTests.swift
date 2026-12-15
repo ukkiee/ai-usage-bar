@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import UsageCore
+import UsageAdapters
 
 /// A terminal whose program reads no input: a write waits until the session
 /// is stopped, the way a full pseudo-terminal holds a writer.

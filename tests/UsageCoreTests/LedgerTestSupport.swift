@@ -1,5 +1,6 @@
 import Foundation
 @testable import UsageCore
+import UsageAdapters
 
 /// The ledger reads byte ranges; the recording file system serves them from disk
 /// the way the live one does, so the tests go through the same seek-and-read path.

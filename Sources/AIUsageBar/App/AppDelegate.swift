@@ -1,5 +1,6 @@
 import AppKit
 import UsageCore
+import UsageAdapters
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {

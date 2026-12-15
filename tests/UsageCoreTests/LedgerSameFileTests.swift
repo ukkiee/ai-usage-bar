@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import UsageCore
+import UsageAdapters
 
 /// One file is one file to the ledger, whatever paths it is found at, and its
 /// share is its own (spec 4.14, AC-18, AC-21, AC-22, AC-23): the same inode at

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import UsageCore
+import UsageAdapters
 
 /// A terminal whose write of the code waits until the session stops, and
 /// whose CLI asks for the code for the first time only while that write is

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import UsageCore
+import UsageAdapters
 
 /// A Keychain read that fails for another reason than a missing item (`security`
 /// exiting with anything but 0 or 44) says nothing about whether the login is

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import UsageCore
+import UsageAdapters
 
 /// The live process runner at its time limit (app-login spec 4.3): the whole
 /// process group stops, not only the process it started, so what a CLI started

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import UsageCore
+import UsageAdapters
 
 /// The live pseudo-terminal, with /bin/sh standing in for the program: output,
 /// typed keys, the environment and folder it starts in, and the stop procedure.

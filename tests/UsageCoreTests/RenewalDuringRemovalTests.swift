@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import UsageCore
+import UsageAdapters
 
 /// Token renewals while an Account is being removed (app-login spec 4.10,
 /// AC-10): no Delegated Refresh or Codex token refresh starts for a home

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import UsageCore
+import UsageAdapters
 
 /// Counts the moves to the Trash the flow asks for and carries none out.
 final class ObserveTrash: AccountFolderMaker, @unchecked Sendable {

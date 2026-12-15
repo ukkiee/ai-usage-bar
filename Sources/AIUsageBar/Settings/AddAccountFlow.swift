@@ -2,6 +2,7 @@ import AppKit
 import Observation
 import SwiftUI
 import UsageCore
+import UsageAdapters
 
 /// Runs a new account's login and "다시 로그인" for the panel's screens: the
 /// name screen's form, then the login screen with the CLI's link and the code

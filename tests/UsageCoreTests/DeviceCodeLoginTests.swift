@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import UsageCore
+import UsageAdapters
 
 /// The sample output is built from the format string of `device_code_prompt`
 /// in openai/codex rust-v0.172.0 (codex-rs/login/src/device_code_auth.rs) and

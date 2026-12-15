@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import UsageCore
+import UsageAdapters
 
 /// A file place in the state folder holding something that is neither a file
 /// nor a folder (a pipe no one writes to, say) is never waited on:

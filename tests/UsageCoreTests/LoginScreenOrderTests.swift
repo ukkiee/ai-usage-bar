@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import UsageCore
+import UsageAdapters
 
 /// What the login screen shows follows the CLI (spec 4.10, AC-41): an ask
 /// again counts once the code is written, the latest progress wins, and a new

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import UsageCore
+import UsageAdapters
 
 /// The login screen's reading of the CLI's terminal (spec 4.10, AC-41): the
 /// first https link out of colour codes and OSC 8 hyperlinks, a code sent once

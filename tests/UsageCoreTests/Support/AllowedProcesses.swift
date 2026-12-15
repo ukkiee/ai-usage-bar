@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import UsageCore
+import UsageAdapters
 
 /// The processes the app may run around a removal, a removal without a
 /// sign-out and a new Account's leftover-login cleanup: the Provider CLI's own
