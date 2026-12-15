@@ -10,7 +10,7 @@ public struct Environment: Sendable {
     public var clock: any WallClock
     /// The system time zone, asked again on every use rather than kept from
     /// launch: the user can change it while the app runs, and dates follow the
-    /// new one from the next refresh (spec 4.5).
+    /// new one from the next refresh.
     public var timeZone: TimeZone {
         get { timeZoneSource() }
         set {

@@ -3,7 +3,7 @@ import Foundation
 /// Makes a new Account's folder and its shared links, and moves a folder the
 /// flow made, whole, to the Trash once the flow ended without a login
 /// (`NewAccountFolder`). It overwrites and deletes nothing, and this is the
-/// only way the new-account flow writes under the user's home (spec 4.10).
+/// only way the new-account flow writes under the user's home.
 public protocol AccountFolderMaker: Sendable {
     func createDirectory(atPath path: String) throws
     func createSymbolicLink(atPath path: String, withDestinationPath destination: String) throws

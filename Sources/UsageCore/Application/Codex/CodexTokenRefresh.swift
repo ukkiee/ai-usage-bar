@@ -2,7 +2,7 @@ import Foundation
 
 /// Refreshes a Codex Account's access token shortly before it expires and saves
 /// the rotated login into its `auth.json`, the one credential file the app ever
-/// writes (spec 4.3). The server rotates the refresh token on every refresh, so
+/// writes. The server rotates the refresh token on every refresh, so
 /// once an answer arrives the copy on disk is spent: everything after the request
 /// is about never losing the replacement.
 struct CodexTokenRefresh {

@@ -61,7 +61,7 @@ struct AccountDiscovery {
         return withoutDuplicates(found)
     }
 
-    /// Taken off with "계정 제거": matched by real path, so another name for
+    /// Taken off with "Remove Account": matched by real path, so another name for
     /// the same folder stays off too. A Default Account is never taken off.
     private func isRemoved(_ home: String, _ settings: AppSettings) -> Bool {
         !settings.removedFolders.isEmpty
@@ -140,7 +140,7 @@ struct AccountDiscovery {
         }
     }
 
-    /// The folders added with "기존 폴더 추가…": any name, any place, an Account
+    /// The folders added with "Add Existing Folder…": any name, any place, an Account
     /// while it holds a login. Codex is asked first: its `auth.json` answers
     /// without the Keychain.
     private func addedByHand(_ added: [String], besides scanned: Set<String>, settings: AppSettings) async -> [FoundAccount] {

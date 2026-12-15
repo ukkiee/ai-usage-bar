@@ -2,7 +2,7 @@ import Foundation
 
 /// The looks at folders the new-account flow takes by device and inode, and
 /// through folders held open, so a folder or link put in place of the one it
-/// made is never taken for it (spec 4.10, 4.14). `FileSystem` answers by
+/// made is never taken for it. `FileSystem` answers by
 /// path only.
 public protocol FolderInspector: Sendable {
     /// The folder at `path` itself, never followed through a link; nil for a

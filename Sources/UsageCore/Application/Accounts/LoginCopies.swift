@@ -7,12 +7,12 @@ import Foundation
 ///
 /// A login found held twice is remembered, so the folder still holding it stays
 /// a copy after the real login rotates away: its refresh token is spent by then.
-/// It stops being one when it holds another login ("다시 로그인"). Kept in
+/// It stops being one when it holds another login ("Sign In Again"). Kept in
 /// `login-copies.json` in the app's state folder (fingerprints only, an entry to
 /// a line: `{ "<sha256>": { "at": "...Z" } }`), and nowhere else: the app
 /// started again must know every one. One that could not be written is kept in
 /// memory for the rest of the run and goes into the next save; an app started
-/// again meanwhile does not know it (spec 11).
+/// again meanwhile does not know it.
 struct LoginCopies {
     let environment: Environment
 
