@@ -1,7 +1,7 @@
 import CoreGraphics
 
-/// Where an Account Badge sits on a logo `side` points square (spec 4.7
-/// 메뉴바 칸, 4.8 계정 블록 머리): a filled circle at the bottom right, half
+/// Where an Account Badge sits on a logo `side` points square, in the menu
+/// bar and the Account block's head alike: a filled circle at the bottom right, half
 /// the logo wide, a clear ring round it that parts it from the logo, and the
 /// letter cut out of it. The panel head (about 28 points with the email shown,
 /// 16 without) and the menu bar (16 points) draw the same image, so every

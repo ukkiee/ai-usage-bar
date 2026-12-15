@@ -78,10 +78,10 @@ public enum ResetClaimOutcome: Equatable, Sendable {
     /// or the login is not the one the claim was confirmed for. A profile that
     /// cannot be read (401 and 403 included) is one of these.
     case notSent
-    /// "다시 확인" of a request id no longer on disk: another folder or run got
+    /// "Check Again" of a request id no longer on disk: another folder or run got
     /// its result, or it was dropped at 30 days. Nothing was sent.
     case alreadySettled
-    /// A "사용" of an owner with a claim of this run whose result is not known
+    /// A "Use" of an owner with a claim of this run whose result is not known
     /// yet, or one still followed by its reads when it was pressed. Nothing
     /// was sent and no request id was taken.
     case pending
@@ -113,21 +113,21 @@ public struct ResetCreditList: Equatable, Sendable {
     /// from before for the chip's step; the popover shows the failure, not
     /// its rows.
     public var loadFailed = false
-    /// The credit whose claim is out or waiting to go; every "사용" of the
+    /// The credit whose claim is out or waiting to go; every "Use" of the
     /// Account is off meanwhile.
     public var claimingID: String?
     /// A claim that went out has its result shown while the reads after it
-    /// (usage, Claude's grants) are still out; every "사용" stays off until they end.
+    /// (usage, Claude's grants) are still out; every "Use" stays off until they end.
     public var isReadingAfterClaim = false
     /// The credit of a claim this run sent with no known result yet, for the
-    /// owner of the Account's login now. It can be checked again ("다시 확인")
+    /// owner of the Account's login now. It can be checked again ("Check Again")
     /// under its own request id whatever the list and the count say now, and
     /// no other credit of that owner is claimed until its result is known. The
     /// engine keeps it by owner, apart from the Accounts, so a login file that
     /// cannot be read for a while loses none. Kept for the run only: after a
     /// restart the id waits on disk for a press of the same credit's row.
     public var unconfirmed: ResetCreditItem?
-    /// The request id "다시 확인" sends for `unconfirmed`.
+    /// The request id "Check Again" sends for `unconfirmed`.
     public var unconfirmedRequestID: String?
     /// The sha256 fingerprint of who owns the Account's login (Claude's
     /// organization, Codex's account); nil while Claude's is not read yet, or
@@ -145,7 +145,7 @@ public struct ResetCreditList: Equatable, Sendable {
 }
 
 /// The claim the user confirmed, fixed when the dialog opens: it goes out
-/// only to this owner and credit, and "다시 확인" only under this request id.
+/// only to this owner and credit, and "Check Again" only under this request id.
 public struct ResetClaimTarget: Equatable, Sendable {
     /// The Account whose line asked.
     public var account: String
@@ -155,7 +155,7 @@ public struct ResetClaimTarget: Equatable, Sendable {
     /// `ResetCreditList.login`, for a claim confirmed before the owner was known.
     public var login: String?
     public var credit: String
-    /// Set for "다시 확인"; a "사용" has none, and only it may take a new id.
+    /// Set for "Check Again"; a "Use" has none, and only it may take a new id.
     public var requestID: String?
 
     public init(account: String, service: Provider, owner: String?, login: String?, credit: String, requestID: String?) {
@@ -170,7 +170,7 @@ public struct ResetClaimTarget: Equatable, Sendable {
 
 /// What both Providers' claims share.
 enum ResetClaimRules {
-    /// Time the claim request may take (spec 4.15). The reads around it (the
+    /// Time the claim request may take. The reads around it (the
     /// profile, the grants, the list) each keep the 15 s every read has.
     static let timeout: Double = 25
     /// A Codex list read within this is used again rather than asked for.

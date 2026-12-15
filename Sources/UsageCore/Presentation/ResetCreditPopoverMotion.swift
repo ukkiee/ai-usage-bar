@@ -1,4 +1,4 @@
-/// How the Reset Credit popover moves over its chip (spec 4.15 칩).
+/// How the Reset Credit popover moves over its chip.
 public enum ResetCreditPopoverMotion: Equatable, Sendable {
     /// The system popover's entrance, which grows out of its tail: the
     /// popover sits above the chip, so it grows upward from it.
@@ -26,7 +26,7 @@ public enum ResetCreditPopoverMotion: Equatable, Sendable {
     public static let reservedRowsCap = 6
 
     /// How many rows tall the popover is: the rows it holds, or, while it
-    /// holds none ("불러오는 중…", "목록을 불러오지 못했어요"), as many as the
+    /// holds none ("Loading…", "Couldn't load the list"), as many as the
     /// chip counts (up to `reservedRowsCap`). It opens at the height the
     /// list will take, so the list coming in does not resize it.
     public static func rowSlots(rows: Int, count: Int?) -> Int {
@@ -48,7 +48,7 @@ public enum ResetCreditPopoverMotion: Equatable, Sendable {
 
     /// The list is asked for once the opening has ended (the popover's
     /// `popoverDidShow`), or after this long at most: the engine's
-    /// "불러오는 중…" and the rows redraw the panel, which would take frames
+    /// "Loading…" and the rows redraw the panel, which would take frames
     /// from the opening.
     public static let readStartLimit: Double = 0.5
 

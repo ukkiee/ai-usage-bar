@@ -1,6 +1,6 @@
 import Foundation
 
-/// The Account block's two columns (spec 4.8 계정 블록 머리). The left one holds the logo
+/// The Account block's two columns. The left one holds the logo
 /// and, under it, each Window row's name; the right one starts the name, the
 /// email and every bar at one x. That x is shared by every block shown, so the
 /// widest logo or Window name of any Account sets it for all.
@@ -14,7 +14,8 @@ public enum AccountHeadGrid {
     /// The bar never gets shorter than this, whatever else takes the row.
     public static let shortestTrack: Double = 40
     /// The widest Window name the left column grows for: the common names
-    /// (5시간 30, 주간 22, Fable 32, Opus 31, Sonnet 42 points at 12.5 points)
+    /// (the Korean 5-hour and Weekly names 30 and 22, Fable 32, Opus 31,
+    /// Sonnet 42 points at 12.5 points)
     /// with a little slack for font differences. A longer name ("GPT-5.3-Codex-Spark", 132) would push every
     /// block's name and bars toward the panel's middle, so it gets a line of
     /// its own instead (`hasOwnLine`).

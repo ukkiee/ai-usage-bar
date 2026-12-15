@@ -1,5 +1,5 @@
-/// Why a login the panel's screens started came to an end, the X aside
-/// (spec 4.10). The X is pressed on the open panel, and a press that leaves
+/// Why a login the panel's screens started came to an end, the X aside.
+/// The X is pressed on the open panel, and a press that leaves
 /// the name screen ends no login, so neither is told here.
 public enum PanelLoginEnd: Equatable, Sendable {
     /// The login was found; its screens go.

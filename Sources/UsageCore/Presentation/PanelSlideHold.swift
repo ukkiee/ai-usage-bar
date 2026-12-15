@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 /// The Usage Panel's least height and the screen it draws while a slide
-/// between screens runs (spec 4.15 패널 화면 전환, AC-14): the leaving
+/// between screens runs: the leaving
 /// screen's height, so the window is never cut down under content still
 /// sliding out and both screens move only sideways.
 ///

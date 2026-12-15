@@ -48,7 +48,7 @@ public struct RGB: Equatable, Sendable, CustomStringConvertible {
     }
 }
 
-/// Every colour the menu bar and panel draw with (spec 4.7, 4.8). Light text is
+/// Every colour the menu bar and panel draw with. Light text is
 /// darkened so it reads at 4.5:1 on the light menu bar (E8E8E8) and panel (F4F4F4).
 public enum Palette {
     public static func text(_ level: UsageLevel, _ appearance: Appearance) -> RGB {
@@ -89,14 +89,14 @@ public enum Palette {
 
     /// The number inside a Reset Credit row's circle, which is filled with
     /// `text(level, appearance)`: black reads on every dark step, white on
-    /// every light one (4.5:1 and up, reset-highlight spec 7).
+    /// every light one (4.5:1 and up).
     public static func circleNumber(_ appearance: Appearance) -> RGB {
         appearance == .dark ? RGB(hex: "000000") : RGB(hex: "FFFFFF")
     }
 
     /// The primary opacity of a Reset Credit chip's capsule when its text
     /// has a step colour, open or not. The default-coloured chip keeps 10%
-    /// (20% open): at those, red text falls under 4.5:1 (reset-highlight spec 7).
+    /// (20% open): at those, red text falls under 4.5:1.
     public static let stagedChipFill = 0.05
     /// Points of the step-coloured border an open coloured chip wears in
     /// place of a darker capsule.

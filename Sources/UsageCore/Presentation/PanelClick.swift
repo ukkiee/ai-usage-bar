@@ -1,6 +1,6 @@
-/// Where a mouse-down lands while the Usage Panel is open, and what it does
-/// (spec 4.8 닫기, 4.15 "한도 재설정" chip, AC-14, AC-39). A Reset Credit
-/// popover is a window of its own, so a click in it counts as one in the panel.
+/// Where a mouse-down lands while the Usage Panel is open, and what it does.
+/// A Reset Credit popover is a window of its own, so a click in it counts as
+/// one in the panel.
 public enum PanelClick: Equatable, Sendable {
     case inPopover
     /// The chip whose popover is up: the chip's own press closes it.

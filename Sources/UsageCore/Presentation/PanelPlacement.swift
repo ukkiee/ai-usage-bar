@@ -1,6 +1,6 @@
 import CoreGraphics
 
-/// Where the Usage Panel sits (spec 4.8 창, AC-14): centred under the Menu-Bar
+/// Where the Usage Panel sits: centred under the Menu-Bar
 /// Item, pushed back inside the screen at its edges, its top `gap` below the
 /// item, and its bottom at least `bottomMargin` above the visible frame's
 /// bottom.

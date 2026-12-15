@@ -19,7 +19,7 @@ public struct Snapshot: Equatable, Sendable {
     public var isFindingAccounts: Bool
     /// Mac Totals as of its last pass; nil while the user has it off.
     public var macTotals: MacTotalsState?
-    /// Login Sync ("Codex 로그인 공유"); nil while it is off.
+    /// Login Sync ("Share Codex login"); nil while it is off.
     public var loginSync: LoginSyncState?
 
     public init(accounts: [AccountSnapshot] = [], isRefreshing: Bool = false, lastRefreshAt: Date? = nil, tokenLedger: TokenLedger? = nil, isReadingTokenLedger: Bool = false, priceTable: PriceTable? = nil, priceTableStatus: PriceTableStatus = PriceTableStatus(), isFindingAccounts: Bool = false, macTotals: MacTotalsState? = nil, loginSync: LoginSyncState? = nil) {
@@ -62,12 +62,12 @@ public struct AccountSnapshot: Equatable, Sendable, Identifiable {
     /// Whether the last look could not tell if this Account is a copy: the
     /// record of copies could not be read, its own refresh token is unknown,
     /// or a login of its Provider could not be read. A removal treats such an
-    /// Account as a copy and does not sign it out (app-login spec 4.7).
+    /// Account as a copy and does not sign it out.
     public var isCopyUnconfirmed = false
     /// Reset Credits left: Codex's from its usage answer, Claude's from its
     /// grants. nil when the count is not known, and then no line is drawn.
     public var resetCredits: Int?
-    /// The Reset Credit rows and the state of a claim (spec 4.15).
+    /// The Reset Credit rows and the state of a claim.
     public var resetCreditList = ResetCreditList()
     /// Where this Codex login stands with the other Macs (Login Sync, ADR 0006);
     /// nil while Login Sync is off or the login was not looked at.

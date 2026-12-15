@@ -13,8 +13,8 @@ public struct ModelPrice: Equatable, Sendable {
 
     /// nil when the entry has no input or output price: the model is then an
     /// Unpriced Model. A missing cache price falls back to the plain input price
-    /// (a missing 1-hour write price to the 5-minute one), which is what the
-    /// spec gives for Codex cache writes and the closest guess for the rest.
+    /// (a missing 1-hour write price to the 5-minute one), which is how Codex
+    /// cache writes are priced and the closest guess for the rest.
     /// An entry with a price or multiplier that is negative or past its ceiling
     /// is damaged, and its model is unpriced rather than costed from it.
     init?(entry: [String: Any]) {
