@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Keeping the price table (spec 4.6, AC-25): the built-in copy on a first run,
+/// Keeping the price table: the built-in copy on a first run,
 /// a download when the copy is more than 24 hours old, the previous copy when a
 /// download fails or is not a usable table.
 @Suite struct PriceTableDownloadTests {

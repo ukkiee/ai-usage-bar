@@ -84,7 +84,7 @@ extension FakeMachine {
     }
 }
 
-/// Small hand-made log lines in the shapes of the measured samples (spec 8).
+/// Small hand-made log lines in the shapes of the measured samples.
 enum LedgerLog {
     /// An `assistant` transcript line. `write5m` and `write1h` add up to
     /// `cache_creation_input_tokens`; without `split` the line carries no

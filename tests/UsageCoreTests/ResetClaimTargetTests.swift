@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Which claim goes out and to whom (spec 4.15): only the one the dialog was
+/// Which claim goes out and to whom: only the one the dialog was
 /// opened for, to the login owner it named, and a claim with no known result
 /// stays with its owner rather than with an Account folder.
 @Suite(.timeLimit(.minutes(1))) struct ResetClaimTargetTests {
@@ -46,7 +46,7 @@ import Testing
         claim.answer(#"{"result":"reset_unconfirmed"}"#)
         let pending = await engine.claimResetCredit(account: claim.id, credit: claim.grant)
         let asked = try #require(line(m, pending, claim.id)?.recheck)
-        // The other home learns its organization: a "사용" of that owner sends nothing now.
+        // The other home learns its organization: a "Use" of that owner sends nothing now.
         await engine.claimResetCredit(account: other, credit: "launch-2610-fable")
         try #require(claim.claims.count == 1)
         claim.answer(#"{"result":"already_used"}"#)

@@ -3,7 +3,7 @@ import Testing
 @testable import UsageCore
 
 /// The five-minute refreshes start on a fixed grid from the first one, however
-/// long each refresh takes (AC-31: twelve an hour).
+/// long each refresh takes (twelve an hour).
 @Suite(.timeLimit(.minutes(1))) struct RefreshGridTests {
     let machine = FakeMachine()
 

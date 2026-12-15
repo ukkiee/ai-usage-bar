@@ -2,11 +2,11 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// "계정 제거" (spec 4.15 removal line, AC-42; app-login spec 4.2–4.5, AC-1–3):
+/// "Remove Account":
 /// which Accounts may be taken off, which folders may go to the Trash, the
 /// sign-out through the Provider CLI before the Trash, what the settings hold
 /// after a removal, the next discovery skipping it, the Trash double, and
-/// bringing a folder back with "기존 폴더 추가…". Every CLI is
+/// bringing a folder back with "Add Existing Folder…". Every CLI is
 /// `FakeSignOutCLI`; nothing here touches the real Trash, Keychain or a CLI.
 @Suite(.timeLimit(.minutes(1))) struct AccountRemovalTests {
     let machine = FakeMachine()
@@ -424,7 +424,7 @@ import Testing
         addLinkedCodex()
         let engine = UsageEngine(environment: machine.environment)
         let linked = try account(await engine.refresh(), "codex-linked")
-        // A folder signed out holds no login to pick again (app-login spec 4.6).
+        // A folder signed out holds no login to pick again.
         _ = removal.removeWithoutSignOut(linked, trasher: FakeTrash())
         let snapshot = await engine.rediscover()
 

@@ -3,8 +3,8 @@ import Testing
 @testable import UsageCore
 import UsageAdapters
 
-/// Token renewals while an Account is being removed (app-login spec 4.10,
-/// AC-10): no Delegated Refresh or Codex token refresh starts for a home
+/// Token renewals while an Account is being removed: no Delegated Refresh or Codex token refresh
+/// starts for a home
 /// being removed, a sign-out waits for one already running, and the home is
 /// let go however the removal ends. Claude Code, the CLIs and the token
 /// server are fakes; nothing touches a real login, Keychain or Trash.

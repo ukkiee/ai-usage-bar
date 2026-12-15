@@ -3,7 +3,7 @@ import Testing
 @testable import UsageCore
 import UsageAdapters
 
-/// What the login screen shows follows the CLI (spec 4.10, AC-41): an ask
+/// What the login screen shows follows the CLI: an ask
 /// again counts once the code is written, the latest progress wins, and a new
 /// run starts clean.
 @Suite(.timeLimit(.minutes(1))) struct LoginScreenOrderTests {

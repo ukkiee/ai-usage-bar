@@ -6,7 +6,7 @@ import UsageAdapters
 /// A file place in the state folder holding something that is neither a file
 /// nor a folder (a pipe no one writes to, say) is never waited on:
 /// `instance.lock` then is a lock that cannot be opened, any other state file
-/// one that cannot be read (G12, AC-36, spec 4.14). Each wait has a limit, past
+/// one that cannot be read. Each wait has a limit, past
 /// which the pipe gets a writer so a stuck open goes on and the test fails
 /// rather than hangs. Foundation's read already refuses a pipe without
 /// waiting; the read cases keep it so.

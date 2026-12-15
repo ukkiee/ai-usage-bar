@@ -3,7 +3,7 @@ import Testing
 @testable import UsageCore
 
 /// An Account screen whose Account left the list goes back to the settings
-/// screen, sliding back (spec 4.15 화면 전환, removal line). A "다시 로그인"
+/// screen, sliding back. A "Sign In Again"
 /// screen keeps its place while its login runs and goes the same way after.
 @Suite struct GoneAccountScreenTests {
     let gone = "/h/.claude-x"
@@ -68,7 +68,7 @@ import Testing
         #expect(navigation.path == [.usage, .settings])
     }
 
-    /// The folder went while the panel was closed and its "다시 로그인" ran:
+    /// The folder went while the panel was closed and its "Sign In Again" ran:
     /// the reopened panel's way back no longer holds the gone Account screen.
     @Test func aReopenedPanelGoesBackToSettingsAfterTheLoginOfAGoneAccount() {
         var navigation = onAccountScreen(gone)

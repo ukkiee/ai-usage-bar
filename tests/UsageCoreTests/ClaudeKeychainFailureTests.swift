@@ -5,7 +5,7 @@ import UsageAdapters
 
 /// A Keychain read that fails for another reason than a missing item (`security`
 /// exiting with anything but 0 or 44) says nothing about whether the login is
-/// there, so the Account stays and reads as not connected (spec 4.14).
+/// there, so the Account stays and reads as not connected.
 @Suite struct ClaudeKeychainFailureTests {
     let machine = FakeMachine()
 

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// When the kept price table is due (spec 4.6, AC-25) with the clock set back.
+/// When the kept price table is due with the clock set back.
 @Suite struct PriceTableTimingTests {
     let machine = FakeMachine(now: iso("2026-12-01T03:00:00Z"))
     let url = PriceTableSource.liteLLM.absoluteString

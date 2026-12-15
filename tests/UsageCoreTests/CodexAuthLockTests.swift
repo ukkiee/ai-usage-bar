@@ -4,7 +4,7 @@ import Testing
 
 /// Codex CLI writes `auth.json` holding an exclusive flock: from 0.177 on
 /// `auth.json.lock` beside the file `auth.json` resolves to, before that
-/// `auth.lock` in the Codex home (AC-7, spec 4.14). The app takes both around its
+/// `auth.lock` in the Codex home. The app takes both around its
 /// own re-read, comparison and replace, so a login either Codex writes meanwhile,
 /// with every field it carries, survives. `auth.json.lock` is made when missing,
 /// as Codex makes it; `auth.lock` never is.

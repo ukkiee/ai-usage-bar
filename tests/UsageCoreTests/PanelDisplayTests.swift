@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// The display settings (spec 4.15 "표시", AC-26): three switches, all on by
+/// The display settings: three switches, all on by
 /// default, each taking its item out of every Account's block, kept in the
 /// settings file across a restart. Session, Weekly and length Windows have no
 /// switch and always show.
@@ -96,7 +96,7 @@ import Testing
         #expect(Self.panel(Self.off(\.email)).accounts.map(\.email) == [nil, nil])
     }
 
-    /// With both off nothing waits for the logs, so "읽는 중" goes too.
+    /// With both off nothing waits for the logs, so "Reading token logs…" goes too.
     @Test func withTheTableAndChartOffNothingSaysTheLogsAreBeingRead() {
         var display = PanelDisplay()
         display.tokenTable = false
@@ -160,7 +160,7 @@ import Testing
     }
 
     /// Restarts the store, not the app: a switch surviving a real relaunch of the
-    /// app and the settings screen showing it after one are checked by hand (B3).
+    /// app and the settings screen showing it after one are checked by hand.
     @Test(arguments: switchNames)
     func aSwitchTurnedOffAloneIsTheOnlyOneOffAfterARestart(name: String) throws {
         let machine = FakeMachine()
@@ -187,7 +187,7 @@ import Testing
     /// as the app's `setDisplay` writes it), then the app started again: a new
     /// store, and the engine finding the Accounts and saving their order into
     /// the same file. Not covered: the panel and the settings screen showing it
-    /// after a real relaunch of the app (B3).
+    /// after a real relaunch of the app.
     @Test(arguments: PanelDisplay.items.map(\.title))
     func aSwitchTurnedOffInTheSettingsTabIsStillOffAfterTheAppStartsAgain(title: String) async throws {
         let machine = FakeMachine()

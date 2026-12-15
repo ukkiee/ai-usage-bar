@@ -2,13 +2,13 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// "계정 제거" kept to what was checked (spec 4.15 removal line, AC-42, AC-20):
+/// "Remove Account" kept to what was checked:
 /// a folder a login runs in is never moved, an Account taken off stays off
 /// through a discovery that overlapped the removal or could not list the home,
 /// a folder picked again comes back and is read at once, and a login that
 /// worked brings its folder back even when the settings could not be saved.
 /// A folder kept in place is a link (`keptCodex`); where a test needs its
-/// login to stay, it is taken off with "로그아웃 없이 제거", which forgets
+/// login to stay, it is taken off with "Remove Without Signing Out", which forgets
 /// such a folder without a sign-out. Every CLI is `FakeSignOutCLI`; nothing here touches the real
 /// Trash, Keychain or a CLI.
 @Suite(.timeLimit(.minutes(1))) struct RemovalGuaranteeTests {
@@ -234,12 +234,12 @@ import Testing
         #expect(await UsageEngine(environment: m.environment).restore().accounts.isEmpty)
     }
 
-    // MARK: AC-20: a removal is no "다시 켬"
+    // MARK: A removal is not a hide-and-show
 
     /// The shown Account's read is held; the hidden one is taken off (or shown
     /// again) meanwhile; then the refresh ends and a discovery follows.
     /// `keptInPlace`: the hidden one is a link, forgotten where it is with
-    /// its login left ("로그아웃 없이 제거").
+    /// its login left ("Remove Without Signing Out").
     func shownRequests(keptInPlace: Bool = false, during change: (AccountSnapshot) async throws -> Void) async throws -> Int {
         m.makeCodexAccount(".codex", token: "shown")
         if keptInPlace { keptCodex(".codex-spare", token: "hidden") } else { m.makeCodexAccount(".codex-spare", token: "hidden") }

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// "다시 확인" on a Reset Credit line (spec 4.15): what the panel offers for a
+/// "Check Again" on a Reset Credit line: what the panel offers for a
 /// claim with no known result, whatever the list and the count say meanwhile.
 @Suite(.timeLimit(.minutes(1))) struct ResetCreditRecheckTests {
     @Test func anUnconfirmedClaimOffersDaSiHwaginUntilItsResultIsKnown() async throws {

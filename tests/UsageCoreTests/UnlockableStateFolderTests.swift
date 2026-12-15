@@ -5,8 +5,7 @@ import Testing
 /// A run that cannot make or open `instance.lock` (not one that finds it held
 /// by another run) still makes its Menu-Bar Item and reads, but for that whole
 /// run neither starts Claude Code nor asks for a Codex token: each Account is
-/// read on the token it has, an expired one showing as an expired login
-/// (G12, G1, AC-36, spec 4.14).
+/// read on the token it has, an expired one showing as an expired login.
 @Suite(.timeLimit(.minutes(1))) struct UnlockableStateFolderTests {
     static let tokenURL = "https://auth.openai.com/oauth/token"
 

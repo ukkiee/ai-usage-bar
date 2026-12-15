@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// The Account block's two columns (spec 4.8 계정 블록 머리): the logo above the Window
+/// The Account block's two columns: the logo above the Window
 /// names on the left, the name, email and bars starting at one x on the right,
 /// the same x in every block shown.
 @Suite struct AccountHeadGridTests {
@@ -14,7 +14,7 @@ import Testing
         #expect(AccountHeadGrid.emailLogoInset == 4)
     }
 
-    /// The 28-point logo is narrower than "5시간" (30), so the Window names set
+    /// The 28-point logo is narrower than the Korean "5시간" (30), so the Window names set
     /// the left column and the name and bars start 2 points further left than
     /// beside a 32-point logo. Without the email line the logo stays 16.
     @Test func smallerLogoLetsTheWindowNamesSetTheColumn() {

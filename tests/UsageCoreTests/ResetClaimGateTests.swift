@@ -3,7 +3,7 @@ import Observation
 import Testing
 @testable import UsageCore
 
-/// The gate a claim passes right before it is sent (spec 4.15): it goes out
+/// The gate a claim passes right before it is sent: it goes out
 /// only on the login the folder holds at that moment, only to the owner the
 /// dialog named, only while the grant is still live, and never while that
 /// owner has another claim with no known result or one still being followed up.
@@ -27,7 +27,7 @@ import Testing
         let m = claim.machine
         let engine = await claim.opened()
         let row = try #require(line(m, await engine.snapshot, claim.id)?.rows.first { $0.id == "credit-a" })
-        // Another account logs in to the same folder; no discovery runs before "재설정".
+        // Another account logs in to the same folder; no discovery runs before "Reset".
         m.makeCodexAccount(".codex", token: "someone-else", accountID: "someone-else-account")
 
         let after = await engine.press(row, account: claim.id)
@@ -96,7 +96,7 @@ import Testing
         let grantID = hasTheGrant ? claim.grant : "other_grant"
         m.http.reply(to: Credits.claudeGrants, bearer: "replacement", body: Credits.json(#"{"cedar_ember":{"eligible":true,"grants":[{"id":"\#(grantID)","resets_left":1,"usable_now":true}]}}"#))
         m.http.reply(to: Self.otherClaim, body: Credits.json(#"{"result":"reset"}"#))
-        // The new login is found and its organization and grants read before "재설정".
+        // The new login is found and its organization and grants read before "Reset".
         await engine.rediscover(reading: claim.id)
         m.clock.advance(by: 300)
         await engine.refresh()
@@ -175,7 +175,7 @@ import Testing
         #expect(line(m, after, claim.id)?.resultText == Self.pending)
     }
 
-    // MARK: "재설정했어요" for five seconds
+    // MARK: "Reset done" for five seconds
 
     @Test @MainActor func theClaimedTextLeavesTheAppFiveSecondsLater() async throws {
         let claim = CodexResetClaimTests()

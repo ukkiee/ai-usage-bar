@@ -6,7 +6,7 @@ import UsageAdapters
 /// The sample output is built from the format string of `device_code_prompt`
 /// in openai/codex rust-v0.172.0 (codex-rs/login/src/device_code_auth.rs) and
 /// the error texts beside it. The real CLI's output, its error prefix in
-/// particular, may differ: that is checked on a real login (B3).
+/// particular, may differ: that is checked on a real login.
 enum DeviceCodeSample {
     static let link = "https://auth.openai.com/codex/device"
     static let code = "ABCD-EFGH"

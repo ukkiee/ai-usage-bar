@@ -4,7 +4,7 @@ import Testing
 
 /// A run that could not read the settings file does not know the folders added
 /// by hand, so it counts as a round with a login it could not read: the copy
-/// fingerprints are not forgotten (G11, AC-2, spec 4.14). Whether the file was
+/// fingerprints are not forgotten. Whether the file was
 /// set aside or left in place with the settings in memory.
 @Suite(.timeLimit(.minutes(1))) struct UnknownAddedFolderTests {
     static let tokenURL = "https://auth.openai.com/oauth/token"
@@ -61,7 +61,7 @@ import Testing
 
     /// A run started after an earlier one set the settings aside: it reads the
     /// defaults as they are, yet while `settings.json.bad` is there the folders
-    /// added by hand are still unknown (spec 4.14). A link left there counts too.
+    /// added by hand are still unknown. A link left there counts too.
     @Test(arguments: [false, true])
     func anAddedCopyStaysACopyWhileTheSetAsideSettingsAreThere(asLink: Bool) async throws {
         codexLogin(machine.path(".codex"), refreshToken: "shared")

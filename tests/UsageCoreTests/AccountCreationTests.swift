@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// The new-account sheet (spec 4.10, AC-28): the name rule, the folder it
+/// The new-account sheet: the name rule, the folder it
 /// previews, and the folder and shared links planned before anything is made.
 @Suite(.timeLimit(.minutes(1))) struct AccountCreationTests {
     let machine = FakeMachine()
@@ -24,7 +24,7 @@ import Testing
 
     func sheet(_ name: String) async -> AddAccountSheet { await sheet(.claude, name) }
 
-    /// `.claude-sub` linked the way the measured one is (spec 12), plus a link
+    /// `.claude-sub` linked the way the measured one is, plus a link
     /// whose target is gone and a link to the user's own MCP file.
     func makeClaudeSub(_ folder: String = ".claude-sub") {
         machine.makeClaudeAccount(folder)

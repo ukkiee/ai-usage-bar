@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// The records that keep a refresh from repeating (AC-2, AC-6, AC-7, spec 4.14):
+/// The records that keep a refresh from repeating:
 /// each is on disk before what it guards happens, so a record that cannot be
 /// written holds the action back, and a restarted app (a new engine; nothing is
 /// kept in the process) finds it. A broken line costs that line's entry only.
@@ -212,7 +212,7 @@ import Testing
     }
 }
 
-/// Stored Usage Readings (spec 4.14, ticket 01): one Account's broken entry,
+/// Stored Usage Readings: one Account's broken entry,
 /// down to a syntax error in a single value, costs that Account alone.
 @Suite struct StoredReadingLineTests {
     let machine = FakeMachine()

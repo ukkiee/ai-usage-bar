@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// "기존 폴더 추가…" and "계정 제거" (spec 4.10, AC-29): the Provider told
-/// from the login, the two refusals, the "직접 추가" mark, and a removal that
+/// "Add Existing Folder…" and "Remove Account": the Provider told
+/// from the login, the two refusals, the "Added manually" mark, and a removal that
 /// leaves the folder where it is.
 @Suite(.timeLimit(.minutes(1))) struct AddedFolderTests {
     let machine = FakeMachine()
@@ -134,7 +134,7 @@ import Testing
 
     @Test func removingAnAddedFolderTakesItOffTheListAndLeavesTheFolder() async throws {
         // Outside the home: a folder that never goes to the Trash, so taken
-        // off with "로그아웃 없이 제거" it is forgotten with its login left.
+        // off with "Remove Without Signing Out" it is forgotten with its login left.
         let kept = machine.root + "/elsewhere/codex-kept"
         try FileManager.default.createDirectory(atPath: kept, withIntermediateDirectories: true)
         machine.writeJSON(Codex.auth(token: "kept", refreshToken: "kept-refresh", accountID: "kept"), to: kept + "/auth.json")
@@ -150,7 +150,7 @@ import Testing
         #expect(snapshot.accounts.map(\.name) == ["claude", "claude-sub", "codex"])
         #expect(store.load().addedFolders.isEmpty)
         #expect(FileManager.default.fileExists(atPath: kept + "/auth.json"))
-        // Forgotten whole (spec 4.15): adding it again starts afresh.
+        // Forgotten whole: adding it again starts afresh.
         #expect(store.load().accounts[kept] == nil)
     }
 

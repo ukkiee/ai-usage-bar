@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Reading the logs (AC-23): the first read runs in the background and the
+/// Reading the logs: the first read runs in the background and the
 /// snapshot says so; after it, a refresh adds only complete lines appended
 /// since, and a file that got shorter is taken out and read again.
 @Suite struct LedgerIncrementalTests {

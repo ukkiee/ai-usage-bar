@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// After a CLI login (spec 4.10, AC-28, AC-30): a new Account joins the end of
-/// its Provider's group, and "다시 로그인" reads only the Account logged into.
+/// After a CLI login: a new Account joins the end of
+/// its Provider's group, and "Sign In Again" reads only the Account logged into.
 @Suite(.timeLimit(.minutes(1))) struct ReloginTests {
     let machine = FakeMachine()
     let terminal: FakeLoginTerminal

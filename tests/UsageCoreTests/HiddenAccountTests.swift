@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// A Hidden Account (spec 4.2, AC-4): no limit request while hidden, read at
+/// A Hidden Account: no limit request while hidden, read at
 /// once when shown again, and still counted in the token ledger.
 @Suite(.timeLimit(.minutes(1))) struct HiddenAccountTests {
     let machine = FakeMachine()
@@ -23,7 +23,7 @@ import Testing
     }
 
     /// Requests with this bearer other than Codex's list, which a refresh
-    /// also reads (reset-highlight spec 4.4): the reads of limits and logins.
+    /// also reads: the reads of limits and logins.
     func limitReads(bearer token: String) -> Int {
         machine.http.requests.filter { $0.headers["Authorization"] == "Bearer " + token && $0.url.absoluteString != Credits.codexList }.count
     }

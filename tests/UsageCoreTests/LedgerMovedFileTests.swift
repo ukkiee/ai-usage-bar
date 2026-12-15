@@ -4,7 +4,7 @@ import Testing
 
 /// A log that moves to another path while the app runs (Codex archiving a
 /// rollout into `archived_sessions`, or back) is the same file: its tokens stay
-/// counted once and reading goes on from where it stopped (AC-21, AC-22).
+/// counted once and reading goes on from where it stopped.
 @Suite struct LedgerMovedFileTests {
     /// 2026-12-01 12:00 in Seoul. Every line below is on 2026-11-30 Seoul time.
     let machine = FakeMachine(now: iso("2026-12-01T03:00:00Z"))

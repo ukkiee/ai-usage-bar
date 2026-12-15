@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Token ledger into API-Equivalent Cost (spec 4.6, AC-24), with the measured
-/// LiteLLM entries for claude-opus-5-5 and gpt-6.2-astra (spec 8):
+/// Token ledger into API-Equivalent Cost, with the measured
+/// LiteLLM entries for claude-opus-5-5 and gpt-6.2-astra:
 ///
 ///   claude-opus-5-5  input 4e-6, output 2e-5, 5m write 5e-6, 1h write 8e-6,
 ///                    read 2e-7, fast ×2, us ×1.1

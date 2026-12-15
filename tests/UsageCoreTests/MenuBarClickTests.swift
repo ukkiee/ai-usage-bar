@@ -3,7 +3,7 @@ import Testing
 import UsageCore
 
 /// Where a mouse-down lands by its place on screen while the Usage Panel is
-/// open (spec 4.8 닫기, AC-14). A 1440x900 main screen with a 24pt menu bar, and a
+/// open. A 1440x900 main screen with a 24pt menu bar, and a
 /// 1920x1080 screen to its left whose menu bar hides itself.
 @Suite struct MenuBarClickTests {
     static let main = CGRect(x: 0, y: 0, width: 1440, height: 900)

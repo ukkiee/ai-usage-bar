@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// What the first read costs in memory (spec 4.5, AC-23). A Mac with a month of
+/// What the first read costs in memory. A Mac with a month of
 /// logs holds many gigabytes, single transcripts hundreds of megabytes: the
 /// reader holds a few megabytes of a file at a time, and what it reads and
 /// parses from one chunk is let go before the next, so it never piles up.

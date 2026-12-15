@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// A login in progress keeps its screen, with its progress and 취소, until it
-/// ends, even when its Account leaves the list (spec 4.15, AC-30, AC-37).
+/// A login in progress keeps its screen, with its progress and "Cancel", until it
+/// ends, even when its Account leaves the list.
 @Suite struct PanelLoginScreenTests {
     let gone = "/h/.claude-x"
 

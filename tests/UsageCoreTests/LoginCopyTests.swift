@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Two Accounts holding the same login are both copies (AC-2). Only the judgement
+/// Two Accounts holding the same login are both copies. Only the judgement
 /// is here; what a copy may not do is in CodexTokenRefreshTests and DelegatedRefreshTests.
 @Suite struct LoginCopyTests {
     let machine = FakeMachine()

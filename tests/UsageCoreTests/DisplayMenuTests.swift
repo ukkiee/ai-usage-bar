@@ -2,9 +2,8 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// The display section's two menus (spec 4.8, 4.15 "표시", AC-12, AC-16,
-/// AC-26, AC-32): "사용량 표시" turns every shown share into the share used,
-/// "재설정 시각" picks how every Reset is written. Both reach the menu bar,
+/// The display section's two menus: "Show usage as" turns every shown share into the share used,
+/// "Reset times" picks how every Reset is written. Both reach the menu bar,
 /// the Window rows and what VoiceOver reads, and are kept in the settings file.
 @Suite struct DisplayMenuTests {
     static let nine = PanelModelTests.nine
@@ -89,7 +88,7 @@ import Testing
         #expect(MenuBarAccessibility.label(snapshot: Self.snapshot(), now: Self.nine, usageShown: .used) == "AI 사용량, claude 주간 28% 사용")
     }
 
-    // MARK: Reset times (AC-16)
+    // MARK: Reset times
 
     static func window(_ id: String, resetsAt: String?) -> UsageWindow {
         UsageWindow(id: id, used: 10, resetsAt: resetsAt.map { at($0) })
@@ -136,7 +135,7 @@ import Testing
         #expect(countdown.map(\.resetText) == ["2시간 10분 후", "5일 18시간 후"])
     }
 
-    // MARK: The settings file (AC-26)
+    // MARK: The settings file
 
     @Test func bothMenusDefaultToLeftAndAutomatic() {
         #expect(PanelDisplay().usageShown == .left)
@@ -180,8 +179,8 @@ import Testing
     }
 }
 
-/// The Reset Credit chip and the popover it opens (spec 4.15 "한도 재설정",
-/// AC-15, AC-39, state 16). The app draws these strings as given.
+/// The Reset Credit chip and the popover it opens. The app draws these
+/// strings as given.
 @Suite struct ResetCreditPopoverTests {
     static let nine = PanelModelTests.nine
     static let seoul = PanelModelTests.seoul

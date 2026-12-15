@@ -3,7 +3,7 @@ import Testing
 @testable import UsageCore
 
 /// No number in a usage answer, a price table (downloaded or kept) or the state
-/// folder stops the app (AC-9, AC-19, AC-25, AC-31): a value that cannot be
+/// folder stops the app: a value that cannot be
 /// represented is an answer field left out or a model left unpriced.
 @Suite struct NumericInputTests {
     static let t0 = FakeMachine.sampleMoment

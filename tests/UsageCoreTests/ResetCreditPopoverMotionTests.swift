@@ -1,7 +1,7 @@
 import Testing
 import UsageCore
 
-/// How the Reset Credit popover moves over its chip (spec 4.15 칩): it grows
+/// How the Reset Credit popover moves over its chip: it grows
 /// up out of its tail on the chip, or only fades in with reduced motion, and
 /// the list read after it opens never makes it unroll downward.
 @Suite struct ResetCreditPopoverMotionTests {

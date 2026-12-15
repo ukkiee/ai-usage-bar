@@ -2,7 +2,7 @@ import Foundation
 @testable import UsageCore
 
 /// Plays `claude auth logout` and `codex logout` on the fake machine's process
-/// runner, as measured (spec 7): both exit 0 whether or not a login was there.
+/// runner, as measured: both exit 0 whether or not a login was there.
 /// Claude drops the Keychain item named after CLAUDE_CONFIG_DIR as written and
 /// remakes a missing folder (`.claude.json`, `backups`); Codex drops
 /// `auth.json` under CODEX_HOME and leaves its lock files and `tmp` behind.

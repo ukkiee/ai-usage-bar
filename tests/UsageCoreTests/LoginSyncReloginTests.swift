@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// "다시 로그인" of a Codex login another Mac holds too (ADR 0006): `codex login`
+/// "Sign In Again" of a Codex login another Mac holds too (ADR 0006): `codex login`
 /// revokes the login it finds in the folder before it starts, which would end
 /// it on the other Mac as well. The folder's `auth.json` is set aside first.
 @Suite(.timeLimit(.minutes(1))) struct LoginSyncReloginTests {

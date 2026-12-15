@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Signing a folder out through its Provider CLI and reading it back (spec 4.3,
-/// 4.4, AC-2, AC-3): the command run, and a sign-out counted only when the
+/// Signing a folder out through its Provider CLI and reading it back: the command run, and a
+/// sign-out counted only when the
 /// CLI exited 0 and the usual read finds no login left. Every CLI here is
 /// `FakeSignOutCLI` on the fake machine; nothing touches a real CLI,
 /// Keychain or home.

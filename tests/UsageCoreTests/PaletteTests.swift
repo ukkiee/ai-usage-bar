@@ -1,7 +1,7 @@
 import Testing
 @testable import UsageCore
 
-/// The colour constants and their contrast (AC-13). Values come from spec 4.7/4.8.
+/// The colour constants and their contrast.
 @Suite struct PaletteTests {
     @Test func contrastMatchesKnownWCAGPairs() {
         #expect(RGB(hex: "000000").contrast(with: RGB(hex: "FFFFFF")) == 21)
@@ -42,7 +42,7 @@ import Testing
         #expect(Palette.chart(.light).contrast(with: RGB(hex: "F4F4F4")) >= 3)
     }
 
-    /// Reset-highlight spec 4.3 and AC-5: the number in a Reset Credit row's circle.
+    /// The number in a Reset Credit row's circle.
     @Test func theCircleNumberIsBlackOnDarkAndWhiteOnLight() {
         #expect(Palette.circleNumber(.dark) == RGB(hex: "000000"))
         #expect(Palette.circleNumber(.light) == RGB(hex: "FFFFFF"))
@@ -55,13 +55,13 @@ import Testing
         }
     }
 
-    /// Reset-highlight spec 4.2: a coloured chip's capsule is primary at 5%.
+    /// A coloured chip's capsule is primary at 5%.
     @Test func aColouredChipsCapsuleIsPrimaryAtFivePercent() {
         #expect(Palette.stagedChipFill == 0.05)
         #expect(Palette.stagedChipOpenBorder == 1)
     }
 
-    /// The panel's computed background (AC-13) with the capsule's primary
+    /// The panel's computed background with the capsule's primary
     /// (white on dark, black on light) mixed in at `Palette.stagedChipFill`.
     static func chipBackground(_ appearance: Appearance) -> RGB {
         let (panel, primary): (Double, Double) = appearance == .dark ? (0x29, 0xFF) : (0xF4, 0x00)
@@ -74,7 +74,7 @@ import Testing
         #expect(Self.chipBackground(.light) == RGB(hex: "E8E8E8"))
     }
 
-    /// Reset-highlight AC-5: every step's text on a coloured chip's capsule.
+    /// Every step's text on a coloured chip's capsule.
     @Test(arguments: [Appearance.dark, .light])
     func chipTextReadsAtFourPointFiveOnItsCapsule(appearance: Appearance) {
         for level in UsageLevel.allCases {

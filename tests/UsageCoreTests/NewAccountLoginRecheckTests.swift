@@ -59,9 +59,9 @@ final class LateCleanupTerminal: TerminalLauncher, TerminalSession, TerminalExit
     }
 }
 
-/// Spec 4.10 device-code line, AC-28·43: a new Account's first CLI and a switch
-/// between the two ways both refuse a folder holding a login, looked at just
-/// before the start; AC-42: a folder a login holds is kept by its real path.
+/// A new Account's first CLI and a switch between the browser and the device
+/// code both refuse a folder holding a login, looked at just before the
+/// start; a folder a login holds is kept by its real path.
 @Suite(.serialized, .timeLimit(.minutes(1))) struct NewAccountLoginRecheckTests {
     enum LoginFile: CaseIterable, Sendable { case codex, claude }
 

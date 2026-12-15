@@ -42,7 +42,7 @@ struct SwappingMaker: AccountFolderMaker {
 }
 
 /// The new-account folder goes to the Trash only when it is what the flow
-/// made, and the flow's runs end once (spec 4.10, AC-28·43).
+/// made, and the flow's runs end once.
 @Suite(.serialized, .timeLimit(.minutes(1))) struct NewAccountFolderSafetyTests {
     let machine = FakeMachine()
     private let observer = ObserveTrash()
@@ -317,7 +317,7 @@ struct SwappingMaker: AccountFolderMaker {
         #expect(fixture.maker.trashed == owned)
     }
 
-    /// R20-7: while a press waits for the try before of its folder, "계속"
+    /// R20-7: while a press waits for the try before of its folder, "Continue"
     /// and Return are off and the wait shows; the wait over, they are back.
     @Test func aPressWaitingForTheTryBeforeTurnsContinueOff() async throws {
         let fixture = NewAccountFolderCleanupTests()
@@ -401,8 +401,8 @@ struct SwappingMaker: AccountFolderMaker {
         #expect(try String(contentsOfFile: kept + "/keep.txt", encoding: .utf8) == "keep")
     }
 
-    /// The folder replaced after the last look, just before the move (the
-    /// gap spec 11 accepts): the folder then at the path goes to the Trash
+    /// The folder replaced after the last look, just before the move (a gap
+    /// no check can close): the folder then at the path goes to the Trash
     /// whole, with what it holds, so it can be put back. Nothing is deleted.
     @Test func aFolderPutAtThePathAfterTheLookGoesWholeToTheTrash() async throws {
         let fixture = NewAccountFolderCleanupTests()

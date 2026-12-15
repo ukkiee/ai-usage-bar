@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// "계정 제거" of a folder that may not go to the Trash and of a copy
-/// (app-login spec 4.2, 4.6, 4.7, AC-1, AC-6, AC-7): the card's line for each
+/// "Remove Account" of a folder that may not go to the Trash and of a copy:
+/// the card's line for each
 /// case, a kept folder signed out and forgotten where it is, and a copy, or
 /// an Account that cannot be told apart from one, never signed out. Every CLI
 /// is `FakeSignOutCLI`; nothing here touches the real Trash, Keychain or a CLI.
@@ -59,7 +59,7 @@ import Testing
         FileManager.default.fileExists(atPath: home + "/auth.json")
     }
 
-    // MARK: the card's line (AC-1)
+    // MARK: the card's line
 
     @Test func theCardSaysForEachCaseWhatRemovalDoes() async throws {
         let linked = addLinkedCodex()
@@ -88,7 +88,7 @@ import Testing
         #expect(card.signsOut)
     }
 
-    // MARK: a folder that stays (AC-6)
+    // MARK: a folder that stays
 
     @Test func aKeptFolderIsSignedOutAndForgottenWhereItIs() async throws {
         let linked = addLinkedCodex()
@@ -146,7 +146,7 @@ import Testing
         #expect(!(await engine.rediscover().accounts.map(\.name)).contains("codex-linked"))
     }
 
-    // MARK: a copy (AC-7)
+    // MARK: a copy
 
     @Test func aCopyIsNeverSignedOutAndGoesToTheTrash() async throws {
         machine.makeCodexAccount(".codex-copy", token: "copy", refreshToken: "work-refresh")
@@ -194,7 +194,7 @@ import Testing
         #expect(store.load().removedFolders == [real(linked)])
     }
 
-    // MARK: not known to be no copy (AC-7, spec 4.7, 4.12-5)
+    // MARK: not known to be no copy
 
     @Test func aCopyRecordThatCouldNotBeReadAtDiscoveryCountsAsACopy() async throws {
         try FileManager.default.createDirectory(atPath: machine.state, withIntermediateDirectories: true)

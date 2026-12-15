@@ -5,7 +5,7 @@ import Testing
 /// A settings file the app cannot read, broken or not readable at all, is moved
 /// to `settings.json.bad` and the app starts on the defaults. When it cannot be
 /// moved, it stays where it is, untouched, and this run's changes live in memory,
-/// seen by every store in the process (spec 4.14, AC-36).
+/// seen by every store in the process.
 @Suite(.serialized, .timeLimit(.minutes(1))) struct SettingsSetAsideTests {
     let machine = FakeMachine()
 

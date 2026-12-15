@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Codex rollouts into the token ledger (AC-22): increments from the running
+/// Codex rollouts into the token ledger: increments from the running
 /// totals, the first event's own usage, `info: null`, a total that drops, the
 /// model from the turn before, and which Account a rollout belongs to.
 @Suite struct LedgerCodexTests {

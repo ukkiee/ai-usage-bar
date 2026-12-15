@@ -2,9 +2,9 @@ import CoreGraphics
 import Testing
 @testable import UsageCore
 
-/// Where the open Usage Panel stays and how tall it is while screens slide
-/// (spec 4.8 창, 4.15 패널 화면 전환, AC-14), and which clicks take an open
-/// popover's chip (spec 4.15 칩 줄, AC-39).
+/// Where the open Usage Panel stays and how tall it is while screens slide,
+/// and which clicks take an open
+/// popover's chip.
 /// Not covered here: that `PanelController` asks these for every frame;
 /// this target has no AppKit.
 @Suite struct PanelPlaceAndSlideTests {
@@ -280,7 +280,7 @@ import Testing
         #expect(hold.windowHeight(content: 72) == 72)
     }
 
-    /// "다시 로그인" with the panel watching the flow: the flow's change sets
+    /// "Sign In Again" with the panel watching the flow: the flow's change sets
     /// off a layout before the slide's frame (the next main-queue turn). That
     /// layout draws the leaving usage screen at its 492pt, never the 292pt
     /// login screen without its slide; and measuring the login screen then

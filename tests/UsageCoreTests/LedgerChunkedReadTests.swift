@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// The reader goes through a log a chunk at a time (spec 4.5). Whatever the
+/// The reader goes through a log a chunk at a time. Whatever the
 /// chunk size, it hands on the same lines a whole read would: a line cut by a
 /// chunk's end is put back together, a last line with no newline waits for the
 /// next read, empty lines are skipped, and only lines holding a marker go on.

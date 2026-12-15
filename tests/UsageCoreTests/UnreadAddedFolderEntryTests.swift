@@ -7,7 +7,7 @@ import Testing
 /// (a hand edit gone wrong), or the whole list in a shape that does not read,
 /// leaves the entries that do read in use. While it is there the run does not
 /// know every added folder, so the copy fingerprints are not forgotten, and a
-/// save keeps it as it was (G11, AC-2, AC-7, spec 4.14).
+/// save keeps it as it was.
 @Suite(.timeLimit(.minutes(1))) struct UnreadAddedFolderEntryTests {
     static let tokenURL = "https://auth.openai.com/oauth/token"
 

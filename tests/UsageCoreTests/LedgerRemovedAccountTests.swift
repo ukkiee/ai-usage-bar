@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// A removed Account's tokens leave the ledger at once (app-login spec 4.9,
-/// AC-9): right after the removal the ledger is the one read afresh with the
+/// A removed Account's tokens leave the ledger at once: right after the removal the ledger is the
+/// one read afresh with the
 /// Accounts left, on the same log files and time zone. An Account left out for
 /// a while (a folder it could not read) is no removal: its share stays.
 @Suite struct LedgerRemovedAccountTests {
@@ -184,7 +184,7 @@ import Testing
         #expect(tokens(after, other) == 0)
     }
 
-    // MARK: A deleted log file (spec 4.9, native-menubar 4.14)
+    // MARK: A deleted log file
 
     let both = ".claude/projects/-w/a-both.jsonl"
     /// The deleted file's lines: session "m" is `.claude`'s, session "s" is `.claude-sub`'s.

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Delegated Refresh (AC-6, spec 4.3, ADR 0002): an expired Claude login is
+/// Delegated Refresh (ADR 0002): an expired Claude login is
 /// refreshed by starting Claude Code on a pseudo-terminal, never by the app
 /// writing a credential. Claude Code is played by FakeTerminal on the fake clock.
 @Suite struct DelegatedRefreshTests {

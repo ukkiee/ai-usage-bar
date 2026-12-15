@@ -2,7 +2,7 @@ import Testing
 import UsageCore
 
 /// A press in the Menu-Bar Item's column while the Usage Panel is open is
-/// left to the item's action (spec 4.8 닫기, AC-14). Should the system not
+/// left to the item's action. Should the system not
 /// hand that press to the item (another screen's copy, say), the panel must
 /// still close: once the press is released and a short wait passes with no
 /// action, it closes, and that same press does not open it again.

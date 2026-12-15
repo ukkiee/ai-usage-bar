@@ -3,8 +3,8 @@ import Testing
 @testable import UsageCore
 
 /// A login that worked in a folder taken off the list before brings that
-/// folder back: it is no longer kept off ("뺀 폴더"), and the next discovery
-/// finds the Account there (spec 4.15 removal line). A login that failed or
+/// folder back: it is no longer kept off, and the next discovery
+/// finds the Account there. A login that failed or
 /// was cancelled changes nothing. Nothing here touches the real Trash.
 @Suite(.timeLimit(.minutes(1))) struct NewLoginRemovedFolderTests {
     let machine = FakeMachine()
@@ -24,7 +24,7 @@ import Testing
     var store: SettingsStore { SettingsStore(environment: machine.environment) }
     var removal: AccountRemoval { AccountRemoval(environment: machine.environment) }
 
-    /// claude-sub taken off with "로그아웃 없이 제거", its folder and login
+    /// claude-sub taken off with "Remove Without Signing Out", its folder and login
     /// kept: its real path is a removed folder.
     func takeOffSub(_ engine: UsageEngine) async throws -> AccountSnapshot {
         let snapshot = await engine.refresh()

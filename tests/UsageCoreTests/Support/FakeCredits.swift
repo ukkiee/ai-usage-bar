@@ -1,7 +1,7 @@
 import Foundation
 @testable import UsageCore
 
-/// The Reset Credit endpoints (spec 4.15) and a fake `claude` to take a version from.
+/// The Reset Credit endpoints and a fake `claude` to take a version from.
 enum Credits {
     static let codexList = "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits"
     static let codexConsume = codexList + "/consume"

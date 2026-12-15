@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// What is kept between refreshes and restarts, and how a kept Reading ages
-/// (AC-10): carry forward, decay, the stored last reading.
+/// What is kept between refreshes and restarts, and how a kept Reading ages:
+/// carry forward, decay, the stored last reading.
 @Suite struct ReadingLifecycleTests {
     static let t0 = FakeMachine.sampleMoment                      // 2026-12-01T09:14:03Z
     static let hour: TimeInterval = 3600

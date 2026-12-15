@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// A copy stays a copy after the real login rotates away from it (AC-2, spec
-/// 4.2): the folder still holding the old login is never refreshed with it, the
+/// A copy stays a copy after the real login rotates away from it: the folder still holding the old
+/// login is never refreshed with it, the
 /// rotated one goes on refreshing, and logging the old folder in again frees it.
 /// Each step is a new engine, as after the app starts again.
 @Suite(.timeLimit(.minutes(1))) struct CopyMemoryTests {

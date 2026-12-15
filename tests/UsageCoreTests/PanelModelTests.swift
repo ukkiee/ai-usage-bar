@@ -3,7 +3,7 @@ import Testing
 @testable import UsageCore
 
 /// The Usage Panel as a model: what each Account block, the warning line and
-/// the footer say (AC-15, AC-16, AC-20), computed from a snapshot and a clock.
+/// the footer say, computed from a snapshot and a clock.
 @Suite struct PanelModelTests {
     static let seoul = TimeZone(identifier: "Asia/Seoul")!
 
@@ -33,7 +33,7 @@ import Testing
         panel([account([window])]).accounts.first?.windows.first?.resetText
     }
 
-    // MARK: Reset (AC-16)
+    // MARK: Reset
 
     @Test(arguments: [
         ("2026-12-01 11:10:00", "2시간 10분 후"),
@@ -64,7 +64,7 @@ import Testing
         #expect(Self.resetText(UsageWindow(id: UsageWindow.weeklyID, used: 10)) == "")
     }
 
-    // MARK: Window rows (AC-15)
+    // MARK: Window rows
 
     @Test func windowRowsRunSessionWeeklyModelScopedThenLengthWindows() {
         let block = Self.panel([Self.account([
@@ -155,7 +155,7 @@ import Testing
         #expect(Self.panel([account]).accounts[0].plan == "Max | Team")
     }
 
-    // MARK: Warning line (AC-15)
+    // MARK: Warning line
 
     static func warning(_ problem: AccountProblem?, minutesOld: Double?) -> PanelWarning? {
         var account = Self.account([UsageWindow(id: UsageWindow.weeklyID, used: 10)], capturedAt: nine.addingTimeInterval(-(minutesOld ?? 0) * 60), problem: problem)
@@ -202,7 +202,7 @@ import Testing
         #expect(Palette.warning(.light) == RGB(hex: "A74D19"))
     }
 
-    // MARK: Footer (AC-20)
+    // MARK: Footer
 
     @Test func theFooterSaysHowLongAgoTheLastRefreshFinished() {
         #expect(Self.panel([], lastRefreshAt: Self.nine.addingTimeInterval(-59)).footer.status == "방금 갱신")
@@ -223,7 +223,7 @@ import Testing
         #expect(PanelFooter.quitName == "종료")
     }
 
-    // MARK: Accessibility (AC-32, menu bar and panel)
+    // MARK: Accessibility (menu bar and panel)
 
     @Test func aWindowRowReadsAsNameShareLeftAndReset() {
         let rows = Self.panel([Self.account([
@@ -292,7 +292,7 @@ import Testing
         #expect(Self.panel([Self.account([])]).emptyMessage == nil)
     }
 
-    // MARK: Account blocks from a refresh (AC-15)
+    // MARK: Account blocks from a refresh
 
     @Suite(.timeLimit(.minutes(1))) struct FromTheEngine {
         let machine = FakeMachine()
@@ -371,7 +371,7 @@ import Testing
             let (during, finished) = (panel(again).footer, await first.value)
 
             #expect(requestsWhileRunning == 4)
-            // Codex's list, which the refresh reads after the limits (reset-highlight spec 4.4), is left out.
+            // Codex's list, which the refresh reads after the limits, is left out.
             #expect(machine.http.requests.filter { $0.url.absoluteString != Credits.codexList }.count == 4)
             #expect(during.status == "갱신 중…" && during.isRefreshing)
             #expect(panel(finished).footer.status == "방금 갱신")

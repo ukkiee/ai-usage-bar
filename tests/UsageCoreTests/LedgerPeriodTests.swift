@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Dates and periods (AC-18): an event's date is its local date in the system
+/// Dates and periods: an event's date is its local date in the system
 /// time zone (Asia/Seoul here), and the ledger keeps 31 dates.
 @Suite struct LedgerPeriodTests {
     /// 2026-12-01 12:00 in Seoul.

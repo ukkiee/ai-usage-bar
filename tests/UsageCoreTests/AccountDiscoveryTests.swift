@@ -2,8 +2,7 @@ import Foundation
 import Testing
 @testable import UsageCore
 
-/// Which folders under the home are Accounts (AC-1) and what they start out as
-/// (AC-3, AC-4 defaults).
+/// Which folders under the home are Accounts and what they start out as.
 @Suite struct AccountDiscoveryTests {
     let machine = FakeMachine()
 

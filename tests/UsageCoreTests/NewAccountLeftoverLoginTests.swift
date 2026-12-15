@@ -5,9 +5,9 @@ import Testing
 /// A new Claude Account made at a path with no folder but a Keychain item
 /// left under that spelling: the flow signs the path out first, through
 /// `claude auth logout`, and goes on in the folder the sign-out made; a
-/// sign-out that does not count starts no login and leaves no folder behind
-/// (spec 4.8, AC-8). The CLI is played by `FakeSignOutCLI` as measured
-/// (spec 7): it drops the item and remakes the missing folder.
+/// sign-out that does not count starts no login and leaves no folder behind.
+/// The CLI is played by `FakeSignOutCLI` as measured:
+/// it drops the item and remakes the missing folder.
 @Suite(.serialized, .timeLimit(.minutes(1))) struct NewAccountLeftoverLoginTests {
     let machine = FakeMachine()
     let maker = RecordingFolderMaker()

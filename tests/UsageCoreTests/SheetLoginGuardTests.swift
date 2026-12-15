@@ -4,7 +4,7 @@ import Testing
 
 /// The press of the new-account sheet makes nothing and starts no CLI in a
 /// folder that holds, or may hold, a login of either service, judged as it is
-/// just before the first link (spec 4.2, 4.14, AC-28): a Keychain item that is
+/// just before the first link: a Keychain item that is
 /// there but does not parse counts as a login, and a login file or a listed
 /// Account that appears while the Keychain is asked stops the press.
 /// Not caught: a login written in the instant between that last look and the
