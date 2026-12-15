@@ -10,7 +10,7 @@
   <img src="assets/icon.png" alt="AI Usage Bar 아이콘" width="96">
 </p>
 
-<img src="assets/preview.png" alt="예시 계정 4개가 표시된 사용량 패널" width="428">
+<img src="assets/preview.ko.png" alt="예시 계정 4개가 표시된 사용량 패널" width="428">
 
 **목차:** [설치](#설치) · [화면 구성](#화면-구성) · [계정](#계정) · [재설정 크레딧](#재설정-크레딧) · [여러 Mac](#여러-mac) · [인증 정보와 보안](#인증-정보와-보안) · [데이터 출처](#데이터-출처) · [제한 사항](#제한-사항) · [개발](#개발)
 
@@ -182,7 +182,7 @@ scripts/bundle.sh ~/some/folder   # 다른 폴더에 생성
 
 ```sh
 swift test                                # 단위 테스트 (UsageCore)
-swift run render-states <폴더>            # 패널·메뉴바의 모든 상태를 다크·라이트 PNG로 렌더링
+swift run render-states <폴더> [--language ko|en]   # 패널·메뉴바의 모든 상태를 다크·라이트 PNG로 렌더링 (기본 한국어)
 swift scripts/render-icon.swift assets    # assets/icon.png, assets/AppIcon.icns 재생성
 ```
 
@@ -191,7 +191,7 @@ swift scripts/render-icon.swift assets    # assets/icon.png, assets/AppIcon.icns
 - `UsageCore`: 핵심 로직. `Domain`, `Application`, `Ports`, `Presentation` 폴더로 나뉩니다. OS를 직접 부르지 않고 `Ports`의 protocol로만 바깥에 닿습니다.
 - `UsageAdapters`: 그 포트의 실제 구현. 네트워크, 키체인, 프로세스, 가상 터미널, 파일, iCloud Drive를 다룹니다. 앱과 테스트만 링크합니다.
 - `AIUsageBar`: 앱 본체. 메뉴바 항목은 AppKit, 패널은 SwiftUI로 그리고, `main.swift`에서 포트와 어댑터를 연결합니다.
-- `render-states`: 가상의 `@example.com` 계정으로 화면 상태를 PNG로 그리는 개발 도구입니다. [`assets/preview.png`](assets/preview.png)도 여기서 만듭니다.
+- `render-states`: 가상의 `@example.com` 계정으로 화면 상태를 PNG로 그리는 개발 도구입니다. [`assets/preview.png`](assets/preview.png)(영어)와 [`assets/preview.ko.png`](assets/preview.ko.png)(한국어)도 여기서 만듭니다. 둘 다 `01-normal-four` 다크 상태입니다.
 - `UsageCoreTests`: 가짜 `Environment`로 core를 `swift test`에서 돌립니다. core 코드가 OS를 직접 부르면 `ArchitectureGuardTests`가 실패합니다.
 - 설계 결정 기록은 [`docs/adr`](docs/adr), 코드 용어 정의는 [GLOSSARY.md](GLOSSARY.md)에 있습니다.
 

@@ -182,7 +182,7 @@ Copying `auth.json` to another Mac makes both Macs hold one refresh token. Codex
 
 ```sh
 swift test                                # unit tests (UsageCore)
-swift run render-states <folder>          # draws every panel and menu-bar state as PNGs, dark and light
+swift run render-states <folder> [--language ko|en]   # draws every panel and menu-bar state as PNGs, dark and light (Korean by default)
 swift scripts/render-icon.swift assets    # redraws assets/icon.png and assets/AppIcon.icns
 ```
 
@@ -191,7 +191,7 @@ The package is laid out as ports and adapters ([ADR 0007](docs/adr/0007-ports-an
 - `UsageCore`: the logic, in `Domain`, `Application`, `Ports` and `Presentation` folders. It never calls the OS itself and reaches the outside only through the protocols in `Ports`.
 - `UsageAdapters`: the real implementations of those ports: network, Keychain, processes, pseudo-terminals, files and iCloud Drive. Only the app and the tests link it.
 - `AIUsageBar`: the app. AppKit for the menu-bar item, SwiftUI for the panel, and `main.swift`, where the ports are wired to their adapters.
-- `render-states`: a development tool that draws the screen states as PNGs with made-up `@example.com` accounts, including [`assets/preview.png`](assets/preview.png).
+- `render-states`: a development tool that draws the screen states as PNGs with made-up `@example.com` accounts, including [`assets/preview.png`](assets/preview.png) (the `01-normal-four` dark state in English; [`assets/preview.ko.png`](assets/preview.ko.png) is the Korean one).
 - `UsageCoreTests`: runs the core under `swift test` against a fake `Environment`. `ArchitectureGuardTests` fails when core code calls the OS directly.
 - Design records are in [`docs/adr`](docs/adr), and the words the code uses are in [GLOSSARY.md](GLOSSARY.md).
 
