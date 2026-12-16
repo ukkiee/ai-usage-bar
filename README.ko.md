@@ -212,15 +212,20 @@ swift scripts/render-icon.swift assets    # assets/icon.png, assets/AppIcon.icns
 
 `LedgerMemoryTests`, `LedgerFirstReadTests`는 테스트 프로세스 전체의 메모리를 재므로, 함께 도는 다른 테스트 때문에 한도를 넘을 수 있습니다. 전체 실행에서 이 둘이 실패하면 따로 실행하세요: `swift test --no-parallel --filter 'LedgerMemoryTests|LedgerFirstReadTests'`. CI도 이렇게 나눠 실행합니다.
 
-### 릴리스 서명
+### 릴리스
 
-설치하고 다시 열기는 디스크 이미지 옆에 서명 파일이 있는 릴리스만 받습니다. 개인키는 저장소에도 CI에도 두지 않으므로 `release.yml`은 서명하지 않습니다. 릴리스가 올라온 뒤 다음을 실행하세요.
+**릴리스는 개인키가 있는 Mac에서 한 번에 빌드하고 서명합니다.** CI는 디스크 이미지를 만들지 않습니다. `tag-tests.yml`은 `v*` 태그에서 테스트만 돌립니다. 커밋하고 태그를 달아 푸시한 뒤, 그 태그를 꺼낸 깨끗한 작업 트리에서 실행하세요.
 
 ```sh
-gh release download v<버전> -p 'AI-Usage-Bar-v<버전>.dmg'
-swift scripts/release-sign.swift sign <개인키 파일> AI-Usage-Bar-v<버전>.dmg   # AI-Usage-Bar-v<버전>.dmg.sig 생성
-swift scripts/release-sign.swift verify AI-Usage-Bar-v<버전>.dmg
-gh release upload v<버전> AI-Usage-Bar-v<버전>.dmg.sig
+git tag v<버전> && git push origin v<버전>
+scripts/release.sh <버전> <개인키 파일>
 ```
 
-로컬에서 빌드한 이미지가 아니라 릴리스에서 내려받은 이미지에 서명하세요. 앱은 자기가 내려받은 바이트로 서명을 확인합니다. `sign`은 `Sources/UsageCore/Application/Updates/UpdatePackage.swift`의 공개키와 짝이 맞지 않는 키를 거절하고 아무것도 쓰지 않습니다. `.sig`가 없는 릴리스도 쓸 수 있습니다. 그때 앱은 설치하고 다시 열기 대신 **내려받기**(릴리스 페이지) 버튼을 보여 줍니다.
+`scripts/release.sh`는 아래 확인 중 하나라도 어긋나면 아무것도 올리지 않고 멈춥니다.
+
+1. 작업 트리가 깨끗하고(바뀐 파일도, 추적하지 않는 파일도 없음), HEAD가 이 저장소와 `origin` 양쪽에서 `v<버전>` 태그와 같은 커밋입니다.
+2. `scripts/bundle.sh`로 앱을 빌드하고 임시 폴더에 `AI-Usage-Bar-v<버전>.dmg`를 만듭니다.
+3. `scripts/release-sign.swift`로 서명하고, 앱과 같은 방식으로 서명을 확인합니다.
+4. `gh release create --verify-tag`로 디스크 이미지와 `.sig`를 올립니다. 이미 있는 릴리스는 덮어쓰지 않습니다.
+
+**직접 빌드한 디스크 이미지에만 서명하세요. 릴리스에서 내려받았거나 CI가 만든 파일에는 서명하지 않습니다.** 설치하고 다시 열기가 믿는 것은 이 서명입니다. 릴리스 파일이나 CI 워크플로를 바꿀 수 있는 쪽이 바이트를 바꿔 놓으면, 거기에 서명하는 순간 바꿔치기한 파일을 보증하게 됩니다([ADR 0009](docs/adr/0009-install-trusts-a-release-signature.md)). `sign`은 `Sources/UsageCore/Application/Updates/UpdatePackage.swift`의 공개키와 짝이 맞지 않는 키를 거절하고 아무것도 쓰지 않습니다. `.sig`가 없는 릴리스도 쓸 수 있습니다. 그때 앱은 설치하고 다시 열기 대신 **내려받기**(릴리스 페이지) 버튼을 보여 줍니다.

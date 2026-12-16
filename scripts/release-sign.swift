@@ -1,11 +1,14 @@
 // Signs a release's disk image for Install and Relaunch, and checks a
-// signature the way the app does.
+// signature the way the app does. scripts/release.sh runs both on the disk
+// image it has just built; run them by hand only on a disk image built on
+// this Mac. Never sign one downloaded from a release or built by CI: the
+// signature would vouch for whatever bytes were put there (docs/adr/0009).
 //
 //   swift scripts/release-sign.swift sign <private-key-file> <dmg>
 //   swift scripts/release-sign.swift verify <dmg>
 //
 // sign writes <dmg>.sig: the Ed25519 signature over the disk image's bytes,
-// base64, one line. Upload it beside the disk image under the same name plus
+// base64, one line. It goes beside the disk image under the same name plus
 // ".sig". It refuses a key whose public half is not the app's, so a signature
 // the app would reject is never written.
 //
@@ -14,7 +17,7 @@
 // The public key is read from the app's source line (UpdateTrust.publicKeyBase64
 // in the file named by keySource below), so the two cannot differ. The private
 // key is only ever an argument: a file holding the raw 32-byte seed, that seed
-// in base64, or a PKCS#8 PEM ("BEGIN PRIVATE KEY").
+// in base64, or a PKCS#8 PEM ("BEGIN PRIVATE KEY"). Its path is never printed.
 //
 // Exit codes: 0 done, 1 the signature or key does not match, 2 the command
 // could not run (usage, unreadable file, no key line in the source).
@@ -55,7 +58,7 @@ func appPublicKey() throws -> Curve25519.Signing.PublicKey {
 let pkcs8Prefix: [UInt8] = [0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20]
 
 func privateKey(_ path: String) throws -> Curve25519.Signing.PrivateKey {
-    guard let data = FileManager.default.contents(atPath: path) else { throw Setup("\(path) does not read") }
+    guard let data = FileManager.default.contents(atPath: path) else { throw Setup("the private key file does not read") }
     var seed: Data?
     if data.count == 32 {
         seed = data
@@ -68,7 +71,7 @@ func privateKey(_ path: String) throws -> Curve25519.Signing.PrivateKey {
         }
     }
     guard let seed, let key = try? Curve25519.Signing.PrivateKey(rawRepresentation: seed) else {
-        throw Setup("\(path) is not an Ed25519 private key (raw 32 bytes, base64 of them, or PKCS#8 PEM)")
+        throw Setup("the private key file is not an Ed25519 private key (raw 32 bytes, base64 of them, or PKCS#8 PEM)")
     }
     return key
 }

@@ -212,15 +212,20 @@ The package is laid out as ports and adapters ([ADR 0007](docs/adr/0007-ports-an
 
 `LedgerMemoryTests` and `LedgerFirstReadTests` measure the memory of the whole test process, so tests running beside them can push them over their limits. If one of them fails in a full run, run them alone: `swift test --no-parallel --filter 'LedgerMemoryTests|LedgerFirstReadTests'`. CI runs them that way.
 
-### Signing a release
+### Releasing
 
-Install and Relaunch takes only a release whose disk image has a signature file beside it. The private key stays outside the repository and out of CI, so `release.yml` does not sign. After it publishes the release:
+**A release is built and signed on the Mac that holds the private key, in one run.** CI builds no disk image: `tag-tests.yml` only runs the tests on a `v*` tag. Commit, tag and push, then run the script from a clean checkout of the tag:
 
 ```sh
-gh release download v<version> -p 'AI-Usage-Bar-v<version>.dmg'
-swift scripts/release-sign.swift sign <private-key-file> AI-Usage-Bar-v<version>.dmg   # writes AI-Usage-Bar-v<version>.dmg.sig
-swift scripts/release-sign.swift verify AI-Usage-Bar-v<version>.dmg
-gh release upload v<version> AI-Usage-Bar-v<version>.dmg.sig
+git tag v<version> && git push origin v<version>
+scripts/release.sh <version> <private-key-file>
 ```
 
-Sign the disk image downloaded from the release, not a local build: the app checks the signature against the bytes it downloads. `sign` refuses a key that does not pair with the public key in `Sources/UsageCore/Application/Updates/UpdatePackage.swift` and writes nothing. A release without a `.sig` still works: the app offers **Download** (the release page) instead of **Install and Relaunch**.
+`scripts/release.sh` stops before uploading anything when a check fails:
+
+1. The work tree is clean (no changes, no untracked files), and HEAD is the commit of `v<version>` both here and on `origin`.
+2. It builds the app with `scripts/bundle.sh` and makes `AI-Usage-Bar-v<version>.dmg` in a temporary folder.
+3. `scripts/release-sign.swift` signs it and checks the signature the way the app does.
+4. `gh release create --verify-tag` publishes the disk image and its `.sig`. An existing release is never replaced.
+
+**Sign only a disk image you built yourself, never one downloaded from a release or built by CI.** The signature is what Install and Relaunch trusts. Anyone who can change a release's files or the CI workflow could swap those bytes, and signing them would vouch for the swap ([ADR 0009](docs/adr/0009-install-trusts-a-release-signature.md)). `sign` refuses a key that does not pair with the public key in `Sources/UsageCore/Application/Updates/UpdatePackage.swift` and writes nothing. A release without a `.sig` still works: the app offers **Download** (the release page) instead of **Install and Relaunch**.

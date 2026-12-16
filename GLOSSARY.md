@@ -141,5 +141,5 @@ _Avoid_: banner, update notification, toast
 _Avoid_: auto-update, silent update, upgrade
 
 **Release Signature**:
-The `.sig` file beside a release's disk image: an Ed25519 signature over the image's bytes, made outside CI with the key whose public half is in the app. It is what **Install and Relaunch** trusts; GitHub's digest and `codesign` only catch damage. A release without one offers only the release page.
+The `.sig` file beside a release's disk image: an Ed25519 signature over the image's bytes, made with the key whose public half is in the app, on the Mac that built the image and never over a downloaded one. It is what **Install and Relaunch** trusts; GitHub's digest and `codesign` only catch damage. A release without one offers only the release page.
 _Avoid_: checksum, digest, code signature

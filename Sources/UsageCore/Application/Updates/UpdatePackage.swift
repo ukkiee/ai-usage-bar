@@ -90,7 +90,7 @@ public struct UpdatePackage: Equatable, Sendable {
     /// storage hosts. Checked on every hop, so a download never leaves them.
     public static let downloadHosts: Set<String> = ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]
 
-    /// The name .github/workflows/release.yml gives the disk image of `tag`.
+    /// The name scripts/release.sh gives the disk image of `tag`.
     public static func diskImageName(tag: String) -> String { "AI-Usage-Bar-\(tag).dmg" }
     public static func signatureName(tag: String) -> String { diskImageName(tag: tag) + ".sig" }
 

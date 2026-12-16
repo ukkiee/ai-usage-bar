@@ -164,15 +164,16 @@ private func same<F: Equatable>(_ a: Result<Void, F>, _ b: Result<Void, F>) -> B
         #expect(same(UpdateBundle.check(infoPlist: Data("{".utf8), expected: expected, current: current), .failure(.unreadable)))
     }
 
-    /// scripts/bundle.sh names the bundle and its id, and release.yml names
-    /// the disk image; the install looks for what they make.
+    /// scripts/bundle.sh names the bundle and its id, and scripts/release.sh
+    /// names the disk image; the install looks for what they make.
     @Test func theNamesAreTheOnesTheBuildAndReleaseMake() throws {
         let bundle = try String(contentsOf: Self.root.appendingPathComponent("scripts/bundle.sh"), encoding: .utf8).components(separatedBy: "\n")
         #expect(bundle.contains("name=\"\(UpdateBundle.name.replacingOccurrences(of: ".app", with: ""))\""))
         #expect(bundle.contains("bundle_id=\"\(UpdateBundle.bundleID)\""))
-        let release = try String(contentsOf: Self.root.appendingPathComponent(".github/workflows/release.yml"), encoding: .utf8)
-        let made = "\"" + UpdatePackage.diskImageName(tag: "$GITHUB_REF_NAME") + "\""
-        #expect(release.components(separatedBy: made).count - 1 == 2, "release.yml no longer makes \(made)")
+        let release = try String(contentsOf: Self.root.appendingPathComponent("scripts/release.sh"), encoding: .utf8).components(separatedBy: "\n")
+        let named = "dmg_name=\"" + UpdatePackage.diskImageName(tag: "$tag") + "\""
+        #expect(release.filter { $0.hasPrefix("dmg_name=") } == [named], "scripts/release.sh no longer makes \(named)")
+        #expect(release.contains("tag=\"v$version\""), "scripts/release.sh no longer tags v<version>")
         for readme in ["README.md", "README.ko.md"] {
             let text = try String(contentsOf: Self.root.appendingPathComponent(readme), encoding: .utf8)
             #expect(text.contains(ReleaseSource.releasesPage.absoluteString + "/latest"), "\(readme)")
