@@ -297,15 +297,26 @@ private struct MacDeviceRow: View {
             Image(systemName: device.kind == .desktop ? "desktopcomputer" : "laptopcomputer")
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
+                .opacity(device.isNamePending ? 0 : 1)
                 .frame(width: 28, height: 28)
                 .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(device.name).lineLimit(1).truncationMode(.middle)
+                    if device.isNamePending {
+                        // Holds the place of a name that comes with the file.
+                        Text(verbatim: "MacBook Pro").redacted(reason: .placeholder)
+                    } else {
+                        Text(device.name).lineLimit(1).truncationMode(.middle)
+                    }
                     if device.isThisMac { Tag(text: SettingsMacDevice.thisMacTag) }
                 }
                 if device.isWarning {
                     WarningText(text: device.detail)
+                } else if device.isSyncing {
+                    HStack(spacing: 5) {
+                        ProgressView().controlSize(.mini)
+                        Text(device.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
                 } else {
                     Text(device.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }

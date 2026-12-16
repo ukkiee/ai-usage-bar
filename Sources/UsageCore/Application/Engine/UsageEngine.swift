@@ -64,6 +64,9 @@ public actor UsageEngine {
     private var macTotalsPass: Task<Void, Never>?
     /// Something changed while a pass ran: one more pass follows it.
     private var macTotalsAgain = false
+    /// The pass that follows `MacTotalsKeeper.syncRecheck` seconds after one
+    /// that found an Other Mac's file on its way.
+    private var macTotalsRecheck: Task<Void, Never>?
     /// Deletions of this Mac's Mac Ledger not yet awaited by `waitForMacTotals`.
     private var macTotalsTurnOffs: [Task<Void, Never>] = []
     private let loginSyncKeeper = LoginSyncKeeper()
@@ -1208,7 +1211,24 @@ public actor UsageEngine {
         if macTotalsAgain {
             macTotalsAgain = false
             updateMacTotals()
+        } else {
+            recheckWhileSyncing(state)
         }
+    }
+
+    private func recheckWhileSyncing(_ state: MacTotalsState) {
+        let now = environment.clock.now()
+        guard macTotalsRecheck == nil, state.others.contains(where: { $0.isSyncing(now: now) }) else { return }
+        let clock = environment.clock
+        macTotalsRecheck = Task { [weak self] in
+            try? await clock.sleep(seconds: MacTotalsKeeper.syncRecheck)
+            await self?.recheckMacTotals()
+        }
+    }
+
+    private func recheckMacTotals() {
+        macTotalsRecheck = nil
+        updateMacTotals()
     }
 
     /// The snapshot once no Mac Totals pass or deletion runs (at once when none does).

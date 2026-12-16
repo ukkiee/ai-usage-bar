@@ -48,11 +48,16 @@ public struct OtherMac: Equatable, Sendable, Identifiable {
     public var ledger: MacLedger?
     /// Why the latest read did not give `ledger`.
     public var problem: Problem?
+    /// When this run first found its file kept in the cloud only, for as long
+    /// as it stays so; nil once read. With `.notDownloaded` and nil (a state
+    /// drawn by hand), the wait counts as just begun.
+    public var notDownloadedSince: Date?
 
-    public init(id: String, ledger: MacLedger? = nil, problem: Problem? = nil) {
+    public init(id: String, ledger: MacLedger? = nil, problem: Problem? = nil, notDownloadedSince: Date? = nil) {
         self.id = id
         self.ledger = ledger
         self.problem = problem
+        self.notDownloadedSince = notDownloadedSince
     }
 }
 
@@ -75,6 +80,10 @@ final class MacTotalsKeeper: @unchecked Sendable {
     /// A Mac Ledger last written longer ago holds no day any period counts.
     static let longestAge: TimeInterval = Double(TokenLedger.keptDays) * 24 * 60 * 60
     static let largestFile = 4 * 1024 * 1024
+    /// While an Other Mac's file is on its way, the next pass comes this many
+    /// seconds later rather than at the next round: iCloud often brings it in
+    /// a minute or two, and a round can be 5 minutes off.
+    static let syncRecheck: TimeInterval = 10
 
     private let queue = DispatchQueue(label: "io.github.ukkiee.ai-usage-bar.mac-totals")
     private var lastWritten: MacLedger?
@@ -168,9 +177,12 @@ final class MacTotalsKeeper: @unchecked Sendable {
                 guard now.timeIntervalSince(item.modifiedAt) <= Self.longestAge else { continue }
                 requestDownload(path, drive: drive, environment: environment)
                 other.problem = .notDownloaded
+                other.notDownloadedSince = other.notDownloadedSince ?? now
             } else {
                 do {
-                    switch MacLedgerCoding.decode(try drive.contents(atPath: path, maxBytes: Self.largestFile)) {
+                    let data = try drive.contents(atPath: path, maxBytes: Self.largestFile)
+                    other.notDownloadedSince = nil
+                    switch MacLedgerCoding.decode(data) {
                     case .ledger(let ledger):
                         // A file whose name is not its own id is not that Mac's.
                         guard ledger.macID == id else { continue }
@@ -185,6 +197,7 @@ final class MacTotalsKeeper: @unchecked Sendable {
                 } catch .notDownloaded {
                     requestDownload(path, drive: drive, environment: environment)
                     other.problem = .notDownloaded
+                    other.notDownloadedSince = other.notDownloadedSince ?? now
                 } catch .denied {
                     throw .denied
                 } catch .absent {

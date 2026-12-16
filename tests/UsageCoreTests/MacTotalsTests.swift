@@ -374,8 +374,8 @@ func today(_ row: PanelTokenRow?) -> String? {
         // Asked again by every pass until iCloud brings it.
         #expect(!mini.cloud.downloadRequests.isEmpty && mini.cloud.downloadRequests.allSatisfy { $0 == path })
         #expect(today(before.row("claude")) == "0 $0.00")
-        #expect(before.macTotalsLine?.text == "iCloud 동기화 · 이름 모를 Mac 내려받는 중")
-        #expect(before.macTotalsLine?.isWarning == true)
+        #expect(before.macTotalsLine?.text == "iCloud 동기화 · 다른 Mac 동기화 중")
+        #expect(before.macTotalsLine?.isWarning == false)
 
         mini.cloud.download(air.ledgerName)
         let after = mini.panel(await mini.refresh())
@@ -398,7 +398,49 @@ func today(_ row: PanelTokenRow?) -> String? {
         let panel = mini.panel(await mini.refresh())
 
         #expect(today(panel.row("claude")) == "30.0K $0.44")
-        #expect(panel.macTotalsLine?.text == "iCloud 동기화 · MacBook Air 내려받는 중")
+        #expect(panel.macTotalsLine?.text == "iCloud 동기화 · MacBook Air 동기화 중")
+        #expect(panel.macTotalsLine?.isWarning == false)
+    }
+
+    @Test func aFileOnItsWayIsReadTenSecondsAfterICloudBringsItWithoutARound() async throws {
+        air.claudeLogin(user: "user-1", organization: "org-1")
+        air.claudeTokens(at: "2026-12-01T01:00:00Z", input: 10_000, output: 20_000)
+        mini.claudeLogin(user: "user-1", organization: "org-1")
+        try air.turnOn()
+        try mini.turnOn()
+        _ = await air.refresh()
+        mini.cloud.put(try #require(air.cloud.file(air.ledgerName)), name: air.ledgerName, isDataless: true)
+        let path = mini.cloud.folder + "/" + air.ledgerName
+        _ = await mini.refresh()
+        mini.cloud.download(air.ledgerName)
+
+        mini.machine.clock.advance(by: 10)
+        try await mini.machine.waitUntil("the file is read with no refresh") { mini.cloud.calls.contains("read " + path) }
+        let panel = mini.panel(await mini.engine.waitForMacTotals())
+
+        #expect(today(panel.row("claude")) == "30.0K $0.44")
+        #expect(panel.macTotalsLine?.text == "iCloud 동기화 · MacBook Air 방금")
+    }
+
+    @Test func aFileStillInTheCloudFifteenMinutesAfterItWasFirstAskedForIsAWarning() async throws {
+        mini.claudeLogin(user: "user-1", organization: "org-1")
+        try mini.turnOn()
+        mini.cloud.put(Data("{}".utf8), name: "00000000000000aa.json", isDataless: true)
+        _ = await mini.refresh()
+
+        mini.machine.clock.advance(by: 14 * 60 + 59)
+        let waiting = mini.panel(await mini.refresh())
+        mini.machine.clock.advance(by: 1)
+        let delayed = await mini.refresh()
+
+        #expect(waiting.macTotalsLine?.text == "iCloud 동기화 · 다른 Mac 동기화 중")
+        #expect(waiting.macTotalsLine?.isWarning == false)
+        #expect(mini.panel(delayed).macTotalsLine?.text == "iCloud 동기화 · 다른 Mac 동기화 지연")
+        #expect(mini.panel(delayed).macTotalsLine?.isWarning == true)
+        let device = try #require(SettingsMacTotals(isOn: true, state: delayed.macTotals, now: mini.machine.clock.now()).devices.last)
+        #expect(device.detail == "동기화 지연")
+        #expect(device.isWarning)
+        #expect(!device.isSyncing && !device.isNamePending)
     }
 
     // MARK: The list in settings
@@ -418,11 +460,13 @@ func today(_ row: PanelTokenRow?) -> String? {
         let snapshot = await air.refresh()
         let list = SettingsModel(snapshot: snapshot, settings: AppSettings(macTotals: true), launchAtLogin: false, version: "", homeDirectory: "", now: air.machine.clock.now()).general.macTotals
 
-        #expect(list.devices.map(\.name) == ["MacBook Air", "Mac Studio", "이름 모를 Mac"])
+        #expect(list.devices.map(\.name) == ["MacBook Air", "Mac Studio", "다른 Mac"])
         #expect(list.devices.map(\.isThisMac) == [true, false, false])
         #expect(list.devices.map(\.kind) == [.laptop, .desktop, nil])
-        #expect(list.devices.map(\.detail) == ["AI Usage Bar 0.3.0 · 지금 사용 중", "4분 전 업데이트", "내려받는 중"])
-        #expect(list.devices.map(\.isWarning) == [false, false, true])
+        #expect(list.devices.map(\.detail) == ["AI Usage Bar 0.3.0 · 지금 사용 중", "4분 전 업데이트", "동기화 중"])
+        #expect(list.devices.map(\.isWarning) == [false, false, false])
+        #expect(list.devices.map(\.isSyncing) == [false, false, true])
+        #expect(list.devices.map(\.isNamePending) == [false, false, true])
         #expect(list.devices[0].accessibilityLabel == "MacBook Air, 이 Mac, AI Usage Bar 0.3.0, 지금 사용 중")
         #expect(list.note == nil)
     }

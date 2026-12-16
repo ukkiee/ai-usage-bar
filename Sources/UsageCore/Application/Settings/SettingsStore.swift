@@ -727,9 +727,14 @@ public struct SettingsMacDevice: Equatable, Sendable, Identifiable {
     public var isThisMac: Bool
     /// Picks the icon; nil for a Mac whose app does not write it yet.
     public var kind: MacKind?
-    /// "AI Usage Bar 0.3.0 · Updated 4m ago", or why its values are not read ("Downloading").
+    /// "AI Usage Bar 0.3.0 · Updated 4m ago", or why its values are not read ("Syncing").
     public var detail: String
     public var isWarning: Bool
+    /// Its file is on its way: drawn with a spinner, not the warning colour.
+    public var isSyncing: Bool
+    /// Never read and on its way: its name and kind come with the file, so
+    /// the list draws placeholders for them meanwhile.
+    public var isNamePending: Bool
     /// "MacBook Air, This Mac, AI Usage Bar 0.3.0, In use now"
     public var accessibilityLabel: String
 
@@ -739,7 +744,7 @@ public struct SettingsMacDevice: Equatable, Sendable, Identifiable {
 
     init(_ other: OtherMac, now: Date) {
         let parts: [String]
-        if let problem = other.problemText {
+        if let problem = other.problemText(now: now) {
             parts = [problem]
         } else if let ledger = other.ledger {
             let age = OtherMac.ageText(now.timeIntervalSince(ledger.writtenAt))
@@ -747,16 +752,23 @@ public struct SettingsMacDevice: Equatable, Sendable, Identifiable {
         } else {
             parts = [localized("읽지 못함", en: "Unreadable")]
         }
-        self.init(id: other.id, name: other.shownName, isThisMac: false, kind: other.ledger?.kind, parts: parts, isWarning: other.problem != nil || other.ledger == nil)
+        let syncing = other.isSyncing(now: now)
+        let unnamedOnItsWay = other.ledger == nil && other.problem == .notDownloaded
+        self.init(id: other.id, name: unnamedOnItsWay ? OtherMac.unnamedOnItsWay(count: 1) : other.shownName, isThisMac: false,
+                  kind: other.ledger?.kind, parts: parts, isWarning: !syncing && (other.problem != nil || other.ledger == nil),
+                  isSyncing: syncing, isNamePending: unnamedOnItsWay && syncing)
     }
 
-    private init(id: String, name: String, isThisMac: Bool, kind: MacKind?, parts: [String], isWarning: Bool) {
+    private init(id: String, name: String, isThisMac: Bool, kind: MacKind?, parts: [String], isWarning: Bool,
+                 isSyncing: Bool = false, isNamePending: Bool = false) {
         self.id = id
         self.name = name
         self.isThisMac = isThisMac
         self.kind = kind
         detail = parts.joined(separator: " · ")
         self.isWarning = isWarning
+        self.isSyncing = isSyncing
+        self.isNamePending = isNamePending
         accessibilityLabel = ([name] + (isThisMac ? [Self.thisMacTag] : []) + parts).joined(separator: ", ")
     }
 

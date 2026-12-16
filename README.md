@@ -116,7 +116,7 @@ The app only **shows** reset credits, never spends them. Each account ends with 
 - **One file per Mac:** `iCloud Drive/AI Usage Bar/<mac id>.json`, written only by that Mac, read by the others. It holds token counts by day, login and model for 31 days, the Mac's computer name, app version and whether it is a laptop, and account names. No credential, email, prompt or path; a login is a SHA-256 of its user and organization ids.
 - **Accounts match by login,** not email: Claude's account and organization ids in `.claude.json`, Codex's user and workspace ids in its `auth.json` id token. A personal and a team login under one email stay apart. A login found only on another Mac gets its own row, with that Mac's name under it.
 - **Values are as old as the other Mac's last write.** A Mac writes when its counts change, and at least hourly. A line under the chart names each Mac and how long ago it wrote (a MacBook Air 4 minutes ago, for example). Settings lists every Mac with its app version and when it last wrote. A Mac that is off keeps its last values.
-- **Files iCloud has not downloaded** ("Optimize Mac Storage") are not read; the app asks iCloud for them and keeps that Mac's last values meanwhile.
+- **Files iCloud has not downloaded** ("Optimize Mac Storage") are not read; the app asks iCloud for them and keeps that Mac's last values meanwhile. That Mac shows as "Syncing" (one never read yet as "Another Mac"), and the app checks again every 10 seconds instead of waiting for the next refresh. A file still not there 15 minutes after it was first asked for shows as a warning, "Sync delayed".
 - **Turning it off deletes this Mac's file,** so the other Macs drop it.
 
 ### Sharing one Codex login between Macs
