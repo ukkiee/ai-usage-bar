@@ -238,10 +238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             setMacTotals: { [weak self] on in self?.changeSettings { $0.macTotals = on } },
             setLoginSync: { [weak self] on in self?.changeSettings { $0.codexLoginSync = on } },
-            setUpdateCheck: { [weak self] on in
-                self?.changeSettings { $0.checksForUpdates = on }
-                self?.updates?.settingsChanged()
-            },
+            checkUpdatesNow: { [weak self] in self?.updates?.checkNow() },
             makeLoginSyncKey: { [weak self] in
                 let key = LoginSyncKey.generate()
                 guard self?.useLoginSyncKey(key) == true else { return }

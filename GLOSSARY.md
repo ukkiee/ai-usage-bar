@@ -129,7 +129,7 @@ _Avoid_: graph, history, sparkline
 ### Updates
 
 **Update Check**:
-The once-a-day request for this app's latest release on GitHub, made after a refresh round once the last answer is a day old (an hour after a first failure). It sends only the app's name and version. The user can turn it off ("새 버전 확인" / "Check for updates"). A newer release it finds shows as an **Update Line**, until the user skips that version.
+The once-a-day request for this app's latest release on GitHub, made after a refresh round once the last answer is a day old (an hour after a first failure). It sends only the app's name and version, and has no off switch. A newer release it finds shows as an **Update Line**, until the user skips that version. "업데이트 확인" / "Check Now" beside the version in the settings sends it at once: it skips the day's wait and the backoff after failures but not a wait GitHub asked for, joins a check already out, and tells about a skipped version again when it finds it.
 _Avoid_: auto-update, update poll, version ping
 
 **Update Line**:

@@ -16,7 +16,7 @@ import UsageAdapters
         return ReleaseReply(status: 200, body: try JSONSerialization.data(withJSONObject: ["tag_name": "v1.3.0", "html_url": page, "assets": assets]))
     }
 
-    private func environment(_ machine: FakeMachine, feed: ScriptedFeed = ScriptedFeed(), launcher: any DetachedLauncher = NoUpdates()) -> Environment {
+    private func environment(_ machine: FakeMachine, feed: any ReleaseFeed = ScriptedFeed(), launcher: any DetachedLauncher = NoUpdates()) -> Environment {
         var environment = machine.environment
         environment.updates = UpdatePorts(feed: feed, downloader: NoUpdates(), files: LocalUpdateFiles(), crypto: CryptoKitReleaseCrypto(), launcher: launcher)
         return environment
@@ -28,19 +28,72 @@ import UsageAdapters
         let machine = FakeMachine()
         let feed = ScriptedFeed(.success(try latestReply()))
         let keeper = UpdateKeeper(environment: environment(machine, feed: feed), current: current)
-        guard case .ran(.newer) = await keeper.checkIfDue(enabled: true) else { Issue.record("no news"); return }
-        #expect(await keeper.checkIfDue(enabled: true) == .notDue)
+        guard case .ran(.newer) = await keeper.checkIfDue() else { Issue.record("no news"); return }
+        #expect(await keeper.checkIfDue() == .notDue)
         #expect(feed.requests.count == 1)
 
         let next = UpdateKeeper(environment: environment(machine, feed: feed), current: current)
-        let notice = await next.notice(enabled: true)
+        let notice = await next.notice()
         #expect(notice?.version.description == "1.3.0")
         #expect(notice?.page.absoluteString == page)
         #expect(notice?.package?.diskImage.name == "AI-Usage-Bar-v1.3.0.dmg")
-        #expect(await next.notice(enabled: false) == nil)
+    }
 
-        machine.clock.advance(by: UpdateSchedule.interval)
-        #expect(await next.checkIfDue(enabled: false) == .off)
+    @Test func checkNowSendsWhenNotDue() async throws {
+        let machine = FakeMachine()
+        let feed = ScriptedFeed(.success(try latestReply()))
+        let keeper = UpdateKeeper(environment: environment(machine, feed: feed), current: current)
+        _ = await keeper.checkIfDue()
+        #expect(await keeper.checkIfDue() == .notDue)
+        guard case .ran(.newer) = await keeper.checkNow() else { Issue.record("not sent"); return }
+        #expect(feed.requests.count == 2)
+    }
+
+    @Test func checkNowWaitsAsLongAsGitHubAsked() async throws {
+        let machine = FakeMachine()
+        let limited = ReleaseReply(status: 429, body: Data(), headers: ["Retry-After": "3600"])
+        let feed = ScriptedFeed(.success(limited))
+        let keeper = UpdateKeeper(environment: environment(machine, feed: feed), current: current)
+        _ = await keeper.checkIfDue()
+        #expect(feed.requests.count == 1)
+        let until = machine.clock.now().addingTimeInterval(3600)
+        machine.clock.advance(by: 3599)
+        #expect(await keeper.checkNow() == .heldBack(until: until))
+        #expect(feed.requests.count == 1)
+        machine.clock.advance(by: 1)
+        guard case .ran(.failed(.status(429), _)) = await keeper.checkNow() else { Issue.record("not sent once the wait was over"); return }
+        #expect(feed.requests.count == 2)
+    }
+
+    @Test func checkNowTellsASkippedVersionAgainButAFailureKeepsTheSkip() async throws {
+        let machine = FakeMachine()
+        let feed = SwitchedFeed(.success(try latestReply()))
+        let keeper = UpdateKeeper(environment: environment(machine, feed: feed), current: current)
+        _ = await keeper.checkIfDue()
+        await keeper.skip(ReleaseVersion(tag: "v1.3.0")!)
+        feed.reply = .failure(.transport("offline"))
+        _ = await keeper.checkNow()
+        #expect(await keeper.notice() == nil)
+        feed.reply = .success(try latestReply())
+        machine.clock.advance(by: UpdateSchedule.retryAfterFailure)
+        _ = await keeper.checkNow()
+        #expect(await keeper.notice()?.version.description == "1.3.0")
+        let next = UpdateKeeper(environment: environment(machine), current: current)
+        #expect(await next.notice()?.version.description == "1.3.0")
+    }
+
+    @Test func checkNowDuringADueCheckJoinsItsRequest() async throws {
+        let machine = FakeMachine()
+        let feed = HeldFeed(.success(try latestReply()))
+        let keeper = UpdateKeeper(environment: environment(machine, feed: feed), current: current)
+        let due = Task { await keeper.checkIfDue() }
+        try await machine.waitUntil("the due check's request is out") { feed.requests.count == 1 }
+        let byHand = Task { await keeper.checkNow() }
+        // Time for the press to reach the keeper while the request is held.
+        try await Task.sleep(nanoseconds: 50_000_000)
+        feed.release()
+        guard case .ran(.newer) = try await machine.finish(due, "the due check ends"),
+              case .ran(.newer) = try await machine.finish(byHand, "the check by hand ends") else { Issue.record("no news"); return }
         #expect(feed.requests.count == 1)
     }
 
@@ -48,17 +101,17 @@ import UsageAdapters
         let machine = FakeMachine()
         let feed = ScriptedFeed()
         let keeper = UpdateKeeper(environment: environment(machine, feed: feed), current: nil)
-        #expect(await keeper.checkIfDue(enabled: true) == .noVersion)
+        #expect(await keeper.checkIfDue() == .noVersion)
         #expect(feed.requests.isEmpty)
     }
 
     @Test func aSkipIsKeptAndALaterVersionIsToldAgain() async throws {
         let machine = FakeMachine()
         let keeper = UpdateKeeper(environment: environment(machine, feed: ScriptedFeed(.success(try latestReply()))), current: current)
-        _ = await keeper.checkIfDue(enabled: true)
+        _ = await keeper.checkIfDue()
         await keeper.skip(ReleaseVersion(tag: "v1.3.0")!)
         let next = UpdateKeeper(environment: environment(machine), current: current)
-        #expect(await next.notice(enabled: true) == nil)
+        #expect(await next.notice() == nil)
     }
 
     private func staged(_ machine: FakeMachine) throws -> PreparedUpdate {
@@ -121,7 +174,7 @@ import UsageAdapters
             "skipped": "soon", "installing": "1.3.0-beta", "lastFailed": 1_800_000_000, "failures": "many",
         ], to: machine.state + "/updates.json")
         let keeper = UpdateKeeper(environment: environment(machine), current: current)
-        #expect(await keeper.notice(enabled: true) == nil)
+        #expect(await keeper.notice() == nil)
         #expect(await keeper.launched() == .none)
     }
 }
@@ -140,6 +193,59 @@ final class ScriptedFeed: ReleaseFeed, @unchecked Sendable {
     func fetch(_ request: ReleaseRequest) async -> Result<ReleaseReply, ReleaseFetchFailure> {
         lock.withLock { sent.append(request) }
         return reply
+    }
+}
+
+/// Answers whatever `reply` holds when asked.
+private final class SwitchedFeed: ReleaseFeed, @unchecked Sendable {
+    private let lock = NSLock()
+    private var held: Result<ReleaseReply, ReleaseFetchFailure>
+
+    init(_ reply: Result<ReleaseReply, ReleaseFetchFailure>) {
+        held = reply
+    }
+
+    var reply: Result<ReleaseReply, ReleaseFetchFailure> {
+        get { lock.withLock { held } }
+        set { lock.withLock { held = newValue } }
+    }
+
+    func fetch(_ request: ReleaseRequest) async -> Result<ReleaseReply, ReleaseFetchFailure> { reply }
+}
+
+/// Holds every request until `release()`, as a slow network would.
+private final class HeldFeed: ReleaseFeed, @unchecked Sendable {
+    private let lock = NSLock()
+    private let reply: Result<ReleaseReply, ReleaseFetchFailure>
+    private var sent: [ReleaseRequest] = []
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    private var released = false
+
+    init(_ reply: Result<ReleaseReply, ReleaseFetchFailure>) {
+        self.reply = reply
+    }
+
+    var requests: [ReleaseRequest] { lock.withLock { sent } }
+
+    func fetch(_ request: ReleaseRequest) async -> Result<ReleaseReply, ReleaseFetchFailure> {
+        await withCheckedContinuation { continuation in
+            let goes = lock.withLock {
+                sent.append(request)
+                if !released { waiting.append(continuation) }
+                return released
+            }
+            if goes { continuation.resume() }
+        }
+        return reply
+    }
+
+    func release() {
+        let held = lock.withLock {
+            released = true
+            defer { waiting = [] }
+            return waiting
+        }
+        for continuation in held { continuation.resume() }
     }
 }
 
