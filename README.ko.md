@@ -22,7 +22,9 @@ macOS 14 이상과 `claude` 또는 `codex` CLI가 필요합니다. CLI는 계정
 
 [최신 릴리스](https://github.com/ukkiee/ai-usage-bar/releases/latest)에서 `AI-Usage-Bar-<버전>.dmg`를 내려받아 열고, "AI Usage Bar.app"을 Applications로 끌어다 놓으세요.
 
-**공증(notarization)을 받지 않은 앱입니다.** 내려받은 앱은 처음 열 때 macOS가 막습니다. **시스템 설정 > 개인정보 보호 및 보안**에서 허용하거나 `xattr -dr com.apple.quarantine /Applications/"AI Usage Bar.app"`을 실행하세요. 자동 업데이트는 없으니 새 릴리스를 같은 방법으로 받으세요.
+**공증(notarization)을 받지 않은 앱입니다.** 내려받은 앱은 처음 열 때 macOS가 막습니다. **시스템 설정 > 개인정보 보호 및 보안**에서 허용하거나 `xattr -dr com.apple.quarantine /Applications/"AI Usage Bar.app"`을 실행하세요. 
+
+**업데이트.** 앱은 하루에 한 번 GitHub에서 최신 릴리스를 확인합니다(**설정 > 일반 > 새 버전 확인**에서 끌 수 있습니다). 새 버전이 나오면 패널 아래쪽에 **설치하고 다시 열기** 버튼이 생깁니다. 누르면 디스크 이미지를 내려받아 서명을 확인하고, 지금 앱 자리에 새 앱을 넣은 뒤 다시 엽니다. 서명 파일이 없는 릴리스에는 **내려받기** 버튼만 나오며, 누르면 릴리스 페이지가 열립니다. 그때는 위와 같은 방법으로 설치하세요.
 
 ### 직접 빌드
 
@@ -148,6 +150,17 @@ scripts/bundle.sh ~/some/folder   # 다른 폴더에 생성
 
 **계정 폴더를 수정하는 경우**는 위의 Codex 토큰 갱신, "Codex 로그인 공유"로 다른 Mac에서 받은 Codex 로그인, 계정 추가 때 만드는 폴더와 링크, 휴지통 이동뿐입니다. 로그인·로그아웃 때 앱이 실행하는 CLI는 자기 파일을 직접 씁니다. 그 밖의 데이터는 모두 `~/Library/Application Support/AI Usage Bar/`에 저장하고, "iCloud 동기화"를 켜면 iCloud Drive에 이 Mac의 파일을 씁니다. 토큰은 각 서비스의 엔드포인트로만 전송하고, "Codex 로그인 공유"가 뒤처진 Mac에 로그인을 넘기는 동안에는 여러분의 Mac에만 있는 키로 암호화해 iCloud Drive에도 올립니다.
 
+**새 버전 확인은 사용자 정보를 보내지 않습니다.** 하루에 한 번 갱신이 끝난 뒤 `https://api.github.com/repos/ukkiee/ai-usage-bar/releases/latest`를 요청합니다. 쿠키와 캐시는 쓰지 않고, `User-Agent`에는 앱 이름과 버전만 넣으며 `Accept-Language`는 비워 보냅니다. 응답은 256 KiB까지만 읽고 15초가 지나면 포기합니다. 실패하면 1시간 뒤, 그다음부터는 하루 뒤에 다시 시도하고, GitHub가 기다리라고 하면 그만큼 기다립니다.
+
+**설치는 설치하고 다시 열기를 눌렀을 때만 시작하며** 아래 순서로 진행합니다. 서명을 신뢰 근거로 삼은 이유는 [ADR 0009](docs/adr/0009-install-trusts-a-release-signature.md)에 있습니다.
+
+1. 앱이 `.app` 번들이어야 하고, macOS가 임시 위치로 옮겨 연 것(App Translocation)이 아니어야 하며, 앱과 앱이 든 폴더에 쓸 수 있어야 합니다.
+2. 이 저장소 릴리스에서 디스크 이미지와 `.sig` 파일을 내려받아 크기, GitHub가 알려 준 sha256 digest, 앱에 들어 있는 공개키로 Ed25519 서명을 차례로 확인합니다.
+3. 디스크 이미지를 읽기 전용으로, Finder에 보이지 않게 마운트하고 안의 "AI Usage Bar.app"을 확인합니다. 번들 ID, 릴리스와 같고 지금보다 높은 버전, `codesign --verify --deep --strict` 결과를 봅니다. 확인한 앱은 설치된 앱 옆 `.ai-usage-bar-update.*` 폴더에 복사하고 이미지를 분리합니다.
+4. 앱이 종료됩니다. `/bin/sh` 스크립트가 앱이 끝나기를 20초까지 기다리고(그 안에 끝나지 않으면 아무것도 바꾸지 않음), 옛 앱을 옆으로 옮긴 뒤 새 앱을 그 자리에 놓습니다(실패하면 옛 앱을 되돌림). 그리고 새 앱을 열고 옛 앱이 든 폴더를 지웁니다.
+
+계정 로그인이나 제거가 진행 중이면 설치를 시작하지 않고, 갱신 중이면 끝날 때까지 1분까지 기다린 뒤 종료합니다. 다음 실행 때 버전이 그대로면 패널에 설치하지 못했다는 줄과 릴리스 페이지 버튼이 나옵니다.
+
 ## 데이터 출처
 
 **한도**는 각 서비스의 비공개 사용량 엔드포인트에서 가져옵니다. 모델 호출이 아닌 단순 조회(`GET`)라 토큰을 소모하지 않습니다.
@@ -176,6 +189,8 @@ scripts/bundle.sh ~/some/folder   # 다른 폴더에 생성
 - **설정 저장 실패.** 폴더를 휴지통으로 옮긴 뒤 설정을 저장하지 못하면 "설정을 저장하지 못했어요"가 나오고, 예전 이름과 배지가 같은 이름으로 다시 만든 계정에 남을 수 있습니다.
 - **제거한 계정의 공유 로그 몫 이동.** 다른 계정과 공유하던 로그 폴더의 그 계정 세션은 그 폴더의 주인 계정(보통 `~/.claude`) 몫으로 셉니다.
 - **재시작 후 사본 갱신 가능성.** 사본을 발견했을 때 상태 폴더에 기록하지 못한 채 앱이 종료되면, 다음 실행 때 그 사본의 예전 토큰을 갱신할 수 있습니다.
+- **업데이트 뒤 권한 재요청 가능성.** ad-hoc 서명 앱이라, 설치하고 다시 열기 뒤에 macOS가 옛 앱에 준 권한을 다시 물을 수 있습니다. 실제로 그런지는 아직 확인하지 못했습니다.
+- **앱 폴더에 쓸 수 있어야 설치 가능.** 디스크 이미지에서 바로 열었거나, macOS가 임시 위치로 옮겨 열었거나, 쓸 수 없는 폴더에 있는 앱은 이유를 알려 주는 줄과 함께 멈춥니다. 그 릴리스는 직접 설치하세요.
 - **메뉴바가 꽉 차면** 항목이 가려질 수 있습니다.
 
 ## 개발
@@ -196,3 +211,21 @@ swift scripts/render-icon.swift assets    # assets/icon.png, assets/AppIcon.icns
 - 설계 결정 기록은 [`docs/adr`](docs/adr), 코드 용어 정의는 [GLOSSARY.md](GLOSSARY.md)에 있습니다.
 
 `LedgerMemoryTests`, `LedgerFirstReadTests`는 테스트 프로세스 전체의 메모리를 재므로, 함께 도는 다른 테스트 때문에 한도를 넘을 수 있습니다. 전체 실행에서 이 둘이 실패하면 따로 실행하세요: `swift test --no-parallel --filter 'LedgerMemoryTests|LedgerFirstReadTests'`. CI도 이렇게 나눠 실행합니다.
+
+### 릴리스
+
+**릴리스는 개인키가 있는 Mac에서 한 번에 빌드하고 서명합니다.** CI는 디스크 이미지를 만들지 않습니다. `tag-tests.yml`은 `v*` 태그에서 테스트만 돌립니다. 커밋하고 태그를 달아 푸시한 뒤, 그 태그를 꺼낸 깨끗한 작업 트리에서 실행하세요.
+
+```sh
+git tag v<버전> && git push origin v<버전>
+scripts/release.sh <버전> <개인키 파일>
+```
+
+`scripts/release.sh`는 아래 확인 중 하나라도 어긋나면 아무것도 올리지 않고 멈춥니다.
+
+1. 작업 트리가 깨끗하고(바뀐 파일도, 추적하지 않는 파일도 없음), HEAD가 이 저장소와 `origin` 양쪽에서 `v<버전>` 태그와 같은 커밋입니다.
+2. `scripts/bundle.sh`로 앱을 빌드하고 임시 폴더에 `AI-Usage-Bar-v<버전>.dmg`를 만듭니다.
+3. `scripts/release-sign.swift`로 서명하고, 앱과 같은 방식으로 서명을 확인합니다.
+4. `gh release create --verify-tag`로 디스크 이미지와 `.sig`를 올립니다. 이미 있는 릴리스는 덮어쓰지 않습니다.
+
+**직접 빌드한 디스크 이미지에만 서명하세요. 릴리스에서 내려받았거나 CI가 만든 파일에는 서명하지 않습니다.** 설치하고 다시 열기가 믿는 것은 이 서명입니다. 릴리스 파일이나 CI 워크플로를 바꿀 수 있는 쪽이 바이트를 바꿔 놓으면, 거기에 서명하는 순간 바꿔치기한 파일을 보증하게 됩니다([ADR 0009](docs/adr/0009-install-trusts-a-release-signature.md)). `sign`은 `Sources/UsageCore/Application/Updates/UpdatePackage.swift`의 공개키와 짝이 맞지 않는 키를 거절하고 아무것도 쓰지 않습니다. `.sig`가 없는 릴리스도 쓸 수 있습니다. 그때 앱은 설치하고 다시 열기 대신 **내려받기**(릴리스 페이지) 버튼을 보여 줍니다.

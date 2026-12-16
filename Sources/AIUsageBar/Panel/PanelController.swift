@@ -78,6 +78,8 @@ final class PanelController {
     private let state: AppState
     private let flow: AddAccountFlow
     private let onRefresh: () -> Void
+    /// A button on the update line (`UpdateController.press`).
+    private let onUpdatePress: (PanelUpdateLine.Press) -> Void
     private let onPickChartUnit: (ChartUnit) -> Void
     /// The settings screens' changes, which go through the app's one writer.
     private let settingsActions: SettingsActions
@@ -131,12 +133,13 @@ final class PanelController {
     private var placement = PanelPlacement()
 
     /// `onPickChartUnit` saves the pick through the app's one settings writer.
-    init(state: AppState, flow: AddAccountFlow, timeZone: @escaping () -> TimeZone, settingsActions: SettingsActions, resetCredits: ResetCreditActions, onRefresh: @escaping () -> Void, onPickChartUnit: @escaping (ChartUnit) -> Void, onFolderPicked: @escaping (String) -> Void) {
+    init(state: AppState, flow: AddAccountFlow, timeZone: @escaping () -> TimeZone, settingsActions: SettingsActions, resetCredits: ResetCreditActions, onRefresh: @escaping () -> Void, onUpdatePress: @escaping (PanelUpdateLine.Press) -> Void, onPickChartUnit: @escaping (ChartUnit) -> Void, onFolderPicked: @escaping (String) -> Void) {
         self.timeZone = timeZone
         self.state = state
         self.flow = flow
         self.settingsActions = settingsActions
         self.onRefresh = onRefresh
+        self.onUpdatePress = onUpdatePress
         self.onPickChartUnit = onPickChartUnit
         self.onFolderPicked = onFolderPicked
         credits = ResetCreditsController(actions: resetCredits)
@@ -363,7 +366,7 @@ final class PanelController {
     }
 
     private var panelModel: PanelModel {
-        PanelModel(snapshot: state.snapshot, now: Date(), timeZone: timeZone(), chartUnit: state.settings.chartUnit, display: state.settings.display, offModelLimits: state.settings.offModelLimits, homeDirectory: NSHomeDirectory())
+        PanelModel(snapshot: state.snapshot, now: Date(), timeZone: timeZone(), chartUnit: state.settings.chartUnit, display: state.settings.display, offModelLimits: state.settings.offModelLimits, homeDirectory: NSHomeDirectory(), updates: state.updates)
     }
 
     private var usageView: PanelView {
@@ -374,6 +377,7 @@ final class PanelController {
             onRefresh: onRefresh,
             onOpenSettings: { [weak self] in self?.navigate { $0.openSettings() } },
             onQuit: { NSApp.terminate(nil) },
+            onUpdatePress: onUpdatePress,
             onPickChartUnit: { [weak self] unit in
                 guard let self, unit != self.state.settings.chartUnit else { return }
                 self.onPickChartUnit(unit)
@@ -908,6 +912,7 @@ final class PanelController {
             _ = state.snapshot
             _ = state.settings
             _ = state.launchAtLogin
+            _ = state.updates
             _ = flow.sheet
             _ = flow.loginScreen
             _ = flow.running

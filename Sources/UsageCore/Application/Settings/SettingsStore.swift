@@ -91,8 +91,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// and at work only while `macTotals` is on too: it goes through the same
     /// iCloud Drive folder.
     public var codexLoginSync: Bool
+    /// The daily read of the latest release ("Check for updates"). On until
+    /// the user turns it off.
+    public var checksForUpdates: Bool
 
-    public init(accounts: [String: AccountSettings] = [:], order: [String] = [], chartUnit: ChartUnit = .cost, display: PanelDisplay = PanelDisplay(), launchAtLoginSet: Bool = false, addedFolders: [String] = [], removedFolders: [String] = [], macTotals: Bool = false, codexLoginSync: Bool = false) {
+    public init(accounts: [String: AccountSettings] = [:], order: [String] = [], chartUnit: ChartUnit = .cost, display: PanelDisplay = PanelDisplay(), launchAtLoginSet: Bool = false, addedFolders: [String] = [], removedFolders: [String] = [], macTotals: Bool = false, codexLoginSync: Bool = false, checksForUpdates: Bool = true) {
         self.accounts = accounts
         self.order = order
         self.chartUnit = chartUnit
@@ -102,13 +105,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.removedFolders = removedFolders
         self.macTotals = macTotals
         self.codexLoginSync = codexLoginSync
+        self.checksForUpdates = checksForUpdates
     }
 
     /// Whether Login Sync is at work: on, with the iCloud Drive access it goes through.
     public var loginSyncAtWork: Bool { macTotals && codexLoginSync }
 
     enum CodingKeys: String, CodingKey {
-        case accounts, order, chartUnit, display, launchAtLoginSet, addedFolders, removedFolders, macTotals, codexLoginSync
+        case accounts, order, chartUnit, display, launchAtLoginSet, addedFolders, removedFolders, macTotals, codexLoginSync, checksForUpdates
     }
 
     public init(from decoder: any Decoder) throws {
@@ -126,6 +130,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         // Only a true turns it on: anything else leaves iCloud Drive alone.
         macTotals = (try? container.decodeIfPresent(Bool.self, forKey: .macTotals)) ?? false
         codexLoginSync = (try? container.decodeIfPresent(Bool.self, forKey: .codexLoginSync)) ?? false
+        // Only a false turns it off.
+        checksForUpdates = (try? container.decodeIfPresent(Bool.self, forKey: .checksForUpdates)) != false
     }
 
     /// Entry by entry, so one that does not decode leaves the paths beside it.
@@ -170,6 +176,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         }
         if macTotals { try container.encode(macTotals, forKey: .macTotals) }
         if codexLoginSync { try container.encode(codexLoginSync, forKey: .codexLoginSync) }
+        if !checksForUpdates { try container.encode(checksForUpdates, forKey: .checksForUpdates) }
     }
 
     private static func encode(_ paths: [String], unread: UnreadAddedFolders?, forKey key: CodingKeys, in container: inout KeyedEncodingContainer<CodingKeys>) throws {
@@ -608,7 +615,7 @@ public struct SettingsModel: Equatable, Sendable {
     /// `now` ages the Other Macs in the "iCloud Sync" list.
     public init(snapshot: Snapshot, settings: AppSettings, launchAtLogin: Bool, version: String, homeDirectory: String, now: Date) {
         general = SettingsGeneral(launchAtLogin: launchAtLogin, version: version, macTotals: settings.macTotals, macTotalsState: snapshot.macTotals,
-                                  loginSync: settings.codexLoginSync, loginSyncState: snapshot.loginSync, now: now)
+                                  loginSync: settings.codexLoginSync, loginSyncState: snapshot.loginSync, checksForUpdates: settings.checksForUpdates, now: now)
         let spoken = AccountSpokenName.names(snapshot.accounts, homeDirectory: homeDirectory)
         accounts = snapshot.accounts.map { account in
             let twins = snapshot.accounts.filter { $0.provider == account.provider && $0.badge != nil && $0.badge == account.badge }
@@ -644,10 +651,18 @@ public struct SettingsGeneral: Equatable, Sendable {
     public var versionText: String
     public var macTotals: SettingsMacTotals
     public var loginSync: SettingsLoginSync
+    public var updateCheckTitle: String { localized("새 버전 확인", en: "Check for updates") }
+    /// Under the switch, on or off: what the check reads and that installing waits for a press.
+    public var updateCheckNote: String {
+        localized("하루에 한 번 GitHub에서 최신 버전 정보만 읽어요. 설치는 누를 때만 해요.",
+                  en: "Once a day, reads only the latest version's details from GitHub. Installs only when you click.")
+    }
+    public var checksForUpdates: Bool
 
     init(launchAtLogin: Bool, version: String, macTotals: Bool = false, macTotalsState: MacTotalsState? = nil,
-         loginSync: Bool = false, loginSyncState: LoginSyncState? = nil, now: Date) {
+         loginSync: Bool = false, loginSyncState: LoginSyncState? = nil, checksForUpdates: Bool = true, now: Date) {
         self.launchAtLogin = launchAtLogin
+        self.checksForUpdates = checksForUpdates
         versionText = version
         self.macTotals = SettingsMacTotals(isOn: macTotals, state: macTotalsState, now: now)
         self.loginSync = SettingsLoginSync(isOn: loginSync, macTotals: macTotals, state: loginSyncState)

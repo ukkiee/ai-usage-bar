@@ -22,6 +22,8 @@ public struct PanelModel: Equatable, Sendable {
     public var usageChart: PanelUsageChart?
     /// Under the table and chart while Mac Totals is on and either is shown.
     public var macTotalsLine: PanelMacTotalsLine?
+    /// Above the footer, outside the part that scrolls; empty with nothing to say.
+    public var updateLines: [PanelUpdateLine]
 
     /// `chartUnit` is the user's last pick of the chart's two units (`AppSettings.chartUnit`),
     /// `display` the items the user left on (`AppSettings.display`), the same for every Account.
@@ -30,7 +32,8 @@ public struct PanelModel: Equatable, Sendable {
     /// shows the Weekly Window and does not read it.
     /// `homeDirectory` writes a folder under it as "~/…" where two Accounts
     /// share a name and VoiceOver has to tell them apart.
-    public init(snapshot: Snapshot, now: Date, timeZone: TimeZone, chartUnit: ChartUnit = .cost, display: PanelDisplay = PanelDisplay(), offModelLimits: [String: Set<String>] = [:], homeDirectory: String = "") {
+    public init(snapshot: Snapshot, now: Date, timeZone: TimeZone, chartUnit: ChartUnit = .cost, display: PanelDisplay = PanelDisplay(), offModelLimits: [String: Set<String>] = [:], homeDirectory: String = "", updates: UpdateStatus = UpdateStatus()) {
+        updateLines = PanelUpdateLine.lines(updates)
         // The one place the shown Accounts are picked: the blocks, the table
         // and the chart all draw from this list.
         let shown = snapshot.accounts.filter { !$0.isHidden }

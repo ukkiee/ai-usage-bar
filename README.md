@@ -22,7 +22,9 @@ You need macOS 14 or later and the `claude` or `codex` CLI. The app signs accoun
 
 Download `AI-Usage-Bar-<version>.dmg` from [the latest release](https://github.com/ukkiee/ai-usage-bar/releases/latest), open it, and drag "AI Usage Bar.app" onto Applications.
 
-**Not notarized.** macOS blocks the first launch of a downloaded copy. Allow it under **System Settings > Privacy & Security**, or run `xattr -dr com.apple.quarantine /Applications/"AI Usage Bar.app"`. There is no auto-update: download the next release the same way.
+**Not notarized.** macOS blocks the first launch of a downloaded copy. Allow it under **System Settings > Privacy & Security**, or run `xattr -dr com.apple.quarantine /Applications/"AI Usage Bar.app"`. 
+
+**Updates.** Once a day the app asks GitHub which release is the latest (turn this off under **Settings > General > Check for updates**). When a newer one is out, a line above the panel's footer offers **Install and Relaunch**: the app downloads the disk image, checks its signature, puts the new copy in place of the old one and opens it. A release without a signature file offers **Download** instead, which opens the release page; install that one the same way as above.
 
 ### Build from source
 
@@ -148,6 +150,17 @@ Copying `auth.json` to another Mac makes both Macs hold one refresh token. Codex
 
 **Writes to account folders** are only that Codex refresh, a Codex login taken from another Mac with "Share Codex login", the folders and links a new-account login creates, and the Trash moves above; the CLIs the app runs to sign in or out write their own files. Everything else lives in `~/Library/Application Support/AI Usage Bar/`, plus this Mac's files in iCloud Drive while "iCloud Sync" is on. Tokens go only to each provider's own endpoints, and, encrypted with a key that stays on your Macs, to iCloud Drive while "Share Codex login" hands a login to a Mac behind on it.
 
+**The update check sends nothing about you.** Once a day, after a refresh round, the app requests `https://api.github.com/repos/ukkiee/ai-usage-bar/releases/latest` with no cookies or cache, a `User-Agent` of only the app's name and version, and an empty `Accept-Language`. It reads at most 256 KiB and gives up after 15 seconds. After a failure it waits an hour, then a day, or as long as GitHub asks.
+
+**Installing starts only when you press Install and Relaunch**, and runs in this order. Why the signature is what it trusts: [ADR 0009](docs/adr/0009-install-trusts-a-release-signature.md).
+
+1. The app must be a `.app` that macOS did not move to a temporary location (App Translocation), and both it and its folder must be writable.
+2. It downloads the disk image and its `.sig` from this repository's release, and checks their sizes, the sha256 digests GitHub lists, and the Ed25519 signature against the public key built into the app.
+3. It mounts the disk image read-only and hidden, and checks the "AI Usage Bar.app" inside: its bundle ID, a version equal to the release's and newer than the running one, and `codesign --verify --deep --strict`. It copies it into a `.ai-usage-bar-update.*` folder next to the installed app and detaches the image.
+4. It quits. A `/bin/sh` script waits up to 20 seconds for it to end (changing nothing if it doesn't), moves the old app aside, puts the new one in its place (putting the old one back if that fails), opens it, and removes the folder with the old copy.
+
+It does not start while an account sign-in or removal is running, and waits up to a minute for a refresh to finish before quitting. If the next launch finds the old version still there, the panel says the install did not happen and offers the release page.
+
 ## Where the numbers come from
 
 **Limits** come from each provider's undocumented usage endpoint. It is a metadata `GET`, not a model request, and costs no tokens.
@@ -176,6 +189,8 @@ Copying `auth.json` to another Mac makes both Macs hold one refresh token. Codex
 - **Settings that fail to save.** If saving fails after the folder went to the Trash, the card shows "Couldn't save settings", and the old name and badge may stay with a new account made under the same name.
 - **A removed account's shared logs move.** Its sessions in a log folder shared with another account now count for the account that owns that folder (usually `~/.claude`).
 - **Copies across a restart.** If the app cannot write its state folder when it finds a copy, and quits before it can, it may refresh that copy's old token after a restart.
+- **Permissions after an update.** The app is ad-hoc signed, so macOS may ask again for permissions it gave the old copy after Install and Relaunch. This has not been confirmed either way.
+- **Install and Relaunch needs a writable app folder.** An app that cannot be replaced where it runs (opened from the disk image or a translocated copy, or in a folder you cannot write) stops with a line saying why; install that release by hand.
 - **A full menu bar** can hide the item.
 
 ## Development
@@ -196,3 +211,21 @@ The package is laid out as ports and adapters ([ADR 0007](docs/adr/0007-ports-an
 - Design records are in [`docs/adr`](docs/adr), and the words the code uses are in [GLOSSARY.md](GLOSSARY.md).
 
 `LedgerMemoryTests` and `LedgerFirstReadTests` measure the memory of the whole test process, so tests running beside them can push them over their limits. If one of them fails in a full run, run them alone: `swift test --no-parallel --filter 'LedgerMemoryTests|LedgerFirstReadTests'`. CI runs them that way.
+
+### Releasing
+
+**A release is built and signed on the Mac that holds the private key, in one run.** CI builds no disk image: `tag-tests.yml` only runs the tests on a `v*` tag. Commit, tag and push, then run the script from a clean checkout of the tag:
+
+```sh
+git tag v<version> && git push origin v<version>
+scripts/release.sh <version> <private-key-file>
+```
+
+`scripts/release.sh` stops before uploading anything when a check fails:
+
+1. The work tree is clean (no changes, no untracked files), and HEAD is the commit of `v<version>` both here and on `origin`.
+2. It builds the app with `scripts/bundle.sh` and makes `AI-Usage-Bar-v<version>.dmg` in a temporary folder.
+3. `scripts/release-sign.swift` signs it and checks the signature the way the app does.
+4. `gh release create --verify-tag` publishes the disk image and its `.sig`. An existing release is never replaced.
+
+**Sign only a disk image you built yourself, never one downloaded from a release or built by CI.** The signature is what Install and Relaunch trusts. Anyone who can change a release's files or the CI workflow could swap those bytes, and signing them would vouch for the swap ([ADR 0009](docs/adr/0009-install-trusts-a-release-signature.md)). `sign` refuses a key that does not pair with the public key in `Sources/UsageCore/Application/Updates/UpdatePackage.swift` and writes nothing. A release without a `.sig` still works: the app offers **Download** (the release page) instead of **Install and Relaunch**.

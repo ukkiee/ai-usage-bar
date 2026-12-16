@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var engine: UsageEngine?
     private var settings: SettingsStore?
     private var addAccount: AddAccountFlow?
+    private var updates: UpdateController?
     private var environment: UsageCore.Environment?
     private let loginItem = SystemLoginItem()
     private var wakeObserver: NSObjectProtocol?
@@ -44,6 +45,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Owned here, not by a screen: a login goes on while the panel is closed.
         let addAccount = AddAccountFlow(environment: environment, state: state, engine: engine)
         self.addAccount = addAccount
+        let updates = UpdateController(environment: environment, state: state) { [weak self, weak addAccount] in
+            UpdateBusy.of(loginRunning: addAccount?.running != nil, removalRunning: !(self?.removing.isEmpty ?? true))
+        }
+        self.updates = updates
         let panel = PanelController(
             state: state,
             flow: addAccount,
@@ -54,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 load: { id in Task { _ = await engine.loadResetCredits(id) } }
             ),
             onRefresh: { [weak self] in self?.refreshNow() },
+            onUpdatePress: { [weak updates] in updates?.press($0) },
             onPickChartUnit: { [weak self] unit in self?.changeSettings { $0.chartUnit = unit } },
             onFolderPicked: { [weak self] path in self?.addExistingFolder(path) }
         )
@@ -71,11 +77,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // makes, whoever asked for it, in order. The main queue keeps that
         // order; a Task per snapshot would not promise it.
         let state = state
-        let scheduler = RefreshScheduler(engine: engine, clock: environment.clock) { snapshot in
+        let scheduler = RefreshScheduler(engine: engine, clock: environment.clock, onSnapshot: { snapshot in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { state.snapshot = snapshot }
             }
-        }
+        }, afterRound: { [weak updates] in await updates?.checkIfDue() })
         self.scheduler = scheduler
 
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -89,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // network answers. A wake, a settings change or a new discovery
             // asked for before the restore ends waits for it in the engine.
             _ = await engine.restore()
+            await updates.launched()
             await scheduler.start()
         }
     }
@@ -231,6 +238,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             setMacTotals: { [weak self] on in self?.changeSettings { $0.macTotals = on } },
             setLoginSync: { [weak self] on in self?.changeSettings { $0.codexLoginSync = on } },
+            setUpdateCheck: { [weak self] on in
+                self?.changeSettings { $0.checksForUpdates = on }
+                self?.updates?.settingsChanged()
+            },
             makeLoginSyncKey: { [weak self] in
                 let key = LoginSyncKey.generate()
                 guard self?.useLoginSyncKey(key) == true else { return }

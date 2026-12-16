@@ -26,14 +26,29 @@ public enum SecondLaunch {
         }
     }
 
-    public static func shouldQuit(bundleIdentifier: String?, processIdentifier: Int32, launchDate: Date? = nil, running: [RunningApp]) -> Bool {
+    /// `replaced`: the process an update's waiter said this copy replaces
+    /// (`replacedProcess(in:)`). It has ended, but the list may not show that yet.
+    public static func shouldQuit(bundleIdentifier: String?, processIdentifier: Int32, launchDate: Date? = nil, running: [RunningApp], replaced: Int32? = nil) -> Bool {
         guard let bundleIdentifier else { return false }
-        var copies = running.filter { $0.bundleIdentifier == bundleIdentifier }
+        var copies = running.filter { $0.bundleIdentifier == bundleIdentifier && $0.processIdentifier != replaced }
         if !copies.contains(where: { $0.processIdentifier == processIdentifier }) {
             copies.append(RunningApp(bundleIdentifier: bundleIdentifier, processIdentifier: processIdentifier, launchDate: launchDate))
         }
         let first = copies.min { ($0.launchDate ?? .distantPast, $0.processIdentifier) < ($1.launchDate ?? .distantPast, $1.processIdentifier) }
         return first?.processIdentifier != processIdentifier
+    }
+
+    /// What the update's waiter puts before the pid of the app it replaced,
+    /// in the arguments it opens the new copy with (`UpdateSwap`).
+    public static let replacedFlag = "--replaced-process"
+
+    /// The pid after `replacedFlag`, when it is there and reads as one.
+    public static func replacedProcess(in arguments: [String]) -> Int32? {
+        guard let at = arguments.firstIndex(of: replacedFlag), at + 1 < arguments.count else { return nil }
+        let text = arguments[at + 1]
+        guard (1...10).contains(text.utf8.count), text.utf8.allSatisfy({ (0x30...0x39).contains($0) }),
+              let pid = Int32(text), pid > 1 else { return nil }
+        return pid
     }
 
     /// What became of `instance.lock` in the state folder.
