@@ -105,6 +105,8 @@ struct PanelView: View {
     var onRefresh: () -> Void = {}
     var onOpenSettings: () -> Void = {}
     var onQuit: () -> Void = {}
+    /// A button on an update line.
+    var onUpdatePress: (PanelUpdateLine.Press) -> Void = { _ in }
     var onPickChartUnit: (ChartUnit) -> Void = { _ in }
     /// "Sign In Again" on an Account's warning line, by id.
     var onRelogin: (String) -> Void = { _ in }
@@ -145,6 +147,11 @@ struct PanelView: View {
                 }
             } else {
                 blocks
+            }
+            if !model.updateLines.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(model.updateLines) { UpdateLineView(line: $0, onPress: onUpdatePress) }
+                }
             }
             Divider().opacity(0.5)
             PanelFooterView(footer: model.footer, onRefresh: onRefresh, onOpenSettings: onOpenSettings, onQuit: onQuit)
@@ -550,6 +557,49 @@ private struct WindowRowView: View {
         switch row.tone {
         case .level(let level): Color(rgb: Palette.bar(level, scheme.appearance))
         case .stale, .neutral: Color(rgb: Palette.staleText(scheme.appearance)).opacity(0.7)
+        }
+    }
+}
+
+/// A new version, an install's progress, or why one did not happen: small and
+/// quiet, as an Account's warning line is, with its buttons drawn by hand
+/// (ImageRenderer leaves an AppKit button blank).
+private struct UpdateLineView: View {
+    let line: PanelUpdateLine
+    let onPress: (PanelUpdateLine.Press) -> Void
+    @SwiftUI.Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            icon
+            Text(line.text).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            ForEach(line.buttons) { button in
+                Button { onPress(button.press) } label: {
+                    Text(button.title).font(.system(size: 11, weight: .medium))
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(.primary.opacity(0.12), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+                .accessibilityLabel(button.name)
+            }
+        }
+        .font(.system(size: 11.5))
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private var icon: some View {
+        switch line.id {
+        case .notice:
+            Image(systemName: "arrow.down.circle").foregroundStyle(.secondary).accessibilityHidden(true)
+        case .progress:
+            SpinningSymbol(name: "arrow.triangle.2.circlepath", isSpinning: true).foregroundStyle(.secondary).accessibilityHidden(true)
+        case .problem:
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(Color(rgb: Palette.warning(scheme.appearance)))
+                .accessibilityHidden(true)
         }
     }
 }

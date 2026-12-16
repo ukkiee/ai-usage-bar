@@ -13,7 +13,8 @@ if SecondLaunch.shouldQuit(
     bundleIdentifier: Bundle.main.bundleIdentifier,
     processIdentifier: ProcessInfo.processInfo.processIdentifier,
     launchDate: NSRunningApplication.current.launchDate,
-    running: running
+    running: running,
+    replaced: SecondLaunch.replacedProcess(in: CommandLine.arguments)
 ) {
     exit(0)
 }

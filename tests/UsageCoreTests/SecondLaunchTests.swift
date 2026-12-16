@@ -23,6 +23,19 @@ import Testing
         #expect(!SecondLaunch.shouldQuit(bundleIdentifier: nil, processIdentifier: 200, running: [app(Self.bundleID, 100), app(nil, 300)]))
     }
 
+    /// The copy an update opened: the list may still show the app it replaced.
+    @Test func theCopyAnUpdateReplacedDoesNotEndTheNewOne() {
+        let old = SecondLaunch.RunningApp(bundleIdentifier: Self.bundleID, processIdentifier: 100, launchDate: Date(timeIntervalSince1970: 1_000))
+        let new = SecondLaunch.RunningApp(bundleIdentifier: Self.bundleID, processIdentifier: 200, launchDate: Date(timeIntervalSince1970: 2_000))
+        #expect(SecondLaunch.shouldQuit(bundleIdentifier: Self.bundleID, processIdentifier: 200, launchDate: new.launchDate, running: [old, new]))
+        #expect(!SecondLaunch.shouldQuit(bundleIdentifier: Self.bundleID, processIdentifier: 200, launchDate: new.launchDate, running: [old, new], replaced: 100))
+        #expect(SecondLaunch.replacedProcess(in: ["/a/AIUsageBar", SecondLaunch.replacedFlag, "100"]) == 100)
+        for odd in [["/a/AIUsageBar"], ["/a/AIUsageBar", SecondLaunch.replacedFlag], ["/a/AIUsageBar", SecondLaunch.replacedFlag, "+100"],
+                    ["/a/AIUsageBar", SecondLaunch.replacedFlag, "1"], ["/a/AIUsageBar", SecondLaunch.replacedFlag, "99999999999"]] {
+            #expect(SecondLaunch.replacedProcess(in: odd) == nil, "\(odd)")
+        }
+    }
+
     /// Two copies starting together, each seeing the other: exactly one stays.
     @Test func twoCopiesThatSeeEachOtherLeaveExactlyOne() {
         let both = [app(Self.bundleID, 100), app(Self.bundleID, 200)]

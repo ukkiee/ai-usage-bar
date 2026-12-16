@@ -36,6 +36,8 @@ public struct Environment: Sendable {
     /// iCloud Drive, touched only while Mac Totals is on (ADR 0005).
     public var cloudDrive: any CloudDrive
     public var thisMac: any ThisMac
+    /// The update check and Install and Relaunch; reached only by `UpdateKeeper`.
+    public var updates: UpdatePorts
 
     public init(
         homeDirectory: String,
@@ -51,7 +53,8 @@ public struct Environment: Sendable {
         terminals: any TerminalLauncher = NoTerminals(),
         variables: [String: String] = [:],
         cloudDrive: any CloudDrive = NoCloudDrive(),
-        thisMac: any ThisMac = UnknownMac()
+        thisMac: any ThisMac = UnknownMac(),
+        updates: UpdatePorts = .none
     ) {
         self.homeDirectory = homeDirectory
         self.clock = clock
@@ -67,6 +70,7 @@ public struct Environment: Sendable {
         self.variables = variables
         self.cloudDrive = cloudDrive
         self.thisMac = thisMac
+        self.updates = updates
     }
 }
 

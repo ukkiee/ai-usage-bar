@@ -10,6 +10,8 @@ struct SettingsActions {
     var setMacTotals: (Bool) -> Void = { _ in }
     /// "Share Codex login" (ADR 0006).
     var setLoginSync: (Bool) -> Void = { _ in }
+    /// "Check for updates".
+    var setUpdateCheck: (Bool) -> Void = { _ in }
     /// "Make New Key": a new key saved and put on the clipboard.
     var makeLoginSyncKey: () -> Void = {}
     /// "Copy Key": false when this Mac's key does not read.
@@ -93,6 +95,11 @@ struct SettingsScreenView: View {
                 SwitchRow(title: model.general.launchAtLoginTitle, isOn: model.general.launchAtLogin, set: actions.setLaunchAtLogin)
                 MacTotalsRow(model: model.general.macTotals, set: actions.setMacTotals, confirming: macTotalsConfirming)
                 LoginSyncRow(model: model.general.loginSync, actions: actions)
+                VStack(alignment: .leading, spacing: 3) {
+                    SwitchRow(title: model.general.updateCheckTitle, isOn: model.general.checksForUpdates, set: actions.setUpdateCheck)
+                    Text(model.general.updateCheckNote).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 ValueRow(title: model.general.refreshTitle, value: model.general.refreshText)
                 ValueRow(title: model.general.versionTitle, value: model.general.versionText)
             }

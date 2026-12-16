@@ -16,13 +16,19 @@ public actor RefreshScheduler {
     let clock: any WallClock
     private var loop: Task<Void, Never>?
     private let relay: Task<Void, Never>?
+    /// Started after every refresh of the loop and every wake, in a task of
+    /// its own so a slow one holds back no refresh.
+    private let afterRound: (@Sendable () async -> Void)?
 
     /// `onSnapshot` gets every snapshot the engine moves to, in order, whoever
     /// caused it: a refresh, a change in the settings, a new discovery. It is
     /// the engine's one reader of `changes`.
-    public init(engine: UsageEngine, clock: any WallClock, onSnapshot: (@Sendable (Snapshot) -> Void)? = nil) {
+    /// `afterRound` rides on the same rounds: the update check, which decides
+    /// for itself whether it is due.
+    public init(engine: UsageEngine, clock: any WallClock, onSnapshot: (@Sendable (Snapshot) -> Void)? = nil, afterRound: (@Sendable () async -> Void)? = nil) {
         self.engine = engine
         self.clock = clock
+        self.afterRound = afterRound
         relay = onSnapshot.map { onSnapshot in
             let changes = engine.changes
             return Task {
@@ -46,11 +52,11 @@ public actor RefreshScheduler {
         loop = Task { [weak self] in
             // The monotonic clock: setting the wall clock must not move the slots.
             let origin = clock.uptime()
-            _ = await self?.refreshNow()
+            await self?.round()
             while !Task.isCancelled {
                 let wait = Self.secondsToNextSlot(elapsed: clock.uptime() - origin)
                 do { try await clock.sleep(seconds: wait) } catch { return }
-                _ = await self?.refreshNow()
+                await self?.round()
             }
         }
     }
@@ -69,7 +75,12 @@ public actor RefreshScheduler {
     }
 
     public func systemDidWake() async {
+        await round()
+    }
+
+    private func round() async {
         _ = await refreshNow()
+        if let afterRound { Task { await afterRound() } }
     }
 
     /// The manual entry point. While a refresh is already running this returns the

@@ -6,7 +6,8 @@ import UsageCore
 struct RenderState {
     enum Content {
         /// `popover`: the Account whose Reset Credit popover is up.
-        case panel(Snapshot, background: PanelBackground = .glassStandIn, maxHeight: CGFloat = .infinity, chartUnit: ChartUnit = .cost, chartHover: String? = nil, display: PanelDisplay = PanelDisplay(), popover: String? = nil)
+        /// `updates`: the update line's state.
+        case panel(Snapshot, background: PanelBackground = .glassStandIn, maxHeight: CGFloat = .infinity, chartUnit: ChartUnit = .cost, chartHover: String? = nil, display: PanelDisplay = PanelDisplay(), popover: String? = nil, updates: UpdateStatus = UpdateStatus())
         /// A screen past the usage screen, in the panel's frame, drawn in a
         /// window offscreen.
         case screen(Screen)
@@ -305,11 +306,35 @@ extension RenderState {
             RenderState(number: 18, slug: "settings-login-sync-other-key", content: .screen(.settings(Fixed.settings(macTotals: Fixed.macTotalsState, loginSync: LoginSyncState(status: .ready, otherKeys: ["MacBook Air"]))))),
             RenderState(number: 18, slug: "account-login-sync-receives", content: .screen(.account(Fixed.loginSyncAccount(standing: .shared(macs: 1, behind: 0), receives: true)))),
             RenderState(number: 18, slug: "account-login-sync-split", content: .screen(.account(Fixed.loginSyncAccount(standing: .split, receives: false)))),
+            RenderState(number: 19, slug: "update-available", content: .panel(Fixed.snapshot(Fixed.four()), updates: UpdateStatus(notice: Fixed.release()))),
+            RenderState(number: 19, slug: "update-page-only", content: .panel(Fixed.snapshot(Fixed.four()), updates: UpdateStatus(notice: Fixed.release(signed: false)))),
+            RenderState(number: 19, slug: "update-downloading", content: .panel(Fixed.snapshot(Fixed.four()), updates: UpdateStatus(
+                notice: Fixed.release(), progress: UpdateProgress(version: Fixed.release().version, stage: .downloading)))),
+            RenderState(number: 19, slug: "update-busy-login", content: .panel(Fixed.snapshot(Fixed.four()), updates: UpdateStatus(notice: Fixed.release(), problem: .busy(.login)))),
+            RenderState(number: 19, slug: "update-signature-failed", content: .panel(Fixed.snapshot(Fixed.four()), updates: UpdateStatus(
+                notice: Fixed.release(), problem: .stopped(.verify(.signatureInvalid))))),
+            RenderState(number: 19, slug: "update-not-installed", content: .panel(Fixed.snapshot(Fixed.four()), updates: UpdateStatus(problem: .notInstalled(Fixed.release().version)))),
+            RenderState(number: 19, slug: "update-long-version-translocated", content: .panel(Fixed.snapshot(Fixed.four()), updates: UpdateStatus(
+                notice: Fixed.release(tag: "v10.12.100"), problem: .stopped(.place(.translocated))))),
+            RenderState(number: 19, slug: "settings-update-check-off", content: .screen(.settings(Fixed.settings(checksForUpdates: false)))),
         ]
     }()
 }
 
 extension Fixed {
+    /// A release on this repository's page; `signed` false leaves out the
+    /// signature file, so only the release page is offered.
+    static func release(tag: String = "v1.3.0", signed: Bool = true) -> LatestRelease {
+        let base = "https://github.com/ukkiee/ai-usage-bar/releases/download/\(tag)/"
+        let digest = "sha256:" + String(repeating: "ab", count: 32)
+        var assets = [ReleaseAsset(name: UpdatePackage.diskImageName(tag: tag), size: 9_000_000, digest: digest, url: base + UpdatePackage.diskImageName(tag: tag))]
+        if signed {
+            assets.append(ReleaseAsset(name: UpdatePackage.signatureName(tag: tag), size: 89, digest: digest, url: base + UpdatePackage.signatureName(tag: tag)))
+        }
+        return LatestRelease(version: ReleaseVersion(tag: tag)!, tag: tag, page: URL(string: "https://github.com/ukkiee/ai-usage-bar/releases/tag/\(tag)")!,
+                             package: try? UpdatePackage.select(assets, tag: tag).get())
+    }
+
     /// A Codex login screen running `codex login --device-auth`.
     static func deviceCodeScreen(link: String? = "https://auth.openai.com/codex/device", code: String? = "ABCD-EFGH", refused: Bool = false) -> LoginScreen {
         var screen = LoginScreen(provider: .codex)
@@ -406,7 +431,7 @@ extension Fixed {
     }
 
     static func settings(display: PanelDisplay = PanelDisplay(), addedByHand: Bool = false, fableOff: Bool = false, macTotals: MacTotalsState? = nil,
-                         loginSync: LoginSyncState? = nil, standing: LoginSyncStanding? = nil, receives: Bool = false) -> SettingsModel {
+                         loginSync: LoginSyncState? = nil, standing: LoginSyncStanding? = nil, receives: Bool = false, checksForUpdates: Bool = true) -> SettingsModel {
         var accounts = four()
         accounts[2].isCopy = true
         accounts[3].problem = .loginExpired
@@ -420,7 +445,7 @@ extension Fixed {
         var snapshot = snapshot(accounts)
         snapshot.macTotals = macTotals
         snapshot.loginSync = loginSync
-        var settings = AppSettings(display: display, macTotals: macTotals != nil, codexLoginSync: loginSync != nil)
+        var settings = AppSettings(display: display, macTotals: macTotals != nil, codexLoginSync: loginSync != nil, checksForUpdates: checksForUpdates)
         settings.accounts[backup.id] = AccountSettings(badge: "W", isHidden: true)
         for account in accounts where account.provider == .codex && receives { settings.accounts[account.id, default: AccountSettings()].receivesLogin = true }
         if addedByHand { settings.addFolder(backup.id) }

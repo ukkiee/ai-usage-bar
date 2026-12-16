@@ -21,7 +21,8 @@ extension Environment {
             terminals: PTYLauncher(),
             variables: ProcessInfo.processInfo.environment,
             cloudDrive: LocalCloudDrive(homeDirectory: home),
-            thisMac: LocalMac()
+            thisMac: LocalMac(),
+            updates: .live()
         )
         environment.timeZoneSource = { Self.systemTimeZone() }
         return environment

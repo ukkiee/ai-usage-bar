@@ -118,8 +118,8 @@ func menuBarStrip(_ content: MenuBarContent, _ scheme: ColorScheme) -> NSImage {
 @MainActor
 func picture(_ state: RenderState, _ scheme: ColorScheme) -> AnyView {
     switch state.content {
-    case let .panel(snapshot, background, maxHeight, chartUnit, chartHover, display, popover):
-        let model = PanelModel(snapshot: snapshot, now: Fixed.now, timeZone: Fixed.timeZone, chartUnit: chartUnit, display: display)
+    case let .panel(snapshot, background, maxHeight, chartUnit, chartHover, display, popover, updates):
+        let model = PanelModel(snapshot: snapshot, now: Fixed.now, timeZone: Fixed.timeZone, chartUnit: chartUnit, display: display, updates: updates)
         var view = PanelView(model: model, logo: { BadgeIcon.image(for: $0, badge: $1) }, background: background, isOffscreen: true, openCredits: popover, drawsCreditPopover: true, chartHover: chartHover)
         view.blocksMaxHeight = PanelView.blocksLimit(for: view, maxHeight: maxHeight)
         return AnyView(
@@ -249,7 +249,7 @@ func checkFitted(_ page: SubscreenView, _ name: String) {
 /// as a placeholder; such a panel is drawn in a window like the settings screens.
 @MainActor
 func hasEmptyAction(_ state: RenderState) -> Bool {
-    guard case let .panel(snapshot, _, _, chartUnit, _, display, _) = state.content else { return false }
+    guard case let .panel(snapshot, _, _, chartUnit, _, display, _, _) = state.content else { return false }
     return PanelModel(snapshot: snapshot, now: Fixed.now, timeZone: Fixed.timeZone, chartUnit: chartUnit, display: display).emptyAction != nil
 }
 
@@ -306,7 +306,7 @@ nonisolated(unsafe) var measureFailures: [String] = []
 @MainActor
 func checkMeasureReports() {
     guard let snapshot = RenderState.all.lazy.compactMap({ state -> Snapshot? in
-        guard case let .panel(snapshot, _, _, _, _, _, _) = state.content,
+        guard case let .panel(snapshot, _, _, _, _, _, _, _) = state.content,
               PanelModel(snapshot: snapshot, now: Fixed.now, timeZone: Fixed.timeZone).accounts.contains(where: { $0.resetCreditLine != nil }) else { return nil }
         return snapshot
     }).first else { return measureFailures.append("no panel state with a Reset Credit chip") }

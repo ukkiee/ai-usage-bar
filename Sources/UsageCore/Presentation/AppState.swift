@@ -13,6 +13,8 @@ public final class AppState {
     public var settings = AppSettings()
     /// The login item as the system reports it.
     public var launchAtLogin = false
+    /// The update line's state: the notice, an install under way, a problem.
+    public var updates = UpdateStatus()
 
     public init() {}
 }
