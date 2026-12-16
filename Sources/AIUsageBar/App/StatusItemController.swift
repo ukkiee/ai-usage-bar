@@ -17,7 +17,7 @@ final class StatusItemController: NSObject {
         item.button?.target = self
         item.button?.action = #selector(clicked(_:))
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        item.button?.imagePosition = .imageLeading
+        item.button?.imagePosition = .imageOnly
         render()
         observe()
         // Staleness depends on the clock as well as the snapshot, so redraw each minute.
@@ -48,12 +48,6 @@ final class StatusItemController: NSObject {
         let shown = state.settings.display.usageShown
         let model = MenuBarModel(snapshot: state.snapshot, now: now, usageShown: shown)
         button.setAccessibilityLabel(MenuBarAccessibility.label(snapshot: state.snapshot, now: now, usageShown: shown))
-        if model.showsAppIcon {
-            button.attributedTitle = NSAttributedString()
-            button.image = MenuBarTitle.appIcon()
-            return
-        }
-        button.image = nil
-        button.attributedTitle = MenuBarTitle.make(model)
+        button.image = model.showsAppIcon ? MenuBarTitle.appIcon() : MenuBarTitle.make(model)
     }
 }

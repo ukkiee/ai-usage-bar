@@ -5,19 +5,49 @@ import UsageCore
 /// item's button. render-states draws this same title (through a symlink), so
 /// its menu-bar picture shows what the menu bar shows.
 enum MenuBarTitle {
-    /// Each Account's logo with its Account Badge, then its text.
+    static let logoSide: CGFloat = 16
+    /// The logo PNGs keep this much clear inside their square on every side
+    /// (6 of 64 pixels).
+    static let logoInset: CGFloat = 1.5
+
+    /// Each Account's logo with its Account Badge, then its text, as one image.
+    ///
+    /// An image, not the button's title: the menu bar sets a title on its text
+    /// baseline, which leaves digits and logos above the middle of the item and
+    /// of the highlight drawn on a click, and it centres an image. Here every
+    /// logo is centred on the image's middle and the digits on their cap
+    /// height, and the image runs from the first logo's ink to the last
+    /// text's, so the item's padding is the same on both sides.
     @MainActor
-    static func make(_ model: MenuBarModel) -> NSAttributedString {
-        let title = NSMutableAttributedString()
+    static func make(_ model: MenuBarModel) -> NSImage {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .medium)
+        let space = (" " as NSString).size(withAttributes: [.font: font]).width
+        let gap = NSAttributedString(string: "  ").size().width
+        var pieces: [(logo: NSImage?, logoX: CGFloat, text: NSAttributedString, textX: CGFloat)] = []
+        var x = -logoInset
         for (index, entry) in model.items.enumerated() {
-            if index > 0 { title.append(NSAttributedString(string: "  ")) }
-            title.append(logo(for: entry))
-            title.append(NSAttributedString(string: " " + entry.text, attributes: [
-                .font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .medium),
-                .foregroundColor: color(for: entry.tone),
-            ]))
+            if index > 0 { x += gap }
+            let logoX = x
+            x += logoSide + space
+            let text = NSAttributedString(string: entry.text, attributes: [.font: font, .foregroundColor: color(for: entry.tone)])
+            pieces.append((BadgeIcon.image(for: entry.provider, badge: entry.badge).map(tinted), logoX, text, x))
+            if index == model.items.count - 1 {
+                // Glyphs can end short of their advance ("–" by about a point).
+                let unbounded = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+                x += text.boundingRect(with: unbounded, options: [.usesLineFragmentOrigin, .usesDeviceMetrics]).maxX
+            } else {
+                x += text.size().width
+            }
         }
-        return title
+        return NSImage(size: NSSize(width: max(0, x), height: logoSide), flipped: false) { rect in
+            let baseline = (rect.height - font.capHeight) / 2
+            for piece in pieces {
+                piece.logo?.draw(in: NSRect(x: piece.logoX, y: 0, width: logoSide, height: logoSide))
+                // draw(at:) takes the bottom of the line, the descender below the baseline.
+                piece.text.draw(at: NSPoint(x: piece.textX, y: baseline + font.descender))
+            }
+            return true
+        }
     }
 
     /// Shown alone when no Account is shown. Set as the button's image, where
@@ -30,13 +60,13 @@ enum MenuBarTitle {
 
     /// A template image filled with `labelColor` each time it is drawn.
     ///
-    /// The menu bar tints a template set as the button's image but not one inside
-    /// an attributed title: there it is drawn by its alpha alone, black even on a
-    /// dark menu bar, and `.foregroundColor` does not reach it. The handler runs
-    /// at every draw under the appearance current then, which for the button is
-    /// the menu bar's, so the logo follows the menu bar turning light or dark
-    /// without the title being made again. `labelColor` is the colour of the
-    /// title's neutral text ("–"), so a logo reads as that text does.
+    /// The menu bar tints a template set as the button's image but not one drawn
+    /// inside another image: there it is drawn by its alpha alone, black even on
+    /// a dark menu bar. The handler runs at every draw under the appearance
+    /// current then, which for the button is the menu bar's, so the logo follows
+    /// the menu bar turning light or dark without the title being made again.
+    /// `labelColor` is the colour of the title's neutral text ("–"), so a logo
+    /// reads as that text does.
     static func tinted(_ template: NSImage) -> NSImage {
         NSImage(size: template.size, flipped: false) { rect in
             template.draw(in: rect)
@@ -44,16 +74,6 @@ enum MenuBarTitle {
             rect.fill(using: .sourceAtop)
             return true
         }
-    }
-
-    @MainActor
-    private static func logo(for entry: MenuBarEntry) -> NSAttributedString {
-        let attachment = NSTextAttachment()
-        if let image = BadgeIcon.image(for: entry.provider, badge: entry.badge) {
-            attachment.image = tinted(image)
-            attachment.bounds = CGRect(x: 0, y: -3, width: 16, height: 16)
-        }
-        return NSAttributedString(attachment: attachment)
     }
 
     private static func color(for tone: MenuBarTone) -> NSColor {

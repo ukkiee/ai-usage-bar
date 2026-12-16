@@ -57,12 +57,12 @@ struct MenuBarStrip: View {
     }
 }
 
-/// What the status item's button holds: the title, or the app icon alone.
+/// What the status item's button holds: the title image, or the app icon alone.
 /// Made once per row of the `menu-bar` states and drawn under each appearance in turn, as
 /// the app keeps one title while the menu bar turns light or dark.
 @MainActor
 enum MenuBarContent {
-    case title(NSAttributedString)
+    case title(NSImage)
     case appIcon
 
     private static var made: [String: MenuBarContent] = [:]
@@ -78,7 +78,7 @@ enum MenuBarContent {
 }
 
 /// Draws the content at 2x under the scheme's appearance, the way the button
-/// draws its title in the menu bar's. The app icon is the button's image, which
+/// draws its image in the menu bar's. The app icon is the button's image, which
 /// the menu bar tints itself; `MenuBarTitle.tinted` stands in for that here.
 @MainActor
 func menuBarStrip(_ content: MenuBarContent, _ scheme: ColorScheme) -> NSImage {
@@ -86,7 +86,7 @@ func menuBarStrip(_ content: MenuBarContent, _ scheme: ColorScheme) -> NSImage {
     let height: CGFloat = 24
     let width: CGFloat
     switch content {
-    case .title(let title): width = ceil(title.size().width)
+    case .title(let title): width = ceil(title.size.width)
     case .appIcon: width = 16
     }
     let size = NSSize(width: width + padding * 2, height: height)
@@ -103,8 +103,7 @@ func menuBarStrip(_ content: MenuBarContent, _ scheme: ColorScheme) -> NSImage {
         NSRect(origin: .zero, size: size).fill()
         switch content {
         case .title(let title):
-            let textHeight = title.size().height
-            title.draw(at: NSPoint(x: padding, y: (height - textHeight) / 2))
+            title.draw(in: NSRect(x: padding, y: (height - title.size.height) / 2, width: title.size.width, height: title.size.height))
         case .appIcon:
             if let icon = MenuBarTitle.appIcon() {
                 MenuBarTitle.tinted(icon).draw(in: NSRect(x: padding, y: (height - 16) / 2, width: 16, height: 16))
