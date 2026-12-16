@@ -45,7 +45,7 @@ struct UsageChartView: View {
         .frame(height: Self.height)
         .overlay(alignment: .bottom) {
             // The baseline: all a chart of zeros shows.
-            Rectangle().fill(.primary.opacity(0.15)).frame(height: 1)
+            Rectangle().fill(PanelFill(0.15)).frame(height: 1)
         }
         .overlay { hoverArea }
         .accessibilityElement(children: .contain)
@@ -144,7 +144,7 @@ private struct UnitSwitch: View {
                         .font(.system(size: 10.5, weight: unit == selected ? .semibold : .regular))
                         .foregroundStyle(unit == selected ? .primary : .secondary)
                         .padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(unit == selected ? AnyShapeStyle(.primary.opacity(0.14)) : AnyShapeStyle(.clear), in: Capsule())
+                        .background(unit == selected ? AnyShapeStyle(PanelFill(0.14)) : AnyShapeStyle(.clear), in: Capsule())
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -152,6 +152,6 @@ private struct UnitSwitch: View {
             }
         }
         .padding(2)
-        .background(.primary.opacity(0.06), in: Capsule())
+        .background(PanelFill(0.06), in: Capsule())
     }
 }

@@ -251,7 +251,7 @@ struct RoundIconButton: View {
                 .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(.secondary)
                 .frame(width: Self.side, height: Self.side)
-                .background(Circle().fill(.primary.opacity(0.10)))
+                .background(Circle().fill(PanelFill(0.10)))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)

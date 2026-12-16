@@ -97,7 +97,7 @@ struct ResetCreditChipView: View {
             .foregroundStyle(stepColor ?? .primary)
             .padding(.horizontal, Self.padding)
             .frame(height: Self.height)
-            .background(.primary.opacity(fill), in: ChipCapsule())
+            .background(PanelFill(fill), in: ChipCapsule())
             .overlay {
                 if isOpen, let stepColor {
                     // Inset by half the line so the whole border sits inside the capsule.
