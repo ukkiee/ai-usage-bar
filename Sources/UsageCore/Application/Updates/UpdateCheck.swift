@@ -195,8 +195,7 @@ public enum UpdateCheck {
 }
 
 /// What the app keeps between checks and across a relaunch, in the state
-/// folder (`UpdateRecordStore`). Whether checking is on is a setting
-/// (`AppSettings.checksForUpdates`), not part of this.
+/// folder (`UpdateRecordStore`).
 public struct UpdateRecord: Equatable, Sendable {
     /// The last check that got an answer.
     public var lastChecked: Date?
@@ -246,10 +245,18 @@ public struct UpdateRecord: Equatable, Sendable {
         return next
     }
 
-    /// The release to tell about: newer than this app and than a skipped
-    /// version, while checking is on.
-    public func notice(current: ReleaseVersion, enabled: Bool) -> LatestRelease? {
-        guard enabled, let latest, latest.version > current else { return nil }
+    /// After a check the user asked for: a newer release is told about again
+    /// even if it was skipped. Any other outcome leaves the skip as it was.
+    public func afterCheckByHand(_ outcome: UpdateCheckOutcome) -> UpdateRecord {
+        guard case .newer = outcome else { return self }
+        var next = self
+        next.skipped = nil
+        return next
+    }
+
+    /// The release to tell about: newer than this app and than a skipped version.
+    public func notice(current: ReleaseVersion) -> LatestRelease? {
+        guard let latest, latest.version > current else { return nil }
         if let skipped, latest.version <= skipped { return nil }
         return latest
     }
@@ -284,12 +291,19 @@ public enum UpdateSchedule {
         return min(date, now.addingTimeInterval(interval))
     }
 
+    /// GitHub's own wait after the latest failure, while it lasts: the one wait
+    /// a check the user asks for keeps as well. Nil once it has passed, or
+    /// when the clock reads before the failure (set back).
+    public static func heldBack(_ record: UpdateRecord, now: Date) -> Date? {
+        guard let failed = record.lastFailed, let notBefore = record.notBefore, failed < notBefore,
+              (failed..<notBefore).contains(now) else { return nil }
+        return notBefore
+    }
+
     public static func isDue(_ record: UpdateRecord, now: Date) -> Bool {
+        if heldBack(record, now: now) != nil { return false }
         // A clock set back leaves the stored time in the future: due, rather than silent until then.
-        if let failed = record.lastFailed {
-            let wait = max(retryDelay(afterFailures: record.failures), record.notBefore.map { $0.timeIntervalSince(failed) } ?? 0)
-            if (0..<wait).contains(now.timeIntervalSince(failed)) { return false }
-        }
+        if let failed = record.lastFailed, (0..<retryDelay(afterFailures: record.failures)).contains(now.timeIntervalSince(failed)) { return false }
         if let checked = record.lastChecked, (0..<interval).contains(now.timeIntervalSince(checked)) { return false }
         return true
     }

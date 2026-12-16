@@ -1,19 +1,66 @@
 import Foundation
 
 /// What the app knows of updates this run, kept in `AppState` and drawn by
-/// `PanelUpdateLine.lines`.
+/// `PanelUpdateLine.lines` and the settings screen's version line.
 public struct UpdateStatus: Equatable, Sendable {
     /// The release to tell about (`UpdateKeeper.notice`).
     public var notice: LatestRelease?
     /// An install under way.
     public var progress: UpdateProgress?
     public var problem: UpdateProblem?
+    /// "Check Now" in the settings, from the press until the panel opens again.
+    public var byHand: UpdateCheckByHand?
 
-    public init(notice: LatestRelease? = nil, progress: UpdateProgress? = nil, problem: UpdateProblem? = nil) {
+    public init(notice: LatestRelease? = nil, progress: UpdateProgress? = nil, problem: UpdateProblem? = nil, byHand: UpdateCheckByHand? = nil) {
         self.notice = notice
         self.progress = progress
         self.problem = problem
+        self.byHand = byHand
     }
+
+    /// The panel opens again: a finished check's result is old news. One
+    /// still out keeps its line, so its button stays off until it ends.
+    public mutating func panelOpened() {
+        if byHand != .checking { byHand = nil }
+    }
+}
+
+/// "Check Now" and the line under it in the settings.
+public enum UpdateCheckByHand: Equatable, Sendable {
+    case checking
+    case newer(ReleaseVersion)
+    case upToDate
+    case failed
+    /// GitHub asked to wait after the latest failure: nothing was sent.
+    case heldBack
+
+    public init(_ run: UpdateKeeper.CheckByHand) {
+        switch run {
+        case .heldBack: self = .heldBack
+        case .ran(.newer(let release)): self = .newer(release.version)
+        // No release at all is no newer one either.
+        case .ran(.current), .ran(.noRelease): self = .upToDate
+        // A tag that does not read says nothing either way.
+        case .noVersion, .ran(.unknownVersion), .ran(.failed): self = .failed
+        }
+    }
+
+    public static var buttonTitle: String { localized("업데이트 확인", en: "Check Now") }
+    /// What VoiceOver reads: "Check Now" alone does not say what it checks.
+    public static var buttonName: String { localized("지금 업데이트 확인", en: "Check for updates now") }
+
+    public var text: String {
+        switch self {
+        case .checking: localized("확인하는 중…", en: "Checking…")
+        case .newer(let version): PanelUpdateLine.availableText(version)
+        case .upToDate: localized("최신 버전이에요", en: "You're up to date")
+        case .failed: localized("확인하지 못했어요", en: "Couldn't check for updates")
+        case .heldBack: localized("확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.", en: "Couldn't check for updates. Try again in a while.")
+        }
+    }
+
+    /// Drawn in the warning colour.
+    public var isProblem: Bool { self == .failed || self == .heldBack }
 }
 
 public struct UpdateProgress: Equatable, Sendable {
@@ -87,7 +134,7 @@ public struct PanelUpdateLine: Equatable, Sendable, Identifiable {
             let next = installs
                 ? Button(title: installTitle, name: localized("\(version) 버전 설치하고 다시 열기", en: "Install version \(version) and relaunch"), press: .install)
                 : download(notice.page, version: version)
-            lines.append(PanelUpdateLine(id: .notice, text: localized("\(version) 버전이 나왔어요", en: "Version \(version) is available"), buttons: [skip, next]))
+            lines.append(PanelUpdateLine(id: .notice, text: availableText(version), buttons: [skip, next]))
         }
         if let problem = status.problem {
             var buttons: [Button] = []
@@ -99,6 +146,10 @@ public struct PanelUpdateLine: Equatable, Sendable, Identifiable {
             lines.append(PanelUpdateLine(id: .problem, text: problemText(problem), buttons: buttons))
         }
         return lines
+    }
+
+    static func availableText(_ version: ReleaseVersion) -> String {
+        localized("\(version) 버전이 나왔어요", en: "Version \(version) is available")
     }
 
     private static func download(_ page: URL, version: ReleaseVersion?) -> Button {

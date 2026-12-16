@@ -193,6 +193,7 @@ final class PanelController {
             // An Account may have left the list while the panel was closed.
             navigation.follow(state.snapshot, running: flow.running)
             credits.close()
+            state.updates.panelOpened()
         }
         let panel = self.panel ?? makePanel()
         hold.cancel()
@@ -402,7 +403,7 @@ final class PanelController {
         SettingsModel(
             snapshot: state.snapshot, settings: state.settings, launchAtLogin: state.launchAtLogin,
             version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? localized("개발 빌드", en: "Development build"),
-            homeDirectory: NSHomeDirectory(), now: Date()
+            homeDirectory: NSHomeDirectory(), now: Date(), checkByHand: state.updates.byHand
         )
     }
 

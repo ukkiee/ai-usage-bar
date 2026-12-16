@@ -24,7 +24,7 @@ Download `AI-Usage-Bar-<version>.dmg` from [the latest release](https://github.c
 
 **Not notarized.** macOS blocks the first launch of a downloaded copy. Allow it under **System Settings > Privacy & Security**, or run `xattr -dr com.apple.quarantine /Applications/"AI Usage Bar.app"`. 
 
-**Updates.** Once a day the app asks GitHub which release is the latest (turn this off under **Settings > General > Check for updates**). When a newer one is out, a line above the panel's footer offers **Install and Relaunch**: the app downloads the disk image, checks its signature, puts the new copy in place of the old one and opens it. A release without a signature file offers **Download** instead, which opens the release page; install that one the same way as above.
+**Updates.** Once a day the app asks GitHub which release is the latest. This check cannot be turned off. To ask now, click **Check Now** beside the version at the bottom of the settings; it also brings back a version you skipped. When a newer one is out, a line above the panel's footer offers **Install and Relaunch**: the app downloads the disk image, checks its signature, puts the new copy in place of the old one and opens it. A release without a signature file offers **Download** instead, which opens the release page; install that one the same way as above.
 
 ### Build from source
 
@@ -150,7 +150,7 @@ Copying `auth.json` to another Mac makes both Macs hold one refresh token. Codex
 
 **Writes to account folders** are only that Codex refresh, a Codex login taken from another Mac with "Share Codex login", the folders and links a new-account login creates, and the Trash moves above; the CLIs the app runs to sign in or out write their own files. Everything else lives in `~/Library/Application Support/AI Usage Bar/`, plus this Mac's files in iCloud Drive while "iCloud Sync" is on. Tokens go only to each provider's own endpoints, and, encrypted with a key that stays on your Macs, to iCloud Drive while "Share Codex login" hands a login to a Mac behind on it.
 
-**The update check sends nothing about you.** Once a day, after a refresh round, the app requests `https://api.github.com/repos/ukkiee/ai-usage-bar/releases/latest` with no cookies or cache, a `User-Agent` of only the app's name and version, and an empty `Accept-Language`. It reads at most 256 KiB and gives up after 15 seconds. After a failure it waits an hour, then a day, or as long as GitHub asks.
+**The update check sends nothing about you.** Once a day, after a refresh round, the app requests `https://api.github.com/repos/ukkiee/ai-usage-bar/releases/latest` with no cookies or cache, a `User-Agent` of only the app's name and version, and an empty `Accept-Language`. It reads at most 256 KiB and gives up after 15 seconds. After a failure it waits an hour, then a day, or as long as GitHub asks. There is no setting to stop this request. **Check Now** sends the same request at once, except while GitHub's wait lasts.
 
 **Installing starts only when you press Install and Relaunch**, and runs in this order. Why the signature is what it trusts: [ADR 0009](docs/adr/0009-install-trusts-a-release-signature.md).
 

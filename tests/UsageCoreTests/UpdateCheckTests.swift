@@ -102,24 +102,11 @@ import Testing
     @Test func aSkippedVersionAndOlderOnesAreNotToldButALaterOneIs() {
         let release = { (tag: String) in LatestRelease(version: ReleaseVersion(tag: tag)!, tag: tag, page: ReleaseSource.releasesPage) }
         var record = UpdateRecord(latest: release("v1.3.0"))
-        #expect(record.notice(current: current, enabled: true)?.version.description == "1.3.0")
-        #expect(record.notice(current: current, enabled: false) == nil)
-        #expect(record.notice(current: ReleaseVersion(bundleVersion: "1.3")!, enabled: true) == nil)
+        #expect(record.notice(current: current)?.version.description == "1.3.0")
+        #expect(record.notice(current: ReleaseVersion(bundleVersion: "1.3")!) == nil)
         record.skipped = ReleaseVersion(tag: "v1.3.0")
-        #expect(record.notice(current: current, enabled: true) == nil)
+        #expect(record.notice(current: current) == nil)
         record.latest = release("v1.4.0")
-        #expect(record.notice(current: current, enabled: true)?.version.description == "1.4.0")
-    }
-
-    @Test func onlyAFalseTurnsTheCheckOff() throws {
-        func decoded(_ json: String) throws -> AppSettings { try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8)) }
-        #expect(try decoded("{}").checksForUpdates)
-        #expect(try decoded(#"{"checksForUpdates": "no"}"#).checksForUpdates)
-        #expect(try !decoded(#"{"checksForUpdates": false}"#).checksForUpdates)
-        // A file that never had it stays as it was.
-        let written = String(decoding: try JSONEncoder().encode(AppSettings()), as: UTF8.self)
-        #expect(!written.contains("checksForUpdates"))
-        let off = String(decoding: try JSONEncoder().encode(AppSettings(checksForUpdates: false)), as: UTF8.self)
-        #expect(try !decoded(off).checksForUpdates)
+        #expect(record.notice(current: current)?.version.description == "1.4.0")
     }
 }

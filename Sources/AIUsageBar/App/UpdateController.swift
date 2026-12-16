@@ -1,7 +1,7 @@
 import AppKit
 import UsageCore
 
-/// The update line's buttons and the daily check, for the running app. The
+/// The update line's buttons, the daily check and "Check Now", for the running app. The
 /// rules live in `UpdateKeeper`; this keeps `AppState.updates` and does
 /// what only the app can: its bundle path, its pid, opening a page, quitting.
 @MainActor
@@ -23,8 +23,6 @@ final class UpdateController {
         (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).flatMap(ReleaseVersion.init(bundleVersion:))
     }
 
-    private var enabled: Bool { state.settings.checksForUpdates }
-
     /// Once at launch, before the first check: whether the last run's install took.
     func launched() async {
         if case .notInstalled(let version) = await keeper.launched() {
@@ -35,16 +33,23 @@ final class UpdateController {
 
     /// From the refresh rounds; the keeper decides whether it is due.
     func checkIfDue() async {
-        if case .ran = await keeper.checkIfDue(enabled: enabled) { await showNotice() }
+        if case .ran = await keeper.checkIfDue() { await showNotice() }
     }
 
-    /// After "Check for updates" changed: the notice goes or comes back at once.
-    func settingsChanged() {
-        Task { await showNotice() }
+    /// "Check Now" in the settings. Its line says what it found; a newer
+    /// version also comes up as the notice.
+    func checkNow() {
+        guard state.updates.byHand != .checking else { return }
+        state.updates.byHand = .checking
+        Task {
+            let run = await keeper.checkNow()
+            state.updates.byHand = UpdateCheckByHand(run)
+            await showNotice()
+        }
     }
 
     private func showNotice() async {
-        state.updates.notice = await keeper.notice(enabled: enabled)
+        state.updates.notice = await keeper.notice()
     }
 
     func press(_ press: PanelUpdateLine.Press) {

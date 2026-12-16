@@ -2,15 +2,22 @@ import Foundation
 
 /// The update check and Install and Relaunch for the running app: one record
 /// in the state folder, read once and written after every change. The app
-/// asks it on its refresh rounds (`RefreshScheduler`) and when the user
-/// presses a button on the update line.
+/// asks it on its refresh rounds (`RefreshScheduler`), when the user presses
+/// a button on the update line, and from "Check Now" in the settings.
 public actor UpdateKeeper {
     public enum CheckRun: Equatable, Sendable {
-        /// Checking is turned off: nothing was sent.
-        case off
         /// The app has no readable version (`swift run`): nothing was sent.
         case noVersion
         case notDue
+        case ran(UpdateCheckOutcome)
+    }
+
+    /// What "Check Now" did.
+    public enum CheckByHand: Equatable, Sendable {
+        /// The app has no readable version (`swift run`): nothing was sent.
+        case noVersion
+        /// GitHub asked to wait until then after the latest failure: nothing was sent.
+        case heldBack(until: Date)
         case ran(UpdateCheckOutcome)
     }
 
@@ -19,7 +26,8 @@ public actor UpdateKeeper {
     public let current: ReleaseVersion?
     private let store: UpdateRecordStore
     private var record: UpdateRecord?
-    private var checking = false
+    /// The request out now; a second check in the meantime waits for it.
+    private var inFlight: Task<UpdateCheckOutcome, Never>?
 
     public init(environment: Environment, current: ReleaseVersion?) {
         self.environment = environment
@@ -54,23 +62,45 @@ public actor UpdateKeeper {
     }
 
     /// The release the panel tells about, if any.
-    public func notice(enabled: Bool) -> LatestRelease? {
+    public func notice() -> LatestRelease? {
         guard let current else { return nil }
-        return loaded().notice(current: current, enabled: enabled)
+        return loaded().notice(current: current)
     }
 
-    /// Sends the check when it is due. Two calls that overlap send one request.
-    public func checkIfDue(enabled: Bool) async -> CheckRun {
-        guard enabled else { return .off }
+    /// Sends the check when it is due. A call while a check is out sends nothing.
+    public func checkIfDue() async -> CheckRun {
         guard let current else { return .noVersion }
-        guard !checking, UpdateSchedule.isDue(loaded(), now: environment.clock.now()) else { return .notDue }
-        checking = true
-        defer { checking = false }
+        guard inFlight == nil, UpdateSchedule.isDue(loaded(), now: environment.clock.now()) else { return .notDue }
+        return .ran(await check(current))
+    }
+
+    /// "Check Now": sent whether due or not, unless GitHub asked to wait. A
+    /// check already out is joined, not sent again. A newer release found is
+    /// told about even if it was skipped.
+    public func checkNow() async -> CheckByHand {
+        guard let current else { return .noVersion }
+        if inFlight == nil, let until = UpdateSchedule.heldBack(loaded(), now: environment.clock.now()) { return .heldBack(until: until) }
+        let outcome = await check(current)
+        let next = loaded().afterCheckByHand(outcome)
+        if next != loaded() { keep(next) }
+        return .ran(outcome)
+    }
+
+    /// One request at a time: a call while one is out gets its outcome.
+    private func check(_ current: ReleaseVersion) async -> UpdateCheckOutcome {
+        if let inFlight { return await inFlight.value }
+        let task = Task { await self.send(current) }
+        inFlight = task
+        defer { inFlight = nil }
+        return await task.value
+    }
+
+    private func send(_ current: ReleaseVersion) async -> UpdateCheckOutcome {
         let outcome = UpdateCheck.outcome(of: await ports.feed.fetch(UpdateCheck.request(appVersion: current)), current: current)
         if case .failed(let failure, _) = outcome { environment.log.log("updates: check failed (\(failure))") }
         // Read again after the wait: a Skip pressed meanwhile stays.
         keep(loaded().after(outcome, at: environment.clock.now()))
-        return .ran(outcome)
+        return outcome
     }
 
     /// "Skip": this version and older ones are not told about again.

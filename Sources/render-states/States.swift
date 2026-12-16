@@ -316,7 +316,8 @@ extension RenderState {
             RenderState(number: 19, slug: "update-not-installed", content: .panel(Fixed.snapshot(Fixed.four()), updates: UpdateStatus(problem: .notInstalled(Fixed.release().version)))),
             RenderState(number: 19, slug: "update-long-version-translocated", content: .panel(Fixed.snapshot(Fixed.four()), updates: UpdateStatus(
                 notice: Fixed.release(tag: "v10.12.100"), problem: .stopped(.place(.translocated))))),
-            RenderState(number: 19, slug: "settings-update-check-off", content: .screen(.settings(Fixed.settings(checksForUpdates: false)))),
+            RenderState(number: 19, slug: "settings-update-checked-newer", content: .screen(.settings(Fixed.settings(checkByHand: .newer(Fixed.release().version))))),
+            RenderState(number: 19, slug: "settings-update-checked-held-back", content: .screen(.settings(Fixed.settings(checkByHand: .heldBack)))),
         ]
     }()
 }
@@ -431,7 +432,8 @@ extension Fixed {
     }
 
     static func settings(display: PanelDisplay = PanelDisplay(), addedByHand: Bool = false, fableOff: Bool = false, macTotals: MacTotalsState? = nil,
-                         loginSync: LoginSyncState? = nil, standing: LoginSyncStanding? = nil, receives: Bool = false, checksForUpdates: Bool = true) -> SettingsModel {
+                         loginSync: LoginSyncState? = nil, standing: LoginSyncStanding? = nil, receives: Bool = false,
+                         checkByHand: UpdateCheckByHand? = nil) -> SettingsModel {
         var accounts = four()
         accounts[2].isCopy = true
         accounts[3].problem = .loginExpired
@@ -445,12 +447,12 @@ extension Fixed {
         var snapshot = snapshot(accounts)
         snapshot.macTotals = macTotals
         snapshot.loginSync = loginSync
-        var settings = AppSettings(display: display, macTotals: macTotals != nil, codexLoginSync: loginSync != nil, checksForUpdates: checksForUpdates)
+        var settings = AppSettings(display: display, macTotals: macTotals != nil, codexLoginSync: loginSync != nil)
         settings.accounts[backup.id] = AccountSettings(badge: "W", isHidden: true)
         for account in accounts where account.provider == .codex && receives { settings.accounts[account.id, default: AccountSettings()].receivesLogin = true }
         if addedByHand { settings.addFolder(backup.id) }
         if fableOff { settings.setModelLimit(UsageWindow.modelScopedID("Fable"), on: false, for: accounts[0].id) }
-        return SettingsModel(snapshot: snapshot, settings: settings, launchAtLogin: true, version: "0.1.0", homeDirectory: "/fixed", now: Fixed.now)
+        return SettingsModel(snapshot: snapshot, settings: settings, launchAtLogin: true, version: "0.1.0", homeDirectory: "/fixed", now: Fixed.now, checkByHand: checkByHand)
     }
 
     /// The first Codex Account's screen with Login Sync at work.

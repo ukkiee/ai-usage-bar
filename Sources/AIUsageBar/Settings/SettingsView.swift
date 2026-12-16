@@ -10,8 +10,8 @@ struct SettingsActions {
     var setMacTotals: (Bool) -> Void = { _ in }
     /// "Share Codex login" (ADR 0006).
     var setLoginSync: (Bool) -> Void = { _ in }
-    /// "Check for updates".
-    var setUpdateCheck: (Bool) -> Void = { _ in }
+    /// "Check Now" beside the version.
+    var checkUpdatesNow: () -> Void = {}
     /// "Make New Key": a new key saved and put on the clipboard.
     var makeLoginSyncKey: () -> Void = {}
     /// "Copy Key": false when this Mac's key does not read.
@@ -95,13 +95,12 @@ struct SettingsScreenView: View {
                 SwitchRow(title: model.general.launchAtLoginTitle, isOn: model.general.launchAtLogin, set: actions.setLaunchAtLogin)
                 MacTotalsRow(model: model.general.macTotals, set: actions.setMacTotals, confirming: macTotalsConfirming)
                 LoginSyncRow(model: model.general.loginSync, actions: actions)
-                VStack(alignment: .leading, spacing: 3) {
-                    SwitchRow(title: model.general.updateCheckTitle, isOn: model.general.checksForUpdates, set: actions.setUpdateCheck)
-                    Text(model.general.updateCheckNote).font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
                 ValueRow(title: model.general.refreshTitle, value: model.general.refreshText)
-                ValueRow(title: model.general.versionTitle, value: model.general.versionText)
+                if model.general.offersCheckNow {
+                    VersionRow(general: model.general, checkNow: actions.checkUpdatesNow)
+                } else {
+                    ValueRow(title: model.general.versionTitle, value: model.general.versionText)
+                }
             }
         }
     }
@@ -345,6 +344,33 @@ private struct ValueRow: View {
             Text(value).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The version, "Check Now", and what the last press found, until the panel
+/// opens again. A newer version also shows as the update line on the usage screen.
+private struct VersionRow: View {
+    let general: SettingsGeneral
+    let checkNow: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 8) {
+                Text(general.versionLine)
+                Spacer(minLength: 8)
+                Button(UpdateCheckByHand.buttonTitle, action: checkNow)
+                    .controlSize(.small)
+                    .disabled(general.checkByHand == .checking)
+                    .accessibilityLabel(UpdateCheckByHand.buttonName)
+            }
+            if let result = general.checkByHand {
+                if result.isProblem {
+                    WarningText(text: result.text)
+                } else {
+                    Text(result.text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
     }
 }
 
