@@ -126,11 +126,15 @@ public struct LocalUpdateFiles: UpdateFiles {
 
     public func makeUniqueFolder(in parent: String, prefix: String) throws(UpdateFilesFailure) -> String {
         var template = Array(((parent as NSString).appendingPathComponent(prefix + "XXXXXX")).utf8CString)
-        // mkdtemp makes the folder 0700.
-        guard let made = template.withUnsafeMutableBufferPointer({ mkdtemp($0.baseAddress!) }) else {
-            throw UpdateFilesFailure(path: parent, reason: String(cString: strerror(errno)))
+        // mkdtemp makes the folder 0700. The pointer it returns points into
+        // template's buffer, which is only valid inside the closure, so the
+        // path is read there.
+        let made: String? = template.withUnsafeMutableBufferPointer { buffer in
+            guard let path = mkdtemp(buffer.baseAddress!) else { return nil }
+            return String(cString: path)
         }
-        return String(cString: made)
+        guard let made else { throw UpdateFilesFailure(path: parent, reason: String(cString: strerror(errno))) }
+        return made
     }
 
     public func makeFolder(_ path: String) throws(UpdateFilesFailure) {
