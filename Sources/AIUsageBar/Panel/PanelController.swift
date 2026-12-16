@@ -447,20 +447,30 @@ final class PanelController {
     /// screen still stands: false for a stand-in made because what the screen
     /// shows is gone (`PanelShownPage.next`).
     private func page(_ screen: PanelScreen, maxHeight: CGFloat) -> (page: AnyView, height: CGFloat, stands: Bool) {
-        func sub(_ title: String, _ content: some View, stands: Bool = true) -> (page: AnyView, height: CGFloat, stands: Bool) {
+        // `shows`: the values the page is made from, for `fits`; nil measures it every time.
+        func sub(_ title: String, _ content: some View, showing shows: [any Equatable]? = nil, stands: Bool = true) -> (page: AnyView, height: CGFloat, stands: Bool) {
             let view = SubscreenView(title: title, content: AnyView(content), onBack: { [weak self] in
                 self?.navigate { $0.back() }
             })
-            let (fitted, height) = SubscreenView.fitted(view, maxHeight: maxHeight)
+            let measure = { SubscreenView.fit(view, maxHeight: maxHeight) }
+            let fit = if let shows { fits.fit(screen, showing: shows, maxHeight: maxHeight, measure: measure) } else { measure() }
+            let (fitted, height) = SubscreenView.fitted(view, as: fit)
             return (AnyView(fitted), height, stands)
         }
         let logo: (Provider, String?) -> NSImage? = { BadgeIcon.image(for: $0, badge: $1) }
         switch screen {
         case .usage:
-            let (content, size) = PanelView.fitted(usageView, maxHeight: maxHeight)
+            // `openCredits` is the one value `usageView` sets besides the model.
+            let view = usageView
+            let fit = fits.fit(.usage, showing: [view.model, view.openCredits], maxHeight: maxHeight) {
+                PanelView.fit(view, maxHeight: maxHeight)
+            }
+            let (content, size) = PanelView.fitted(view, as: fit)
             return (AnyView(content), size.height, true)
         case .settings:
-            return sub(SettingsModel.title, SettingsScreenView(model: settingsModel, logo: logo, accountsEmptyText: SettingsModel.emptyListText(state.snapshot), actions: actions))
+            let model = settingsModel
+            let emptyText = SettingsModel.emptyListText(state.snapshot)
+            return sub(SettingsModel.title, SettingsScreenView(model: model, logo: logo, accountsEmptyText: emptyText, actions: actions), showing: [model, emptyText])
         case .account(let id):
             // A held screen draws the Account as its removal found it: the
             // forgotten settings would rename it, and the list soon drops it.
@@ -654,6 +664,28 @@ final class PanelController {
     private func layout() {
         if let frame = fittedFrame() { panel?.setFrame(frame, display: true) }
         credits.refresh()
+        prefit()
+    }
+
+    /// The usage screen's and Settings' fits as last measured. Only those
+    /// two: an Account screen also draws what its actions answer (whether
+    /// "Remove Account" is offered), which its row does not hold.
+    private var fits = PanelFits<PanelPageFit>()
+
+    /// While the panel rests, measures the screen a click most likely goes
+    /// to next, Settings from the usage screen and back, so that the move
+    /// finds its fit in `fits` and slides at once. It runs after the frame
+    /// on the window is drawn.
+    private func prefit() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.isOpen, self.hold.height == nil,
+                  let spot = self.placement.spot(width: PanelView.width, under: { [self] in self.itemPlace() }) else { return }
+            switch self.navigation.screen {
+            case .usage: _ = self.page(.settings, maxHeight: spot.maxHeight)
+            case .settings: _ = self.page(.usage, maxHeight: spot.maxHeight)
+            default: break
+            }
+        }
     }
 
     /// Fits the screen shown (or `shown`) to the panel and returns where the
