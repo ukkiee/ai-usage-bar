@@ -265,14 +265,27 @@ extension SubscreenView {
     /// `maxHeight`, past which the content scrolls under the header.
     @MainActor
     static func fitted(_ view: SubscreenView, maxHeight: CGFloat) -> (view: SubscreenView, height: CGFloat) {
+        fitted(view, as: fit(view, maxHeight: maxHeight))
+    }
+
+    /// `view` as `fit` lays it out: the fit `fit(_:maxHeight:)` gave a view
+    /// made from the same values (`PanelFits`).
+    static func fitted(_ view: SubscreenView, as fit: PanelPageFit) -> (view: SubscreenView, height: CGFloat) {
+        var fitted = view
+        fitted.contentMaxHeight = fit.limit
+        return (fitted, fit.height)
+    }
+
+    /// The screen measured: its content's scroll height once it runs past
+    /// `maxHeight`, and its own height.
+    @MainActor
+    static func fit(_ view: SubscreenView, maxHeight: CGFloat) -> PanelPageFit {
         var unlimited = view
         unlimited.contentMaxHeight = nil
         let full = PanelMeasure.height(of: unlimited)
-        guard full > maxHeight else { return (unlimited, full) }
+        guard full > maxHeight else { return (nil, full) }
         var empty = view
         empty.contentMaxHeight = 0
-        var fitted = view
-        fitted.contentMaxHeight = max(0, maxHeight - PanelMeasure.height(of: empty))
-        return (fitted, maxHeight)
+        return (max(0, maxHeight - PanelMeasure.height(of: empty)), maxHeight)
     }
 }

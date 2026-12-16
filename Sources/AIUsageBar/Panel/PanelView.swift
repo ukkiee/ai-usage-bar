@@ -206,10 +206,15 @@ extension PanelView {
     /// scroll.
     @MainActor
     static func fitted(_ view: PanelView, maxHeight: CGFloat) -> (view: PanelView, size: NSSize) {
-        let (limit, height) = fit(view, maxHeight: maxHeight)
+        fitted(view, as: fit(view, maxHeight: maxHeight))
+    }
+
+    /// `view` as `fit` lays it out: the fit `fit(_:maxHeight:)` gave a view
+    /// made from the same values (`PanelFits`).
+    static func fitted(_ view: PanelView, as fit: PanelPageFit) -> (view: PanelView, size: NSSize) {
         var fitted = view
-        fitted.blocksMaxHeight = limit
-        return (fitted, NSSize(width: width, height: height))
+        fitted.blocksMaxHeight = fit.limit
+        return (fitted, NSSize(width: width, height: fit.height))
     }
 
     /// The whole content is measured once. Only when it runs past
@@ -218,7 +223,7 @@ extension PanelView {
     /// blocks then take what is left, so the panel is `maxHeight` tall
     /// without measuring it a third time.
     @MainActor
-    private static func fit(_ view: PanelView, maxHeight: CGFloat) -> (limit: CGFloat?, height: CGFloat) {
+    static func fit(_ view: PanelView, maxHeight: CGFloat) -> PanelPageFit {
         var unlimited = view
         unlimited.blocksMaxHeight = nil
         let full = fittingHeight(of: unlimited)
@@ -236,6 +241,10 @@ extension PanelView {
         PanelMeasure.height(of: view)
     }
 }
+
+/// A page's height on the panel, and the height past which its scrolling part
+/// scrolls: nil when the page fits whole.
+typealias PanelPageFit = (limit: CGFloat?, height: CGFloat)
 
 /// A screen's height as the panel's window lays it out. Until a hosting view
 /// has been laid out on a window it sizes AppKit controls at their regular
