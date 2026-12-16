@@ -86,7 +86,7 @@ struct SheetButtonStyle: ButtonStyle {
                 .foregroundStyle(labelStyle)
                 .padding(.horizontal, compact ? 10 : 12)
                 .frame(maxWidth: compact ? nil : .infinity, minHeight: compact ? 26 : SheetLook.buttonHeight)
-                .background(shape.fill(prominent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.primary.opacity(SheetLook.buttonFill))))
+                .background(shape.fill(prominent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(PanelFill(SheetLook.buttonFill))))
                 .contentShape(shape)
                 .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.4)
         }
@@ -131,7 +131,7 @@ struct SheetField<Trailing: View>: View {
         .padding(.leading, 12)
         .padding(.trailing, 7)
         .frame(height: SheetLook.fieldHeight)
-        .background(shape.fill(.primary.opacity(SheetLook.fieldFill)))
+        .background(shape.fill(PanelFill(SheetLook.fieldFill)))
         .overlay(shape.strokeBorder(isFocused ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.primary.opacity(SheetLook.fieldOutline)), lineWidth: 1))
     }
 }
@@ -153,7 +153,7 @@ struct AddAccountServiceView: View {
                 Divider().padding(.leading, 42)
                 row(.codex)
             }
-            .background(RoundedRectangle(cornerRadius: SheetLook.fieldRadius, style: .continuous).fill(.primary.opacity(SheetLook.fieldFill)))
+            .background(RoundedRectangle(cornerRadius: SheetLook.fieldRadius, style: .continuous).fill(PanelFill(SheetLook.fieldFill)))
             .overlay(RoundedRectangle(cornerRadius: SheetLook.fieldRadius, style: .continuous).strokeBorder(.primary.opacity(SheetLook.fieldOutline), lineWidth: 1))
             .padding(.top, 16)
             Button(action: onAddFolder) {
@@ -418,7 +418,7 @@ struct LoginView: View {
         .padding(.leading, 14)
         .padding(.trailing, 9)
         .frame(height: SheetLook.deviceCodeHeight)
-        .background(shape.fill(.primary.opacity(SheetLook.fieldFill)))
+        .background(shape.fill(PanelFill(SheetLook.fieldFill)))
         .overlay(shape.strokeBorder(.primary.opacity(SheetLook.fieldOutline), lineWidth: 1))
         Text(LoginScreen.deviceCodeCaution).font(.caption).foregroundStyle(.secondary)
             .padding(.top, 6)

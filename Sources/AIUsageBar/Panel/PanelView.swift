@@ -135,7 +135,7 @@ struct PanelView: View {
                         .frame(height: limit, alignment: .top)
                         .clipped()
                         .overlay(alignment: .topTrailing) {
-                            Capsule().fill(.primary.opacity(0.35)).frame(width: 5, height: limit * 0.4).offset(x: 10)
+                            Capsule().fill(PanelFill(0.35)).frame(width: 5, height: limit * 0.4).offset(x: 10)
                         }
                 } else {
                     // The scroll view clips at its bounds, and a Reset Credit
@@ -268,6 +268,8 @@ extension EnvironmentValues {
     /// The view is a copy `PanelMeasure` lays out only to measure: it must
     /// not start anything or report itself to the app.
     @Entry var panelMeasuring = false
+    /// The view sits on glass where `PanelFill` draws a fixed colour.
+    @Entry var panelFillFixed = false
 }
 
 /// The panel's surface; also the floating card's, at its own corner radius.
@@ -281,7 +283,9 @@ struct PanelBackgroundModifier: ViewModifier {
         if background == .none {
             content
         } else {
-            surface(content.environment(\.panelBackground, background))
+            surface(content
+                .environment(\.panelBackground, background)
+                .environment(\.panelFillFixed, PanelFill.isFixed(on: background)))
         }
     }
 
@@ -302,6 +306,49 @@ struct PanelBackgroundModifier: ViewModifier {
         case .none:
             content
         }
+    }
+}
+
+/// A fill of `.primary` at `opacity` on the panel's surface: a card, a chip,
+/// a gauge's track. Strokes and text keep `.primary`.
+///
+/// On Liquid Glass SwiftUI draws a shape filled with a hierarchical style
+/// far fainter than its opacity: as a fixed white at 0.17 of it in Dark
+/// Mode and a fixed black at 0.20 in Light Mode, whatever lies behind the
+/// glass (measured on macOS 26.5). Strokes, text and fixed colours keep
+/// their opacity. macOS 26 does not hold that treatment in every frame: on
+/// an Intel iMac (26.7) each such fill drew at its full opacity while the
+/// panel faded in or out, so the cards, chips and tracks flashed grey. On
+/// that glass the fill is the fixed colour it shows at rest, which draws
+/// the same in every frame.
+///
+/// Everywhere else the fill stays the hierarchical style, drawn as before:
+/// macOS 27's glass has not flashed, and the material, the stand-in,
+/// Reduce Transparency and Increase Contrast were not measured.
+struct PanelFill: ShapeStyle {
+    static let darkScale = 0.17
+    static let lightScale = 0.20
+
+    let opacity: Double
+
+    init(_ opacity: Double) {
+        self.opacity = opacity
+    }
+
+    static func isFixed(on background: PanelBackground) -> Bool {
+        guard background == .automatic else { return false }
+        if #available(macOS 27, *) { return false }
+        if #available(macOS 26, *) { return true }
+        return false
+    }
+
+    func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
+        guard environment.panelFillFixed, !environment.accessibilityReduceTransparency,
+              environment.colorSchemeContrast == .standard else {
+            return AnyShapeStyle(.primary.opacity(opacity))
+        }
+        let dark = environment.colorScheme == .dark
+        return AnyShapeStyle(Color(white: dark ? 1 : 0).opacity(opacity * (dark ? Self.darkScale : Self.lightScale)))
     }
 }
 
@@ -393,7 +440,7 @@ private struct AccountBlockView: View {
                         Button { onRelogin(account.id) } label: {
                             Text(relogin).font(.system(size: 11, weight: .medium))
                                 .padding(.horizontal, 8).padding(.vertical, 2)
-                                .background(.primary.opacity(0.12), in: Capsule())
+                                .background(PanelFill(0.12), in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(warning.reloginName ?? relogin)
@@ -468,7 +515,7 @@ struct PlanChip: View {
             .foregroundStyle(.primary)
             .lineLimit(1).fixedSize()
             .padding(.horizontal, 7).padding(.vertical, 2)
-            .background(.primary.opacity(Self.fillOpacity), in: Capsule())
+            .background(PanelFill(Self.fillOpacity), in: Capsule())
             .overlay(Capsule().strokeBorder(.primary.opacity(Self.outlineOpacity), lineWidth: 1))
     }
 }
@@ -528,7 +575,7 @@ private struct WindowRowView: View {
     @ViewBuilder private var rowParts: some View {
         GeometryReader { track in
             ZStack(alignment: .leading) {
-                Capsule().fill(.primary.opacity(0.12))
+                Capsule().fill(PanelFill(0.12))
                 Capsule().fill(barColor).frame(width: CGFloat(row.barLength(track: Double(track.size.width))))
             }
         }
@@ -579,7 +626,7 @@ private struct UpdateLineView: View {
                 Button { onPress(button.press) } label: {
                     Text(button.title).font(.system(size: 11, weight: .medium))
                         .padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(.primary.opacity(0.12), in: Capsule())
+                        .background(PanelFill(0.12), in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .fixedSize()

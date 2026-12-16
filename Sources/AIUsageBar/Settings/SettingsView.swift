@@ -122,7 +122,7 @@ struct SettingsSection<Content: View>: View {
             VStack(alignment: .leading, spacing: 8) { content }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(PanelFill(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .font(.system(size: 12.5))
     }
@@ -306,7 +306,7 @@ private struct MacDeviceRow: View {
                 .foregroundStyle(.secondary)
                 .opacity(device.isNamePending ? 0 : 1)
                 .frame(width: 28, height: 28)
-                .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .background(PanelFill(0.08), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     if device.isNamePending {
@@ -684,7 +684,7 @@ private struct Tag: View {
     var body: some View {
         Text(text).font(.system(size: 10)).lineLimit(1).fixedSize()
             .padding(.horizontal, 5).padding(.vertical, 1)
-            .background(.primary.opacity(0.10), in: Capsule())
+            .background(PanelFill(0.10), in: Capsule())
     }
 }
 
