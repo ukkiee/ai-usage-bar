@@ -72,18 +72,23 @@ public actor UsageEngine {
     private let loginSyncKeeper = LoginSyncKeeper()
     /// Login Sync as of its last pass; nil while Mac Totals is off (ADR 0006).
     private var loginSync: LoginSyncState?
+    /// Mac Totals on with no pass to run (`loginSyncWorks` false), and a key
+    /// file left there: published in place of `loginSync` so settings can offer
+    /// "Use This Key" and "Remove Key" (ADR 0010). Told the way a pass tells
+    /// it (`LoginSyncKeyUse`), without reading the key file.
+    private var keyLeftWithoutPass = false
     /// Login Sync at work (Mac Totals on), as the settings last read say.
     private var loginSyncOn = false
-    /// "Share Codex login" on too: this Mac may seal and take logins with its key.
+    /// A key put in too (`AppSettings.codexLoginSync`): this Mac may seal and take logins with its key.
     private var loginSyncShares = false
     /// Login Sync has something to do here: Mac Totals on, with a Codex login
-    /// to write about or "Share Codex login" on. A Mac with no Codex login and
+    /// to write about or a key put in. A Mac with no Codex login and
     /// no key in use writes no file and reads none, as before Login Sync.
     private var loginSyncWorks: Bool {
         loginSyncOn && (loginSyncShares || accounts.contains { $0.provider == .codex })
     }
     /// Homes whose login comes from another Mac, as the settings last read say;
-    /// none while "Share Codex login" is off.
+    /// none while no key is put in.
     private var receivesLogin: Set<String> = []
     private var loginSyncPass: Task<Void, Never>?
     private var loginSyncAgain = false
@@ -177,7 +182,8 @@ public actor UsageEngine {
     }
 
     public var snapshot: Snapshot {
-        Snapshot(accounts: accounts.map(shown), isRefreshing: job != nil, lastRefreshAt: lastRefreshAt, tokenLedger: tokenLedger, isReadingTokenLedger: firstLedgerRead != nil, priceTable: priceTable, priceTableStatus: priceTableStatus, isFindingAccounts: !hasDiscovered, macTotals: macTotals, loginSync: loginSync)
+        Snapshot(accounts: accounts.map(shown), isRefreshing: job != nil, lastRefreshAt: lastRefreshAt, tokenLedger: tokenLedger, isReadingTokenLedger: firstLedgerRead != nil, priceTable: priceTable, priceTableStatus: priceTableStatus, isFindingAccounts: !hasDiscovered, macTotals: macTotals,
+                 loginSync: loginSync ?? (keyLeftWithoutPass ? LoginSyncState(status: .checking, key: .unused) : nil))
     }
 
     @discardableResult
@@ -1304,11 +1310,12 @@ public actor UsageEngine {
 
     /// Starts a pass while Login Sync is at work, or deletes this Mac's file
     /// once Mac Totals was turned off (or the last Codex login went). With
-    /// "Share Codex login" turned off the pass writes the file again with
+    /// the key taken back ("Remove Key") the pass writes the file again with
     /// fingerprints alone, no key check and no sealed login. Never awaited, as
     /// Mac Totals' pass is not; one asked for while one runs follows it, once.
     private func updateLoginSync() {
         guard loginSyncWorks else {
+            var changed = false
             if loginSync != nil {
                 loginSync = nil
                 loginSyncAgain = false
@@ -1316,10 +1323,18 @@ public actor UsageEngine {
                 let keeper = loginSyncKeeper
                 let environment = environment
                 loginSyncTurnOffs.append(Task.detached(priority: .utility) { await keeper.turnOff(environment: environment) })
-                publish()
+                changed = true
             }
+            // Looks only at the local key file, never at iCloud Drive.
+            let keyLeft = loginSyncOn && LoginSyncKeyUse(sharing: loginSyncShares, environment: environment).state == .unused
+            if keyLeft != keyLeftWithoutPass {
+                keyLeftWithoutPass = keyLeft
+                changed = true
+            }
+            if changed { publish() }
             return
         }
+        keyLeftWithoutPass = false
         let key = LoginSyncKeyUse(sharing: loginSyncShares, environment: environment)
         if loginSync == nil {
             loginSync = LoginSyncState(status: .checking, key: key.state)

@@ -203,6 +203,8 @@ public protocol FileSystem: Sendable {
     func writeAtomically(_ data: Data, toPath path: String) throws
     /// As `writeAtomically`, with the new file owner-only (0600) from the start.
     func writeOwnerOnly(_ data: Data, toPath path: String) throws
+    /// Deletes the file at `path`. Nothing there is no error: the file is gone either way.
+    func removeFile(atPath path: String) throws
     /// A file this process may run.
     func isExecutableFile(atPath path: String) -> Bool
     /// The exclusive advisory lock (flock) on the file at `path`, the one another

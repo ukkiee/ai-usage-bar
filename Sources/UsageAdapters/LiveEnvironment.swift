@@ -273,6 +273,10 @@ public struct LocalFileSystem: FileSystem {
         FileManager.default.isExecutableFile(atPath: path) && !isDirectory(atPath: path)
     }
 
+    public func removeFile(atPath path: String) throws {
+        guard unlink(path) == 0 || errno == ENOENT else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+    }
+
     public func lockExisting(atPath path: String, timeout: TimeInterval) throws -> (any HeldLock)? {
         let fd: Int32
         do {

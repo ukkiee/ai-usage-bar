@@ -17,7 +17,8 @@ struct RenderState {
 
     enum Screen {
         /// `confirmingMacTotals`: "iCloud Sync" turned on and asking first.
-        case settings(SettingsModel, confirmingMacTotals: Bool = false)
+        /// `confirmingKeyRemoval`: "Remove Key" pressed and asking first.
+        case settings(SettingsModel, confirmingMacTotals: Bool = false, confirmingKeyRemoval: Bool = false)
         /// The settings screen while a row is dragged by its ≡ handle.
         case settingsDragging(SettingsModel, AccountDrag, background: PanelBackground = .glassStandIn)
         /// One Account's screen, by its row.
@@ -302,8 +303,17 @@ extension RenderState {
             RenderState(number: 17, slug: "settings-mac-totals-confirm", content: .screen(.settings(Fixed.settings(), confirmingMacTotals: true))),
             RenderState(number: 17, slug: "settings-mac-totals-on", content: .screen(.settings(Fixed.settings(macTotals: Fixed.macTotalsState)))),
             RenderState(number: 17, slug: "settings-mac-totals-denied", content: .screen(.settings(Fixed.settings(macTotals: MacTotalsState(status: .accessDenied))))),
-            RenderState(number: 18, slug: "settings-login-sync-no-key", content: .screen(.settings(Fixed.settings(macTotals: Fixed.macTotalsState, loginSync: LoginSyncState(status: .ready, key: .missing))))),
-            RenderState(number: 18, slug: "settings-login-sync-other-key", content: .screen(.settings(Fixed.settings(macTotals: Fixed.macTotalsState, loginSync: LoginSyncState(status: .ready, otherKeys: ["MacBook Air"]))))),
+            RenderState(number: 18, slug: "settings-login-sync-none", content: .screen(.settings(Fixed.loginSyncSettings(key: .off, standing: .alone)))),
+            RenderState(number: 18, slug: "settings-login-sync-no-key", content: .screen(.settings(Fixed.loginSyncSettings(key: .off, peers: [LoginSyncPeer(name: "MacBook Air", hasKey: false)])))),
+            RenderState(number: 18, slug: "settings-login-sync-key-on-other-mac", content: .screen(.settings(Fixed.loginSyncSettings(key: .off, peers: [LoginSyncPeer(name: "MacBook Air", hasKey: true)])))),
+            RenderState(number: 18, slug: "settings-login-sync-in-use", content: .screen(.settings(Fixed.loginSyncSettings(
+                key: .ready, sameKey: 1, peers: [LoginSyncPeer(name: "MacBook Air", hasKey: true), LoginSyncPeer(name: "Mac mini", hasKey: false)])))),
+            RenderState(number: 18, slug: "settings-login-sync-other-key", content: .screen(.settings(Fixed.loginSyncSettings(
+                key: .ready, otherKeys: ["MacBook Air"], peers: [LoginSyncPeer(name: "MacBook Air", hasKey: true)])))),
+            RenderState(number: 18, slug: "settings-login-sync-key-left", content: .screen(.settings(Fixed.loginSyncSettings(key: .unused, standing: .alone)))),
+            RenderState(number: 18, slug: "settings-login-sync-key-unreadable", content: .screen(.settings(Fixed.loginSyncSettings(key: .unreadable)))),
+            RenderState(number: 18, slug: "settings-login-sync-remove-confirm", content: .screen(.settings(Fixed.loginSyncSettings(key: .ready, sameKey: 1), confirmingKeyRemoval: true))),
+            RenderState(number: 18, slug: "account-login-sync-shared-no-key", content: .screen(.account(Fixed.loginSyncAccount(standing: .shared(macs: ["MacBook Air"], behind: 0), receives: false, sharing: false)))),
             RenderState(number: 18, slug: "account-login-sync-receives", content: .screen(.account(Fixed.loginSyncAccount(standing: .shared(macs: ["MacBook Air"], behind: 0), receives: true)))),
             RenderState(number: 18, slug: "account-login-sync-split", content: .screen(.account(Fixed.loginSyncAccount(standing: .split, receives: false)))),
             RenderState(number: 18, slug: "account-login-sync-behind-no-key", content: .screen(.account(Fixed.loginSyncAccount(standing: .behind(macID: "0123456789abcdef", macName: "MacBook Air"), receives: false, sharing: false)))),
@@ -456,6 +466,15 @@ extension Fixed {
         if fableOff { settings.setModelLimit(UsageWindow.modelScopedID("Fable"), on: false, for: accounts[0].id) }
         return SettingsModel(snapshot: snapshot, settings: settings, launchAtLogin: true, version: "0.1.0", homeDirectory: "/fixed", now: Fixed.now, checkByHand: checkByHand,
                              timeZone: Fixed.timeZone)
+    }
+
+    /// The settings screen with "iCloud Sync" on and the Codex logins standing
+    /// as `standing` says. The key comes from `key` alone, as the engine
+    /// derives it from the consent and the key file.
+    static func loginSyncSettings(key: LoginSyncState.Key, standing: LoginSyncStanding = .shared(macs: ["MacBook Air"], behind: 0),
+                                  otherKeys: [String] = [], sameKey: Int = 0, peers: [LoginSyncPeer] = []) -> SettingsModel {
+        settings(macTotals: macTotalsState, loginSync: LoginSyncState(status: .ready, key: key, otherKeys: otherKeys, sameKey: sameKey, peers: peers),
+                 standing: standing, sharing: key == .ready || key == .unreadable)
     }
 
     /// The first Codex Account's screen with Login Sync at work.

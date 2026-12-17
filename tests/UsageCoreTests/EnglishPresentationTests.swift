@@ -162,9 +162,9 @@ import Testing
             ]
         }
         #expect(texts == [
-            #"Air has this login too. Unless "Share Codex login" is on in Settings, one Mac renewing it can end the login on the other."#,
-            #"2 other Macs have this login too. Unless "Share Codex login" is on in Settings, one Mac renewing it can end the login on the others."#,
-            #"Air renewed this login. Turn on "Share Codex login" in Settings and use the same key to take it. If it isn't taken by Dec 20, 14:05, the login can end."#,
+            "Air has this login too. Unless both Macs have the same key (Settings), one Mac renewing it can end the login on the other.",
+            "2 other Macs have this login too. Unless every Mac has the same key (Settings), one Mac renewing it can end the login on the others.",
+            "Air renewed this login. Use the same key (Settings) to take it. If it isn't taken by Dec 20, 14:05, the login can end.",
         ])
     }
 
@@ -172,7 +172,7 @@ import Testing
         english {
             #expect(SettingsMacTotals.confirmDetails == [
                 "Uploaded: token counts, Mac name, app version, whether it's a laptop, Codex login fingerprints (one-way hashes)",
-                #"Never uploaded: logins (except encrypted ones passed between Macs with "Share Codex login" on), emails, prompts, paths"#,
+                "Never uploaded: logins (except encrypted ones passed between Macs that hold the same key), emails, prompts, paths",
             ])
         }
     }
@@ -207,7 +207,10 @@ import Testing
                 String(describing: SettingsAccountLoginSync(standing: .shared(macs: ["Air"], behind: 0), receives: false, spokenName: "codex", usesKey: false)),
                 String(describing: SettingsAccountLoginSync(standing: .behind(macID: "m", macName: "Air"), receives: false, spokenName: "codex", usesKey: false, takeBy: Self.now, timeZone: Self.gmt)),
                 String(describing: SettingsAccountLoginSync(standing: .behind(macID: "m", macName: "Air"), receives: false, spokenName: "codex", usesKey: false)),
-                SettingsLoginSync.title, SettingsLoginSync.explainText, SettingsLoginSync.notAKeyText,
+                SettingsLoginSync.title, SettingsLoginSync.footer, SettingsLoginSync.notAKeyText, SettingsLoginSync.removeConfirmText,
+                SettingsLoginSync.keyNotSavedText, SettingsLoginSync.keyNotRemovedText, SettingsLoginSync.cancelTitle,
+                SettingsLoginSync.sameLogin(["Air"]), SettingsLoginSync.sameLogin(["Air", "mini"]), SettingsLoginSync.copyFrom(["Air"]),
+                SettingsLoginSync.noKeyYet(["Air"]),
                 SettingsAccountLoginSync.receivesHelp, AddAccountScreens.servicesGuide, AddAccountScreens.nameTitle(.codex),
                 PanelTokenTable.title, PanelTokenTable.columns.joined(), PanelFooter.refreshName,
             ] + ResetClaimOutcome.allOutcomes.compactMap { PanelResetCredits.text($0, at: Self.now, now: Self.now) }

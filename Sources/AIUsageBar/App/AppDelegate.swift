@@ -115,17 +115,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The one way the app changes its settings: through the store's locked
     /// read-change-write, then the engine applies them to the Accounts (and
     /// reads an Account shown again at once).
-    /// Saves this Mac's Login Sync key; the engine takes it up at once.
-    private func useLoginSyncKey(_ key: LoginSyncKey) -> Bool {
-        guard let environment, let engine else { return false }
+    /// A key button of "Codex 로그인 사본" (`LoginSyncConsent`); the engine takes
+    /// the key and the consent up at once. False when it failed. After a
+    /// failure too the settings are read again and the engine told: the key
+    /// file may have changed before the setting failed to.
+    private func changeLoginSyncKey(_ change: (LoginSyncConsent) throws -> AppSettings) -> Bool {
+        guard let environment, let settings, let engine else { return false }
+        defer { Task { _ = await engine.settingsChanged() } }
         do {
-            try LoginSyncKeyStore(environment: environment).save(key)
+            state.settings = try change(LoginSyncConsent(environment: environment, settings: settings))
+            return true
         } catch {
-            NSLog("login sync: could not save the key: \(error)")
+            NSLog("login sync: \(error)")
+            state.settings = settings.load()
             return false
         }
-        Task { _ = await engine.settingsChanged() }
-        return true
     }
 
     /// Marked concealed, so clipboard managers that honour it keep no copy.
@@ -237,12 +241,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.state.launchAtLogin = self.loginItem.isEnabled
             },
             setMacTotals: { [weak self] on in self?.changeSettings { $0.macTotals = on } },
-            setLoginSync: { [weak self] on in self?.changeSettings { $0.codexLoginSync = on } },
             checkUpdatesNow: { [weak self] in self?.updates?.checkNow() },
             makeLoginSyncKey: { [weak self] in
                 let key = LoginSyncKey.generate()
-                guard self?.useLoginSyncKey(key) == true else { return }
+                guard self?.changeLoginSyncKey({ try $0.use(key) }) == true else { return false }
                 Self.putOnClipboard(key)
+                return true
             },
             copyLoginSyncKey: { [weak self] in
                 guard let environment = self?.environment, case .key(let key) = LoginSyncKeyStore(environment: environment).load() else { return false }
@@ -250,9 +254,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return true
             },
             pasteLoginSyncKey: { [weak self] in
-                guard let key = LoginSyncKey(text: NSPasteboard.general.string(forType: .string) ?? "") else { return false }
-                return self?.useLoginSyncKey(key) == true
+                guard let key = LoginSyncKey(text: NSPasteboard.general.string(forType: .string) ?? "") else { return .notAKey }
+                return self?.changeLoginSyncKey({ try $0.use(key) }) == true ? .used : .notSaved
             },
+            useKeptLoginSyncKey: { [weak self] in self?.changeLoginSyncKey { try $0.useKept() } == true },
+            removeLoginSyncKey: { [weak self] in self?.changeLoginSyncKey { try $0.remove() } == true },
             setReceivesLogin: { [weak self] id, on in self?.changeSettings { $0.accounts[id, default: AccountSettings()].receivesLogin = on } },
             move: { [weak self] ids, source, destination in
                 self?.changeSettings { $0.moveAccounts(ids, fromOffsets: source, toOffset: destination) }

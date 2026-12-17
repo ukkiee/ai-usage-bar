@@ -4,8 +4,8 @@ import Foundation
 /// One Mac's Login Sync file in iCloud Drive, `AI Usage Bar/codex-logins/<mac id>.json`,
 /// written by that Mac alone (ADR 0006). It names the Codex logins the Mac holds by
 /// refresh-token fingerprints, and carries a login, sealed, only while another
-/// Mac is behind on it. A Mac that may not use a key ("Share Codex login" off,
-/// or no key) writes the fingerprints alone, so the other Macs still see which
+/// Mac is behind on it. A Mac that may not use a key (none put in, or no key
+/// file) writes the fingerprints alone, so the other Macs still see which
 /// logins it holds.
 struct LoginSyncRecord: Equatable, Sendable {
     static let format = 1

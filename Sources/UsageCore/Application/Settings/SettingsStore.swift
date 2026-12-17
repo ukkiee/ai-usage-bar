@@ -87,9 +87,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Mac Totals ("iCloud Sync", ADR 0005). Off until the user turns it on:
     /// while off, nothing touches iCloud Drive.
     public var macTotals: Bool
-    /// "Share Codex login" (ADR 0006): this Mac seals and takes Codex logins
-    /// with its key. Off until the user turns it on, and of use only while
-    /// `macTotals` is on too: it goes through the same iCloud Drive folder.
+    /// The user put a Login Sync key in on this Mac (ADR 0010), the consent to
+    /// seal and take Codex logins with it. No screen shows it: the key
+    /// buttons turn it on and "Remove Key" turns it off (`LoginSyncConsent`).
+    /// Off, a key file left there is not used. Of use only while `macTotals`
+    /// is on too: it goes through the same iCloud Drive folder.
     public var codexLoginSync: Bool
 
     public init(accounts: [String: AccountSettings] = [:], order: [String] = [], chartUnit: ChartUnit = .cost, display: PanelDisplay = PanelDisplay(), launchAtLoginSet: Bool = false, addedFolders: [String] = [], removedFolders: [String] = [], macTotals: Bool = false, codexLoginSync: Bool = false) {
@@ -614,7 +616,7 @@ public struct SettingsModel: Equatable, Sendable {
     public init(snapshot: Snapshot, settings: AppSettings, launchAtLogin: Bool, version: String, homeDirectory: String, now: Date,
                 checkByHand: UpdateCheckByHand? = nil, timeZone: TimeZone = .current) {
         general = SettingsGeneral(launchAtLogin: launchAtLogin, version: version, macTotals: settings.macTotals, macTotalsState: snapshot.macTotals,
-                                  loginSync: settings.codexLoginSync, loginSyncState: snapshot.loginSync,
+                                  loginSyncState: snapshot.loginSync, accounts: snapshot.accounts,
                                   checkByHand: checkByHand, now: now)
         let spoken = AccountSpokenName.names(snapshot.accounts, homeDirectory: homeDirectory)
         accounts = snapshot.accounts.map { account in
@@ -625,7 +627,7 @@ public struct SettingsModel: Equatable, Sendable {
                 homeDirectory: homeDirectory, spokenName: spoken[account.id] ?? account.name
             )
             // A local copy is never renewed nor shared, so it has nothing to receive.
-            // Without "Share Codex login" the section is there only for a login
+            // Without a key put in, the section is there only for a login
             // another Mac holds too: one alone there has nothing to warn of.
             if settings.loginSyncAtWork, account.provider == .codex, !account.isCopy, !account.isCopyUnconfirmed,
                settings.loginSyncShares || account.isSharedWithOtherMacs {
@@ -665,12 +667,12 @@ public struct SettingsGeneral: Equatable, Sendable {
     public var loginSync: SettingsLoginSync
 
     init(launchAtLogin: Bool, version: String, macTotals: Bool = false, macTotalsState: MacTotalsState? = nil,
-         loginSync: Bool = false, loginSyncState: LoginSyncState? = nil, checkByHand: UpdateCheckByHand? = nil, now: Date) {
+         loginSyncState: LoginSyncState? = nil, accounts: [AccountSnapshot] = [], checkByHand: UpdateCheckByHand? = nil, now: Date) {
         self.launchAtLogin = launchAtLogin
         self.checkByHand = checkByHand
         versionText = version
         self.macTotals = SettingsMacTotals(isOn: macTotals, state: macTotalsState, now: now)
-        self.loginSync = SettingsLoginSync(isOn: loginSync, macTotals: macTotals, state: loginSyncState)
+        loginSync = SettingsLoginSync(macTotals: macTotals, state: loginSyncState, accounts: accounts)
     }
 }
 
@@ -685,8 +687,8 @@ public struct SettingsMacTotals: Equatable, Sendable {
         [
             localized("올리는 것: 토큰 수, Mac 이름·앱 버전·노트북 여부, Codex 로그인 지문(되돌릴 수 없는 해시)",
                       en: "Uploaded: token counts, Mac name, app version, whether it's a laptop, Codex login fingerprints (one-way hashes)"),
-            localized("올리지 않는 것: 로그인 정보(\"\(SettingsLoginSync.title)\"를 켠 Mac끼리 주고받는 암호화된 로그인 제외), 이메일, 프롬프트, 경로",
-                      en: "Never uploaded: logins (except encrypted ones passed between Macs with \"\(SettingsLoginSync.title)\" on), emails, prompts, paths"),
+            localized("올리지 않는 것: 로그인 정보(키를 넣은 Mac끼리 주고받는 암호화된 로그인 제외), 이메일, 프롬프트, 경로",
+                      en: "Never uploaded: logins (except encrypted ones passed between Macs that hold the same key), emails, prompts, paths"),
         ]
     }
     public static var confirmTitle: String { localized("켜기", en: "Turn On") }
