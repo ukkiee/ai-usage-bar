@@ -162,9 +162,9 @@ import Testing
             ]
         }
         #expect(texts == [
-            "Air has this login too. Unless both Macs have the same key (Settings), one Mac renewing it can end the login on the other.",
-            "2 other Macs have this login too. Unless every Mac has the same key (Settings), one Mac renewing it can end the login on the others.",
-            "Air renewed this login. Use the same key (Settings) to take it. If it isn't taken by Dec 20, 14:05, the login can end.",
+            "Air has this login too. Put the same key in (Settings).",
+            "2 other Macs have this login too. Put the same key in (Settings).",
+            "To take the login Air renewed, put the same key in (Settings). If it isn't taken by Dec 20, 14:05, the login can end.",
         ])
     }
 

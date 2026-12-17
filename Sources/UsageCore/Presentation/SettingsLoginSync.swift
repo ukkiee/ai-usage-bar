@@ -26,8 +26,8 @@ public struct SettingsLoginSync: Equatable, Sendable {
     /// Under the block whenever it shows: a copy no app watches renews on its own.
     public static var footer: String {
         localized(
-            "이 앱이 없는 기기(Linux 서버 등)에 복사한 로그인은 지키지 못해요. 그 기기에서는 auth.json을 다른 이름으로 옮긴 뒤 codex login으로 따로 로그인해 주세요.",
-            en: "A login copied to a device without this app (a Linux server, say) can't be protected. There, rename auth.json, then sign in separately with codex login."
+            "이 앱이 없는 기기에서는 auth.json을 옮긴 뒤 따로 로그인해 주세요.",
+            en: "On a device without this app, move auth.json aside, then sign in separately."
         )
     }
 
@@ -101,8 +101,7 @@ public struct SettingsLoginSync: Equatable, Sendable {
         case .unused:
             stage = .keyLeft
             buttons = [.useKeptKey, .removeKey]
-            lines = [Line(text: localized("이 Mac에 예전에 쓰던 키가 있어요. 쓰면 로그인을 암호화해 iCloud로 주고받아요.",
-                                          en: "This Mac has a key from before. Using it passes logins through iCloud, encrypted."), isWarning: false)]
+            lines = [Line(text: localized("예전에 쓰던 키가 있어요.", en: "There's a key from before."), isWarning: false)]
         case .off, .missing:
             guard accounts.contains(where: { $0.provider == .codex && !$0.isCopy && !$0.isCopyUnconfirmed && $0.isSharedWithOtherMacs }) else { return }
             let keyed = state.peers.filter(\.hasKey).map(\.name)
@@ -124,45 +123,32 @@ public struct SettingsLoginSync: Equatable, Sendable {
 
     /// One Mac is named; several are counted, as on an Account's screen.
     static func sameLogin(_ macs: [String]) -> String {
+        let keep = localized(" 같은 키를 넣어야 로그인이 끊기지 않아요.", en: " Put the same key on each Mac to keep it from ending.")
         if macs.count >= 2 {
-            return localized(
-                "다른 Mac \(macs.count)대에도 같은 Codex 로그인이 있어요. 모든 Mac에 같은 키를 넣으면 갱신한 로그인을 암호화해 iCloud로 주고받아요. 키가 없으면 한 Mac이 갱신할 때 다른 Mac의 로그인이 끊길 수 있어요.",
-                en: "\(otherMacs(macs.count)) have the same Codex login. Put the same key on every Mac to pass renewed logins through iCloud, encrypted. Without it, one Mac renewing can end the login on the others."
-            )
+            return localized("다른 Mac \(macs.count)대에도 같은 로그인이 있어요.", en: "\(otherMacs(macs.count)) have the same login.") + keep
         }
         // Where the login stands is known before the Mac holding it is named (a split).
         let name = macs.first
-        return localized(
-            "\(name ?? "다른 Mac")에도 같은 Codex 로그인이 있어요. 두 Mac에 같은 키를 넣으면 갱신한 로그인을 암호화해 iCloud로 주고받아요. 키가 없으면 한 Mac이 갱신할 때 다른 Mac의 로그인이 끊길 수 있어요.",
-            en: "\(name ?? "Another Mac") has the same Codex login. Put the same key on both Macs to pass renewed logins through iCloud, encrypted. Without it, one Mac renewing can end the login on the other."
-        )
+        return localized("\(name ?? "다른 Mac")에도 같은 로그인이 있어요.", en: "\(name ?? "Another Mac") has the same login.") + keep
     }
 
     /// The Macs to copy the key from, by name: any one of them has it.
     static func copyFrom(_ macs: [String]) -> String {
         let copy = KeyButton.copyKey.title
-        let paste = KeyButton.pasteKey.title
         let ko = macs.count == 1 ? macs[0] : macs.joined(separator: ", ") + " 가운데 한 Mac"
         let en = macs.count == 1 ? macs[0] : "one of " + macs.joined(separator: ", ")
         return localized(
-            "\(ko)에서 \"\(copy)\"를 누르고, 여기서 \"\(paste)\"를 눌러 주세요. 같은 키를 넣어야 그 Mac이 갱신한 로그인을 받을 수 있어요.",
-            en: "On \(en), click \"\(copy)\", then click \"\(paste)\" here. This Mac needs the same key to take the login that Mac renews."
+            "\(ko)에서 \"\(copy)\"를 누른 뒤 여기서 붙여넣어 주세요.",
+            en: "Click \"\(copy)\" on \(en), then paste it here."
         )
     }
 
     /// Macs holding the login with no key: this Mac renews nothing early for them.
     static func noKeyYet(_ macs: [String]) -> String {
-        let paste = KeyButton.pasteKey.title
         let names = macs.joined(separator: ", ")
-        if macs.count == 1 {
-            return localized(
-                "\(names)에는 아직 키가 없어요. 그 Mac에서 \"\(paste)\"를 누를 때까지 미리 갱신하지 않아요.",
-                en: "\(names) has no key yet. Nothing is renewed early until \"\(paste)\" is clicked there."
-            )
-        }
         return localized(
-            "\(names)에는 아직 키가 없어요. 각 Mac에서 \"\(paste)\"를 누를 때까지 미리 갱신하지 않아요.",
-            en: "\(names) have no key yet. Nothing is renewed early until \"\(paste)\" is clicked on each."
+            "\(names)에 아직 키가 없어서 미리 갱신하지 않아요.",
+            en: "\(names) \(macs.count == 1 ? "has" : "have") no key yet, so nothing is renewed early."
         )
     }
 
@@ -254,24 +240,19 @@ public struct SettingsAccountLoginSync: Equatable, Sendable {
     /// Another Mac holds this login and this Mac has no key to hand a renewed
     /// one over with. One Mac is named; several are counted.
     static func sharedWithoutKey(_ macs: [String]) -> String {
+        let putKey = localized(" 설정에서 같은 키를 넣어 주세요.", en: " Put the same key in (Settings).")
         if macs.count == 1, let name = macs.first {
-            return localized(
-                "\(name)에도 이 로그인이 있어요. 설정에서 같은 키를 넣어 두지 않으면 한 Mac이 갱신할 때 다른 Mac의 로그인이 끊길 수 있어요.",
-                en: "\(name) has this login too. Unless both Macs have the same key (Settings), one Mac renewing it can end the login on the other."
-            )
+            return localized("\(name)에도 이 로그인이 있어요.", en: "\(name) has this login too.") + putKey
         }
-        return localized(
-            "다른 Mac \(macs.count)대에도 이 로그인이 있어요. 설정에서 같은 키를 넣어 두지 않으면 한 Mac이 갱신할 때 다른 Mac의 로그인이 끊길 수 있어요.",
-            en: "\(otherMacs(macs.count)) have this login too. Unless every Mac has the same key (Settings), one Mac renewing it can end the login on the others."
-        )
+        return localized("다른 Mac \(macs.count)대에도 이 로그인이 있어요.", en: "\(otherMacs(macs.count)) have this login too.") + putKey
     }
 
     /// Another Mac renewed this login and this Mac has no key to take it with.
     /// Korean names the Mac with 에서, which reads right after any name.
     static func behindWithoutKey(_ name: String, takeBy: Date?, timeZone: TimeZone) -> String {
         let take = localized(
-            "\(name)에서 이 로그인을 갱신했어요. 설정에서 같은 키를 넣어야 받을 수 있어요.",
-            en: "\(name) renewed this login. Use the same key (Settings) to take it."
+            "\(name)에서 갱신한 로그인을 받으려면 설정에서 같은 키를 넣어 주세요.",
+            en: "To take the login \(name) renewed, put the same key in (Settings)."
         )
         guard let takeBy else {
             return take + localized(" 만료 전에 받지 못하면 로그인이 끊길 수 있어요.", en: " If it isn't taken before it expires, the login can end.")

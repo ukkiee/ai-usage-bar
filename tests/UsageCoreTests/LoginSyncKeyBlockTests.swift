@@ -8,8 +8,8 @@ import Testing
     let key = LoginSyncKey.generate()
     let source = SyncMac(uuid: "AAAAAAAA-0000-0000-0000-000000000001", name: "책상 Mac")
     let receiver = SyncMac(uuid: "BBBBBBBB-0000-0000-0000-000000000002", name: "노트북")
-    static let footerKo = "이 앱이 없는 기기(Linux 서버 등)에 복사한 로그인은 지키지 못해요. 그 기기에서는 auth.json을 다른 이름으로 옮긴 뒤 codex login으로 따로 로그인해 주세요."
-    static let footerEn = "A login copied to a device without this app (a Linux server, say) can't be protected. There, rename auth.json, then sign in separately with codex login."
+    static let footerKo = "이 앱이 없는 기기에서는 auth.json을 옮긴 뒤 따로 로그인해 주세요."
+    static let footerEn = "On a device without this app, move auth.json aside, then sign in separately."
 
     func block(_ standing: LoginSyncStanding?, key: LoginSyncState.Key, macTotals: Bool = true, isCopy: Bool = false,
                state: LoginSyncState? = nil, accounts: Bool = true) -> SettingsLoginSync {
@@ -53,14 +53,14 @@ import Testing
                           state: LoginSyncState(status: .ready, key: .off, peers: [LoginSyncPeer(name: "MacBook Air", hasKey: false)]))
         #expect(noKey.buttons == [.makeKey, .pasteKey])
         #expect(noKey.quietButton == nil)
-        #expect(noKey.lines.map(\.text) == ["MacBook Air에도 같은 Codex 로그인이 있어요. 두 Mac에 같은 키를 넣으면 갱신한 로그인을 암호화해 iCloud로 주고받아요. 키가 없으면 한 Mac이 갱신할 때 다른 Mac의 로그인이 끊길 수 있어요."])
+        #expect(noKey.lines.map(\.text) == ["MacBook Air에도 같은 로그인이 있어요. 같은 키를 넣어야 로그인이 끊기지 않아요."])
 
         let elsewhere = block(.shared(macs: ["MacBook Air"], behind: 0), key: .missing,
                               state: LoginSyncState(status: .ready, key: .missing, peers: [LoginSyncPeer(name: "MacBook Air", hasKey: true)]))
         #expect(elsewhere.stage == .keyOnOtherMac)
         #expect(elsewhere.buttons == [.pasteKey])
         #expect(elsewhere.quietButton == .makeKey)
-        #expect(elsewhere.lines.map(\.text) == ["MacBook Air에서 \"키 복사\"를 누르고, 여기서 \"붙여넣은 키 쓰기\"를 눌러 주세요. 같은 키를 넣어야 그 Mac이 갱신한 로그인을 받을 수 있어요."])
+        #expect(elsewhere.lines.map(\.text) == ["MacBook Air에서 \"키 복사\"를 누른 뒤 여기서 붙여넣어 주세요."])
 
         let inUse = block(.shared(macs: ["MacBook Air", "Mac mini"], behind: 0), key: .ready,
                           state: LoginSyncState(status: .ready, key: .ready, sameKey: 1,
@@ -69,12 +69,12 @@ import Testing
         #expect(inUse.buttons == [.copyKey, .removeKey])
         #expect(inUse.lines == [
             .init(text: "같은 키를 쓰는 다른 Mac 1대와 연결돼 있어요.", isWarning: false),
-            .init(text: "Mac mini에는 아직 키가 없어요. 그 Mac에서 \"붙여넣은 키 쓰기\"를 누를 때까지 미리 갱신하지 않아요.", isWarning: true),
+            .init(text: "Mac mini에 아직 키가 없어서 미리 갱신하지 않아요.", isWarning: true),
         ])
 
         let left = block(.alone, key: .unused)
         #expect(left.buttons == [.useKeptKey, .removeKey])
-        #expect(left.lines.map(\.text) == ["이 Mac에 예전에 쓰던 키가 있어요. 쓰면 로그인을 암호화해 iCloud로 주고받아요."])
+        #expect(left.lines.map(\.text) == ["예전에 쓰던 키가 있어요."])
 
         #expect(SettingsLoginSync.footer == Self.footerKo)
         #expect([SettingsLoginSync.KeyButton.makeKey, .pasteKey, .copyKey, .useKeptKey, .removeKey].map(\.title)
@@ -82,8 +82,13 @@ import Testing
     }
 
     @Test func severalMacsAreCountedOrListed() {
-        #expect(SettingsLoginSync.sameLogin(["MacBook Air", "Mac mini"]).hasPrefix("다른 Mac 2대에도 같은 Codex 로그인이 있어요. 모든 Mac에"))
-        #expect(SettingsLoginSync.copyFrom(["MacBook Air", "Mac mini"]).hasPrefix("MacBook Air, Mac mini 가운데 한 Mac에서 \"키 복사\""))
+        #expect(SettingsLoginSync.sameLogin(["MacBook Air", "Mac mini"]) == "다른 Mac 2대에도 같은 로그인이 있어요. 같은 키를 넣어야 로그인이 끊기지 않아요.")
+        #expect(SettingsLoginSync.copyFrom(["MacBook Air", "Mac mini"]) == "MacBook Air, Mac mini 가운데 한 Mac에서 \"키 복사\"를 누른 뒤 여기서 붙여넣어 주세요.")
+        #expect(SettingsLoginSync.noKeyYet(["MacBook Air", "Mac mini"]) == "MacBook Air, Mac mini에 아직 키가 없어서 미리 갱신하지 않아요.")
+        #expect(AppLanguage.$override.withValue(.english) {
+            [SettingsLoginSync.sameLogin(["MacBook Air", "Mac mini"]), SettingsLoginSync.noKeyYet(["MacBook Air", "Mac mini"])]
+        } == ["2 other Macs have the same login. Put the same key on each Mac to keep it from ending.",
+              "MacBook Air, Mac mini have no key yet, so nothing is renewed early."])
     }
 
     @Test func theFourStatesInEnglish() {
@@ -100,10 +105,10 @@ import Testing
             )
         }
         #expect(texts == [
-            "MacBook Air has the same Codex login. Put the same key on both Macs to pass renewed logins through iCloud, encrypted. Without it, one Mac renewing can end the login on the other.",
-            "On MacBook Air, click \"Copy Key\", then click \"Use Pasted Key\" here. This Mac needs the same key to take the login that Mac renews.",
-            "MacBook Air has no key yet. Nothing is renewed early until \"Use Pasted Key\" is clicked there.",
-            "This Mac has a key from before. Using it passes logins through iCloud, encrypted.",
+            "MacBook Air has the same login. Put the same key on each Mac to keep it from ending.",
+            "Click \"Copy Key\" on MacBook Air, then paste it here.",
+            "MacBook Air has no key yet, so nothing is renewed early.",
+            "There's a key from before.",
             Self.footerEn,
         ])
         #expect(buttons == ["Make New Key", "Use Pasted Key", "Copy Key", "Use This Key", "Remove Key"])
