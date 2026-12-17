@@ -202,10 +202,11 @@ public struct AccountRemoval: Sendable {
     /// Whether the removal takes the Account for a copy and never signs it out:
     /// one, or one the last look could not tell apart from one, or any while
     /// the record of copies cannot be read now, or a login
-    /// another Mac holds too (Login Sync, ADR 0006): `codex logout` revokes it
-    /// on the server, there as well.
+    /// another Mac holds too, or was ever seen holding (Login Sync, ADR 0006,
+    /// ADR 0011): `codex logout` revokes it on the server, there as well.
     public func treatsAsCopy(_ account: AccountSnapshot) -> Bool {
-        account.isCopy || account.isCopyUnconfirmed || account.isSharedWithOtherMacs || !LoginCopies(environment: environment).recordReads
+        account.isCopy || account.isCopyUnconfirmed || !LoginCopies(environment: environment).recordReads
+            || SharedLogin(environment: environment).endsElsewhere(account)
     }
 
     /// Why the folder may not go to the Trash, or nil. Never: a link (the Trash

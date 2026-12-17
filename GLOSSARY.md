@@ -89,12 +89,16 @@ A Mac whose **Mac Ledger** this Mac reads, signed in to the same iCloud account 
 _Avoid_: remote, peer, device
 
 **Login Sync**:
-A Codex login copied between Macs kept in step through iCloud Drive (ADR 0006). With **Mac Totals** on, each Mac publishes fingerprints of its Codex logins, so a copy on another Mac is seen and never signed out; with a **Login Sync Key** put in on each Mac as well (settings, "Codex Login Copies", "Codex 로그인 사본" in Korean), the Mac that renewed it hands the new login to the others, sealed with that key. Putting the key in is the consent (ADR 0010). A Mac behind on it never renews it. Works only while **Mac Totals** is on.
+A Codex login copied between Macs kept in step through iCloud Drive (ADR 0006, ADR 0011). With **Mac Totals** on, each Mac publishes fingerprints of its Codex logins, so a copy on another Mac is seen and never signed out; once "Sync" ("동기화하기") is pressed on one of them (settings, "Codex Login Copies", "Codex 로그인 사본" in Korean), the Mac that renewed it hands the new login to the others, sealed with a **Token Key**. The consent is each login's own, by Login Identity: "Sync" turns on every login the Mac shares with another Mac, "Stop Syncing" turns off every login on. The press reaches every Mac that can check its **Consent Tag**: those at the same token as the Mac it was pressed on, or behind it, not those ahead. A Mac behind on it never renews it. Works only while **Mac Totals** is on.
 _Avoid_: token sync, auth sync, sharing
 
-**Login Sync Key**:
-32 random bytes one Mac makes and the others paste, which seal and open the logins in iCloud Drive. Kept on each Mac's disk, never in iCloud Drive.
-_Avoid_: password, secret, token
+**Token Key**:
+The key a login is sealed with for a Mac behind on it, derived (HKDF-SHA256) from the refresh token that Mac still holds and the **Login Identity** (ADR 0011). Each Mac keeps the keys of its own past tokens on its disk; none goes to iCloud Drive.
+_Avoid_: Login Sync Key, password, secret
+
+**Consent Tag**:
+An HMAC-SHA256 of "Sync" or "Stop Syncing" and when it was pressed, made with a key derived from a **Token Key**, one for each token of the login a Mac keeps the key of (ADR 0011). Another Mac takes the press only with a tag for the token it holds now, and only for the login that token is of.
+_Avoid_: signature, consent key
 
 **Login Identity**:
 What makes **Accounts** on two Macs the same login: the **Provider**, the Provider's user id, and the organization or workspace the login belongs to, read from the local login files. Not the email, since one email can hold a personal and a team login with separate **Plans**. Distinct from the Account id, which is the home folder.

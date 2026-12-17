@@ -20,7 +20,7 @@ import Testing
 
     var home: String { machine.path(".codex-work") }
 
-    func relogin(setsAside: Bool, writesLogin: Bool) async -> CLILoginOutcome {
+    func relogin(setsAside: Bool = false, account: AccountSnapshot? = nil, writesLogin: Bool) async -> CLILoginOutcome {
         let home = home, machine = machine, sawLogin = sawLogin
         terminal.login = { _ in
             sawLogin.set(FileManager.default.fileExists(atPath: home + "/auth.json"))
@@ -29,7 +29,8 @@ import Testing
         terminal.exitCode = writesLogin ? 0 : 1
         var environment = machine.environment
         environment.terminals = terminal
-        let runs = ReloginRuns(cli: CLILogin(environment: environment), provider: .codex, home: home, setsAsideLogin: setsAside)
+        let cli = CLILogin(environment: environment)
+        let runs = account.map { ReloginRuns(cli: cli, account: $0) } ?? ReloginRuns(cli: cli, provider: .codex, home: home, setsAsideLogin: setsAside)
         return await runs.run(method: .browser, conversation: nil)
     }
 
@@ -50,6 +51,21 @@ import Testing
         #expect(sawLogin.value == false)
         #expect(refreshToken == "shared-r")
         #expect(!FileManager.default.fileExists(atPath: home + "/" + CodexAuthFile.asideName))
+    }
+
+    /// Seen on another Mac once, a login is set aside even when no file shows
+    /// that Mac any more, as a removal does not sign it out (`SharedLogin`).
+    @Test(arguments: [true, false])
+    func aLoginOnceSeenElsewhereIsSetAside(seen: Bool) async {
+        let lineage = LoginLineage(environment: machine.environment)
+        _ = lineage.observe(home: home, identity: SyncMac.identity, head: sha("shared-r"))
+        if seen { lineage.noteShared(home: home) }
+        var account = AccountSnapshot(provider: .codex, home: home, name: "work", isDefault: false)
+        account.loginSync = .alone
+
+        _ = await relogin(account: account, writesLogin: true)
+
+        #expect(sawLogin.value == !seen)
     }
 
     @Test func aLoginNotSharedIsLeftWhereItIs() async {

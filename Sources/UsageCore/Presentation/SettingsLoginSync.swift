@@ -1,62 +1,45 @@
 import Foundation
 
 /// "Codex 로그인 사본" in the general section, under "iCloud Sync" and its Macs
-/// (ADR 0010): shown only where a key matters, with the key buttons and a line
-/// on how it stands. Putting a key in is the consent to pass logins through
-/// iCloud Drive, sealed; the fingerprints go there with "iCloud Sync" alone.
+/// (ADR 0011): shown where Sync matters and only one Mac needs to act. The
+/// consent is each login's own (by Login Identity), the button one for them
+/// all. While a login another Mac holds too is not on, the block offers
+/// "Sync", which turns on every such login; pressing it on one Mac is the
+/// consent for every Mac holding those logins, which follow it, and the block
+/// goes away there. Once every such login is on, the Mac it was pressed on
+/// keeps the block, with a line on how it stands and "Stop Syncing", which
+/// turns off every login on; once that Mac's file is gone, every Mac does.
+/// The fingerprints go to iCloud Drive with "iCloud Sync" alone.
 public struct SettingsLoginSync: Equatable, Sendable {
     public static var title: String { localized("Codex 로그인 사본", en: "Codex Login Copies") }
-    public static var keyCopiedText: String {
-        localized("키를 복사했어요. 다른 Mac에서 '\(KeyButton.pasteKey.title)'를 눌러요.", en: "Key copied. On the other Mac, click '\(KeyButton.pasteKey.title)'.")
-    }
-    public static var keyPastedText: String { localized("키를 바꿨어요.", en: "Key changed.") }
-    public static var notAKeyText: String {
-        localized("클립보드에 키가 없어요. 'AUB1-'로 시작하는 키 전체를 복사해 주세요.", en: "No key on the clipboard. Copy the whole key starting with 'AUB1-'.")
-    }
-    public static var keyNotSavedText: String { localized("키를 저장하지 못했어요.", en: "Couldn't save the key.") }
-    public static var keyNotRemovedText: String { localized("키를 지우지 못했어요.", en: "Couldn't remove the key.") }
-    /// The card "Remove Key" asks on: a key removed comes back only from another Mac.
-    public static var removeConfirmText: String {
-        localized(
-            "이 Mac의 키를 지우면 로그인을 더는 주고받지 않아요. 다시 쓰려면 다른 Mac에서 키를 복사해 붙여넣어야 해요.",
-            en: "Once this Mac's key is removed, logins are no longer passed between Macs. To use it again, copy the key on another Mac and paste it here."
-        )
-    }
-    public static var cancelTitle: String { localized("취소", en: "Cancel") }
+    public static var notSavedText: String { localized("설정을 저장하지 못했어요.", en: "Couldn't save the setting.") }
     /// Under the block whenever it shows: a copy no app watches renews on its own.
     public static var footer: String {
         localized(
-            "이 앱이 없는 기기에서는 auth.json을 옮긴 뒤 따로 로그인해 주세요.",
-            en: "On a device without this app, move auth.json aside, then sign in separately."
+            "이 앱이 없는 기기의 사본은 지킬 수 없어요. 그 기기에서는 auth.json을 치워 주세요.",
+            en: "A copy on a device without this app can't be protected. Remove auth.json there."
         )
     }
 
-    public enum KeyButton: Equatable, Sendable, Identifiable {
-        case makeKey, pasteKey, copyKey, useKeptKey, removeKey
-
-        public var id: Self { self }
+    public enum SyncButton: Equatable, Sendable {
+        case sync, stopSyncing
 
         public var title: String {
             switch self {
-            case .makeKey: localized("새 키 만들기", en: "Make New Key")
-            case .pasteKey: localized("붙여넣은 키 쓰기", en: "Use Pasted Key")
-            case .copyKey: localized("키 복사", en: "Copy Key")
-            case .useKeptKey: localized("이 키 쓰기", en: "Use This Key")
-            case .removeKey: localized("키 지우기", en: "Remove Key")
+            case .sync: localized("동기화하기", en: "Sync")
+            case .stopSyncing: localized("동기화 끄기", en: "Stop Syncing")
             }
         }
+
+        /// What `AppSettings.codexLoginSync` becomes when it is pressed.
+        public var turnsOn: Bool { self == .sync }
     }
 
     public enum Stage: Equatable, Sendable {
-        /// No key in use or left, and no other Mac holding the login has one.
-        case noKey
-        /// No key in use or left, and another Mac holding the login has one.
-        case keyOnOtherMac
-        case inUse
-        /// Put in, but the key file does not read.
-        case keyUnreadable
-        /// Not put in, and a key file is left from before.
-        case keyLeft
+        /// Another Mac holds a login of this one, and no Mac turned Sync on.
+        case offer
+        /// "Sync" was pressed on this Mac.
+        case on
     }
 
     public struct Line: Equatable, Sendable, Hashable {
@@ -67,63 +50,91 @@ public struct SettingsLoginSync: Equatable, Sendable {
     /// nil: the block is not shown.
     public var stage: Stage?
     public var lines: [Line]
-    public var buttons: [KeyButton]
-    /// Offered after `buttons`, drawn quieter: "Make New Key" while another
-    /// Mac has a key. A new key would part this Mac from it, but that Mac's
-    /// file stays for up to `LoginSyncKeeper.forgottenAfter` after it is gone,
-    /// and without this button a user who cannot reach it could not start over.
-    public var quietButton: KeyButton?
+    public var button: SyncButton?
+    /// The Login Identities `button` marks (`LoginSyncConsent.press`): for
+    /// "Sync", every login here another Mac holds too; for "Stop Syncing",
+    /// every login here that is on.
+    public var targets: Set<String>
 
     public var isShown: Bool { stage != nil }
 
-    /// `state` decides it alone where it can: the engine sets its key from the
-    /// consent and the key file. `accounts` say whether another Mac holds a
-    /// login of this Mac's (`AccountSnapshot.isSharedWithOtherMacs`).
-    init(macTotals: Bool, state: LoginSyncState?, accounts: [AccountSnapshot]) {
+    /// `syncOn`: "Sync" was pressed on this Mac (`AppSettings.loginSyncOnHere`).
+    /// `accounts` say whether another Mac holds a login of this Mac's
+    /// (`AccountSnapshot.isSharedWithOtherMacs`). `spokenNames`, by Account id
+    /// (`AccountSpokenName`), say whose auth.json a line asks to copy.
+    init(macTotals: Bool, syncOn: Bool, state: LoginSyncState?, accounts: [AccountSnapshot], spokenNames: [String: String] = [:]) {
         stage = nil
         lines = []
-        buttons = []
-        quietButton = nil
-        guard macTotals, let state else { return }
-        switch state.key {
-        case .ready:
-            stage = .inUse
-            buttons = [.copyKey, .removeKey]
-            var isWarning = true
-            lines = [Line(text: Self.passNote(state, isWarning: &isWarning), isWarning: isWarning)]
-            let keyless = state.peers.filter { !$0.hasKey }.map(\.name)
-            if !keyless.isEmpty { lines.append(Line(text: Self.noKeyYet(keyless), isWarning: true)) }
-        case .unreadable:
-            stage = .keyUnreadable
-            buttons = [.pasteKey, .removeKey]
-            lines = [Line(text: localized("키 파일을 읽지 못했어요. 다른 Mac에서 키를 복사해 다시 붙여넣어요.",
-                                          en: "Couldn't read the key file. Copy the key on another Mac and paste it again."), isWarning: true)]
-        case .unused:
-            stage = .keyLeft
-            buttons = [.useKeptKey, .removeKey]
-            lines = [Line(text: localized("예전에 쓰던 키가 있어요.", en: "There's a key from before."), isWarning: false)]
-        case .off, .missing:
-            guard accounts.contains(where: { $0.provider == .codex && !$0.isCopy && !$0.isCopyUnconfirmed && $0.isSharedWithOtherMacs }) else { return }
-            let keyed = state.peers.filter(\.hasKey).map(\.name)
-            if keyed.isEmpty {
-                stage = .noKey
-                buttons = [.makeKey, .pasteKey]
+        button = nil
+        targets = []
+        guard macTotals else { return }
+        let logins = accounts.filter { $0.provider == .codex && !$0.isCopy && !$0.isCopyUnconfirmed }
+        let on = logins.filter { Self.isOn($0, state: state, syncOn: syncOn) }
+        let shared = logins.filter(\.isSharedWithOtherMacs)
+        let off = shared.filter { !Self.isOn($0, state: state, syncOn: syncOn) }
+        if let state, !off.isEmpty {
+            // One login another Mac holds is not on: "Sync" stays, whatever
+            // the others are, and the line says which are not on.
+            stage = .offer
+            button = .sync
+            targets = Set(shared.compactMap(\.loginIdentity))
+            if on.isEmpty {
                 lines = [Line(text: Self.sameLogin(state.peers.map(\.name)), isWarning: false)]
             } else {
-                stage = .keyOnOtherMac
-                buttons = [.pasteKey]
-                quietButton = .makeKey
-                lines = [Line(text: Self.copyFrom(keyed), isWarning: false)]
+                lines = [Line(text: Self.notSyncedYet(off.map { spokenNames[$0.id] ?? $0.name }), isWarning: false)]
+                lines += Self.reachLines(state, accounts: accounts, spokenNames: spokenNames)
             }
+        } else if state == nil ? syncOn : !on.isEmpty {
+            // Pressed on another Mac that is still there: that Mac has the block.
+            guard syncOn || (state?.pressedOn.isEmpty ?? true) else { return }
+            stage = .on
+            button = .stopSyncing
+            targets = Set(on.compactMap(\.loginIdentity))
+            var isWarning = true
+            lines = [Line(text: Self.passNote(state, isWarning: &isWarning), isWarning: isWarning)]
+            lines += Self.reachLines(state, accounts: accounts, spokenNames: spokenNames)
+        } else {
+            return
         }
-        if state.writeFailed {
+        if state?.writeFailed == true {
             lines.append(Line(text: localized("이 Mac 기록을 올리지 못했어요.", en: "Couldn't upload this Mac's record."), isWarning: true))
         }
     }
 
+    /// Sync is on for `account`'s login (`LoginSyncState.consents`); before the
+    /// first pass, as pressed here.
+    static func isOn(_ account: AccountSnapshot, state: LoginSyncState?, syncOn: Bool) -> Bool {
+        guard let state else { return syncOn }
+        return account.loginIdentity.flatMap { state.consents[$0]?.on } ?? false
+    }
+
+    /// The Macs to update and to copy a login to, for every login on.
+    private static func reachLines(_ state: LoginSyncState?, accounts: [AccountSnapshot], spokenNames: [String: String]) -> [Line] {
+        var lines: [Line] = []
+        let outdated = state?.peers.filter { !$0.knowsChain }.map(\.name) ?? []
+        if !outdated.isEmpty { lines.append(Line(text: Self.updateApp(outdated), isWarning: true)) }
+        // Each Codex login is mended by its own auth.json: this block is
+        // for every Account, so each line names the one it speaks of.
+        for account in accounts {
+            guard let unreachable = state?.logins[account.id]?.cannotReach, !unreachable.isEmpty else { continue }
+            lines.append(Line(text: Self.copyAgainThere(unreachable, account: spokenNames[account.id] ?? account.name), isWarning: true))
+        }
+        return lines
+    }
+
+    /// Some logins are on and `accounts`, which other Macs hold too, are not.
+    static func notSyncedYet(_ accounts: [String]) -> String {
+        let names = accounts.joined(separator: ", ")
+        return localized(
+            "\(names) 계정은 아직 동기화하지 않아요. 동기화하면 로그인이 끊기지 않아요.",
+            en: accounts.count == 1 ? "\(names) isn't synced yet. Sync to keep its login from ending."
+                : "\(names) aren't synced yet. Sync to keep their logins from ending."
+        )
+    }
+
     /// One Mac is named; several are counted, as on an Account's screen.
     static func sameLogin(_ macs: [String]) -> String {
-        let keep = localized(" 같은 키를 넣어야 로그인이 끊기지 않아요.", en: " Put the same key on each Mac to keep it from ending.")
+        let keep = localized(" 동기화하면 로그인이 끊기지 않아요.", en: " Sync to keep it from ending.")
         if macs.count >= 2 {
             return localized("다른 Mac \(macs.count)대에도 같은 로그인이 있어요.", en: "\(otherMacs(macs.count)) have the same login.") + keep
         }
@@ -132,42 +143,50 @@ public struct SettingsLoginSync: Equatable, Sendable {
         return localized("\(name ?? "다른 Mac")에도 같은 로그인이 있어요.", en: "\(name ?? "Another Mac") has the same login.") + keep
     }
 
-    /// The Macs to copy the key from, by name: any one of them has it.
-    static func copyFrom(_ macs: [String]) -> String {
-        let copy = KeyButton.copyKey.title
-        let ko = macs.count == 1 ? macs[0] : macs.joined(separator: ", ") + " 가운데 한 Mac"
-        let en = macs.count == 1 ? macs[0] : "one of " + macs.joined(separator: ", ")
-        return localized(
-            "\(ko)에서 \"\(copy)\"를 누른 뒤 여기서 붙여넣어 주세요.",
-            en: "Click \"\(copy)\" on \(en), then paste it here."
-        )
-    }
-
-    /// Macs holding the login with no key: this Mac renews nothing early for them.
-    static func noKeyYet(_ macs: [String]) -> String {
+    /// Macs holding the login with an app from before token-keyed Login Sync:
+    /// they can neither take a login renewed here nor hand one over, so
+    /// nothing is renewed early until they are updated.
+    static func updateApp(_ macs: [String]) -> String {
         let names = macs.joined(separator: ", ")
         return localized(
-            "\(names)에 아직 키가 없어서 미리 갱신하지 않아요.",
-            en: "\(names) \(macs.count == 1 ? "has" : "have") no key yet, so nothing is renewed early."
+            "\(names)의 앱을 업데이트해 주세요. 그때까지 로그인을 미리 갱신하지 않아요.",
+            en: "Update the app on \(names). Until then the login isn't renewed early."
         )
     }
 
-    private static func passNote(_ state: LoginSyncState, isWarning: inout Bool) -> String {
+    /// Macs behind that this Mac holds no key for: their token is spent and no
+    /// sealed login reaches them. Only a Mac that hands its login on names
+    /// them, so this Mac's auth.json is the newest and copying it mends them.
+    /// `account`: the Account whose login it is, named where the screen does
+    /// not say; another Account's auth.json copied there would replace that
+    /// Mac's login with a different one.
+    static func copyAgainThere(_ macs: [String], account: String? = nil) -> String {
+        let names = macs.joined(separator: ", ")
+        guard let account else {
+            return localized(
+                "\(names)에는 로그인을 넘겨줄 수 없어요. 이 Mac의 auth.json을 그 Mac에 다시 복사해 주세요.",
+                en: "Can't hand the login to \(names). Copy this Mac's auth.json there again."
+            )
+        }
+        return localized(
+            "\(names)에는 \(account) 계정의 로그인을 넘겨줄 수 없어요. 이 Mac에 있는 \(account) 계정의 auth.json을 그 Mac에 다시 복사해 주세요.",
+            en: "Can't hand the \(account) login to \(names). Copy \(account)'s auth.json from this Mac there again."
+        )
+    }
+
+    private static func passNote(_ state: LoginSyncState?, isWarning: inout Bool) -> String {
+        let syncing = localized("동기화하고 있어요.", en: "Syncing.")
+        guard let state else {
+            isWarning = false
+            return syncing
+        }
         switch state.status {
         case .checking:
             isWarning = false
             return localized("iCloud Drive를 확인하는 중…", en: "Checking iCloud Drive…")
         case .ready:
-            if !state.otherKeys.isEmpty {
-                let macs = state.otherKeys.joined(separator: ", ")
-                return localized("키가 다른 Mac: \(macs). 같은 키를 붙여넣어야 로그인을 주고받아요.", en: "Macs with a different key: \(macs). Paste the same key to exchange logins.")
-            } else if state.sameKey == 0 {
-                isWarning = false
-                return localized("아직 같은 키를 쓰는 다른 Mac이 없어요.", en: "No other Mac uses this key yet.")
-            } else {
-                isWarning = false
-                return localized("같은 키를 쓰는 다른 Mac \(state.sameKey)대와 연결돼 있어요.", en: "Connected to \(otherMacs(state.sameKey)) using this key.")
-            }
+            isWarning = false
+            return syncing
         case .iCloudDriveOff:
             return localized("이 Mac에서 iCloud Drive가 꺼져 있어요.", en: "iCloud Drive is off on this Mac.")
         case .accessDenied:
@@ -185,51 +204,51 @@ private func otherMacs(_ count: Int) -> String {
     count == 1 ? "1 other Mac" : "\(count) other Macs"
 }
 
-/// The Login Sync part of a Codex Account's screen: with a key put in, or with
-/// another Mac found holding the login without one.
+/// The Login Sync part of a Codex Account's screen: with Sync on, here or from
+/// another Mac, or with another Mac found holding the login without it.
 public struct SettingsAccountLoginSync: Equatable, Sendable {
     public static var sectionTitle: String { localized("다른 Mac", en: "Other Macs") }
-    public static var receivesTitle: String { localized("다른 Mac에서 로그인 받기", en: "Receive login from other Macs") }
-    public static var receivesHelp: String {
-        localized(
-            "켜면 이 Mac은 로그인을 미리 갱신하지 않고 다른 Mac이 갱신한 것을 받아요. 그 Mac이 꺼져 있어 갱신하지 못하면 만료 2일 전에 직접 갱신해요.",
-            en: "When on, this Mac doesn't renew the login early and takes the one another Mac renewed. If that Mac is off and can't renew it, this Mac renews it 2 days before it expires."
-        )
-    }
 
-    public var receives: Bool
-    /// "Receive login from other Macs" is shown: only with a key put in.
-    public var offersReceives: Bool
-    public var receivesSwitchName: String
     public var status: String?
     public var isWarning: Bool
 
-    /// `usesKey`: this Mac seals and takes logins with its key. `takeBy`: when
+    /// `synced`: Sync is on, pressed here or on another Mac. `outdated`: Macs
+    /// holding it whose app is from before token-keyed Login Sync.
+    /// `cannotReach`: Macs behind that no sealed login reaches. `takeBy`: when
     /// Codex here renews this login on its own, presenting a spent token if
     /// this Mac is behind by then; nil when not known.
-    init(standing: LoginSyncStanding?, receives: Bool, spokenName: String, offersReceives: Bool = true,
-         usesKey: Bool = true, takeBy: Date? = nil, timeZone: TimeZone = .current) {
-        self.receives = receives
-        self.offersReceives = offersReceives
-        receivesSwitchName = localized(spokenName + " " + Self.receivesTitle, en: Self.receivesTitle + " for " + spokenName)
+    init(standing: LoginSyncStanding?, synced: Bool, outdated: [String] = [], cannotReach: [String] = [], takeBy: Date? = nil, timeZone: TimeZone = .current) {
         isWarning = false
         switch standing {
         case nil:
             status = nil
         case .alone:
             status = localized("다른 Mac에 같은 로그인이 없어요.", en: "No other Mac has this login.")
-        case .shared(let macs, _) where !usesKey:
-            status = Self.sharedWithoutKey(macs)
+        case .shared(let macs, _) where !synced:
+            status = Self.sharedWithoutSync(macs)
+            isWarning = true
+        case .shared where !outdated.isEmpty:
+            status = SettingsLoginSync.updateApp(outdated)
+            isWarning = true
+        case .shared where !cannotReach.isEmpty:
+            status = SettingsLoginSync.copyAgainThere(cannotReach)
             isWarning = true
         case .shared(let macs, 0):
-            status = localized("다른 Mac \(macs.count)대와 같은 로그인을 쓰고 있어요.", en: "Sharing this login with \(otherMacs(macs.count)).")
+            status = localized("다른 Mac \(macs.count)대와 동기화하고 있어요.", en: "Syncing with \(otherMacs(macs.count)).")
         case .shared(_, let behind):
             status = localized("다른 Mac \(behind)대가 새 로그인을 가져가길 기다리고 있어요.", en: "Waiting for \(otherMacs(behind)) to take the new login.")
-        case .behind(_, let name) where !usesKey:
-            status = Self.behindWithoutKey(name, takeBy: takeBy, timeZone: timeZone)
+        case .behind(_, let name) where !synced:
+            status = Self.behindWithoutSync(name, takeBy: takeBy, timeZone: timeZone)
             isWarning = true
         case .behind(_, let name):
             status = localized("\(name)에서 갱신한 로그인을 아직 받지 못했어요. 그때까지 이 Mac은 로그인을 갱신하지 않아요.", en: "Haven't received the login \(name) renewed yet. Until then this Mac won't renew it.")
+            isWarning = true
+        case .rewound:
+            // No Mac in the files is ahead (that would be .behind), so no Mac can
+            // be named: the newer login is wherever the user copied it from, if
+            // anywhere.
+            status = localized("이 Mac의 로그인이 예전 것으로 돌아갔어요. 새 로그인이 있는 Mac의 auth.json을 이 Mac에 다시 복사해 주세요. 그런 Mac이 없으면 codex login을 다시 해 주세요.",
+                               en: "This Mac's login went back to an old one. Copy auth.json here again from a Mac with the newer login, or run codex login again if none has it.")
             isWarning = true
         case .split:
             status = localized("다른 Mac과 로그인이 갈라졌어요. 한 Mac에서 codex login을 하고 auth.json을 다른 Mac에 다시 복사해 주세요.", en: "Logins on the Macs have diverged. Run codex login on one Mac and copy auth.json to the others again.")
@@ -237,22 +256,21 @@ public struct SettingsAccountLoginSync: Equatable, Sendable {
         }
     }
 
-    /// Another Mac holds this login and this Mac has no key to hand a renewed
-    /// one over with. One Mac is named; several are counted.
-    static func sharedWithoutKey(_ macs: [String]) -> String {
-        let putKey = localized(" 설정에서 같은 키를 넣어 주세요.", en: " Put the same key in (Settings).")
+    /// Another Mac holds this login and Sync is off. One Mac is named; several are counted.
+    static func sharedWithoutSync(_ macs: [String]) -> String {
+        let sync = localized(" 설정에서 동기화해 주세요.", en: " Turn on Sync in Settings.")
         if macs.count == 1, let name = macs.first {
-            return localized("\(name)에도 이 로그인이 있어요.", en: "\(name) has this login too.") + putKey
+            return localized("\(name)에도 이 로그인이 있어요.", en: "\(name) has this login too.") + sync
         }
-        return localized("다른 Mac \(macs.count)대에도 이 로그인이 있어요.", en: "\(otherMacs(macs.count)) have this login too.") + putKey
+        return localized("다른 Mac \(macs.count)대에도 이 로그인이 있어요.", en: "\(otherMacs(macs.count)) have this login too.") + sync
     }
 
-    /// Another Mac renewed this login and this Mac has no key to take it with.
+    /// Another Mac renewed this login and Sync is off, so it is not taken.
     /// Korean names the Mac with 에서, which reads right after any name.
-    static func behindWithoutKey(_ name: String, takeBy: Date?, timeZone: TimeZone) -> String {
+    static func behindWithoutSync(_ name: String, takeBy: Date?, timeZone: TimeZone) -> String {
         let take = localized(
-            "\(name)에서 갱신한 로그인을 받으려면 설정에서 같은 키를 넣어 주세요.",
-            en: "To take the login \(name) renewed, put the same key in (Settings)."
+            "\(name)에서 갱신한 로그인을 받으려면 설정에서 동기화해 주세요.",
+            en: "To take the login \(name) renewed, turn on Sync in Settings."
         )
         guard let takeBy else {
             return take + localized(" 만료 전에 받지 못하면 로그인이 끊길 수 있어요.", en: " If it isn't taken before it expires, the login can end.")

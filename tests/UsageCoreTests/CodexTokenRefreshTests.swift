@@ -48,13 +48,50 @@ import Testing
         #expect(tokenRequests.count == 1)
     }
 
-    @Test func aTokenWithThreeHundredAndOneSecondsLeftIsNotRefreshed() async {
-        let access = makeAccount(secondsLeft: 301)
+    @Test func aTokenWithSixHundredAndOneSecondsLeftIsNotRefreshed() async {
+        let access = makeAccount(secondsLeft: 601)
 
         _ = await refresh()
 
         #expect(tokenRequests.isEmpty)
         #expect(usageBearers == ["Bearer \(access)"])
+    }
+
+    /// Login Sync keeps the key of the new token before `auth.json` holds it,
+    /// so a crash between the two never leaves a token on disk with no key.
+    @Test func theNewTokenIsHandedOnBeforeAuthJsonHoldsIt() async throws {
+        let access = makeAccount(secondsLeft: 300)
+        answerRefresh(Self.rotated)
+        let path = machine.path(".codex") + "/auth.json"
+        final class Seen: @unchecked Sendable {
+            let lock = NSLock()
+            var calls: [(token: String, onDisk: String?)] = []
+        }
+        let seen = Seen()
+        var refresh = CodexTokenRefresh(environment: machine.environment)
+        refresh.beforeSave = { token in
+            let stored = (try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: path)))) as? [String: Any]
+            let onDisk = (stored?["tokens"] as? [String: Any])?["refresh_token"] as? String
+            seen.lock.withLock { seen.calls.append((token, onDisk)) }
+            return true
+        }
+        let account = AccountSnapshot(provider: .codex, home: machine.path(".codex"), name: "codex", isDefault: true)
+
+        let resolved = await refresh.resolve(account, auth: CodexAuth(accessToken: access, refreshToken: "old-refresh", accountID: "acct-1"), mayAsk: { true })
+
+        #expect(resolved.refreshToken == "new-refresh")
+        #expect(seen.calls.map(\.token) == ["new-refresh"])
+        #expect(seen.calls.map(\.onDisk) == ["old-refresh"])
+    }
+
+    /// Codex renews at five minutes left; the app one five-minute round before
+    /// it, so a running app renews first and Codex finds the new login.
+    @Test func aTokenIsRefreshedARoundBeforeCodexWould() async {
+        _ = makeAccount(secondsLeft: 600)
+
+        _ = await refresh()
+
+        #expect(tokenRequests.count == 1)
     }
 
     @Test func theRefreshRequestIsTheFormSpecFourThreeNames() async throws {

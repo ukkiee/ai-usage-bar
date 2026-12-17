@@ -196,8 +196,7 @@ final class AddAccountFlow {
         case .relogin(let account, let sheet):
             if sheet.canLogIn {
                 newFolder = nil
-                reloginRuns = ReloginRuns(cli: CLILogin(environment: environment), provider: account.provider, home: account.home,
-                                          setsAsideLogin: account.isSharedWithOtherMacs)
+                reloginRuns = ReloginRuns(cli: CLILogin(environment: environment), account: account)
                 run(account.provider, home: account.home, method: method)
             }
         case .new(let form):

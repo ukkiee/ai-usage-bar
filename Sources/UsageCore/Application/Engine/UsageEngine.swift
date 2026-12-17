@@ -72,24 +72,18 @@ public actor UsageEngine {
     private let loginSyncKeeper = LoginSyncKeeper()
     /// Login Sync as of its last pass; nil while Mac Totals is off (ADR 0006).
     private var loginSync: LoginSyncState?
-    /// Mac Totals on with no pass to run (`loginSyncWorks` false), and a key
-    /// file left there: published in place of `loginSync` so settings can offer
-    /// "Use This Key" and "Remove Key" (ADR 0010). Told the way a pass tells
-    /// it (`LoginSyncKeyUse`), without reading the key file.
-    private var keyLeftWithoutPass = false
     /// Login Sync at work (Mac Totals on), as the settings last read say.
     private var loginSyncOn = false
-    /// A key put in too (`AppSettings.codexLoginSync`): this Mac may seal and take logins with its key.
-    private var loginSyncShares = false
+    /// "Sync" pressed on this Mac (`AppSettings.loginSyncOnHere`, ADR 0011).
+    private var loginSyncHere = false
+    /// The key file of an app before ADR 0011 was looked for in this run.
+    private var legacyKeyGone = false
     /// Login Sync has something to do here: Mac Totals on, with a Codex login
-    /// to write about or a key put in. A Mac with no Codex login and
-    /// no key in use writes no file and reads none, as before Login Sync.
+    /// to write about. A Mac with no Codex login writes no file and reads none,
+    /// as before Login Sync.
     private var loginSyncWorks: Bool {
-        loginSyncOn && (loginSyncShares || accounts.contains { $0.provider == .codex })
+        loginSyncOn && accounts.contains { $0.provider == .codex }
     }
-    /// Homes whose login comes from another Mac, as the settings last read say;
-    /// none while no key is put in.
-    private var receivesLogin: Set<String> = []
     private var loginSyncPass: Task<Void, Never>?
     private var loginSyncAgain = false
     private var loginSyncTurnOffs: [Task<Void, Never>] = []
@@ -183,7 +177,7 @@ public actor UsageEngine {
 
     public var snapshot: Snapshot {
         Snapshot(accounts: accounts.map(shown), isRefreshing: job != nil, lastRefreshAt: lastRefreshAt, tokenLedger: tokenLedger, isReadingTokenLedger: firstLedgerRead != nil, priceTable: priceTable, priceTableStatus: priceTableStatus, isFindingAccounts: !hasDiscovered, macTotals: macTotals,
-                 loginSync: loginSync ?? (keyLeftWithoutPass ? LoginSyncState(status: .checking, key: .unused) : nil))
+                 loginSync: loginSync)
     }
 
     @discardableResult
@@ -457,6 +451,7 @@ public actor UsageEngine {
                 let prepared = sync.prepare(account, auth: auth, mayWrite: renewsLogins, environment: environment)
                 auth = prepared.auth
                 refresh.refreshMargin = prepared.margin
+                refresh.beforeSave = prepared.keepKey
                 standing = prepared.standing
             }
             let resolved = await renew { await refresh.resolve(account, auth: auth, mayAsk: mayAskNow) } ?? auth
@@ -1278,21 +1273,25 @@ public actor UsageEngine {
 
     private func noteLoginSyncSettings(_ settings: AppSettings) {
         loginSyncOn = settings.loginSyncAtWork
-        loginSyncShares = settings.loginSyncShares
-        receivesLogin = loginSyncShares ? Set(settings.accounts.filter(\.value.receivesLogin).keys) : []
+        loginSyncHere = settings.loginSyncOnHere
+        if !legacyKeyGone {
+            legacyKeyGone = true
+            LegacyLoginSyncKey(environment: environment).remove()
+        }
     }
 
     /// What the credential step of this round knows of Login Sync; nil while it is off.
     private func loginSyncRound() -> LoginSyncRound? {
         guard loginSyncWorks else { return nil }
-        let key = LoginSyncKeyUse(sharing: loginSyncShares, environment: environment).key
         let now = environment.clock.now()
         let fresh = loginSync.map { state in
             guard state.status == .ready, !state.writeFailed, let readAt = state.readAt else { return false }
             return now >= readAt && now.timeIntervalSince(readAt) <= LoginSyncPlan.fresh
         } ?? false
         let settled = roundsSince.map { now.timeIntervalSince($0) >= LoginSyncPlan.settle } ?? false
-        return LoginSyncRound(key: key, macID: MacTotalsMac.this(environment)?.id, others: loginSync?.others ?? [], fresh: fresh, settled: settled, receives: receivesLogin)
+        return LoginSyncRound(consents: loginSync?.consents ?? [:], consentUnread: loginSync?.consentUnread ?? false, macID: MacTotalsMac.this(environment)?.id,
+                              others: loginSync?.others ?? [],
+                              unread: loginSync?.unread ?? [], fresh: fresh, settled: settled)
     }
 
     /// Before the credential step, when the other Macs' files were not read
@@ -1310,12 +1309,11 @@ public actor UsageEngine {
 
     /// Starts a pass while Login Sync is at work, or deletes this Mac's file
     /// once Mac Totals was turned off (or the last Codex login went). With
-    /// the key taken back ("Remove Key") the pass writes the file again with
-    /// fingerprints alone, no key check and no sealed login. Never awaited, as
+    /// Sync turned off the pass writes the file again with fingerprints alone,
+    /// no sealed login and no link. Never awaited, as
     /// Mac Totals' pass is not; one asked for while one runs follows it, once.
     private func updateLoginSync() {
         guard loginSyncWorks else {
-            var changed = false
             if loginSync != nil {
                 loginSync = nil
                 loginSyncAgain = false
@@ -1323,33 +1321,21 @@ public actor UsageEngine {
                 let keeper = loginSyncKeeper
                 let environment = environment
                 loginSyncTurnOffs.append(Task.detached(priority: .utility) { await keeper.turnOff(environment: environment) })
-                changed = true
+                publish()
             }
-            // Looks only at the local key file, never at iCloud Drive.
-            let keyLeft = loginSyncOn && LoginSyncKeyUse(sharing: loginSyncShares, environment: environment).state == .unused
-            if keyLeft != keyLeftWithoutPass {
-                keyLeftWithoutPass = keyLeft
-                changed = true
-            }
-            if changed { publish() }
             return
         }
-        keyLeftWithoutPass = false
-        let key = LoginSyncKeyUse(sharing: loginSyncShares, environment: environment)
         if loginSync == nil {
-            loginSync = LoginSyncState(status: .checking, key: key.state)
-            publish()
-        } else if loginSync?.key != key.state {
-            loginSync?.key = key.state
+            loginSync = LoginSyncState(status: .checking)
             publish()
         }
         guard loginSyncPass == nil else {
             loginSyncAgain = true
             return
         }
-        let input = LoginSyncInput(key: key, logins: accounts
+        let input = LoginSyncInput(pressed: loginSyncHere, homes: accounts
             .filter { $0.provider == .codex && !$0.isCopy && !$0.isCopyUnconfirmed }
-            .map { LoginSyncInput.Login(home: $0.home, receives: receivesLogin.contains($0.home)) })
+            .map(\.home))
         let keeper = loginSyncKeeper
         let environment = environment
         loginSyncPass = Task.detached(priority: .utility) { [weak self] in

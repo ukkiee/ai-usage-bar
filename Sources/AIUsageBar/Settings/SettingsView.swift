@@ -13,20 +13,8 @@ struct SettingsActions {
     /// The version line's button while the panel has an update line: the
     /// panel's own `onUpdatePress`, set by `PanelController`.
     var pressUpdate: (PanelUpdateLine.Press) -> Void = { _ in }
-    /// "Make New Key": a new key saved, put in (`LoginSyncConsent`) and put
-    /// on the clipboard. False when it was not saved.
-    var makeLoginSyncKey: () -> Bool = { false }
-    /// "Copy Key": false when this Mac's key does not read.
-    var copyLoginSyncKey: () -> Bool = { false }
-    /// "Use Pasted Key": the key on the clipboard saved and put in.
-    var pasteLoginSyncKey: () -> PastedKey = { .notAKey }
-    /// "Use This Key": the key file left from before put in. False when it failed.
-    var useKeptLoginSyncKey: () -> Bool = { false }
-    /// "Remove Key", once confirmed: the key file deleted and the consent
-    /// taken back. False when the key file was not removed.
-    var removeLoginSyncKey: () -> Bool = { false }
-    /// "Receive login from other Macs" of a Codex Account, by id.
-    var setReceivesLogin: (String, Bool) -> Void = { _, _ in }
+    /// "Sync" (true) and "Stop Syncing" (false). False when it was not saved.
+    var setLoginSync: (Bool, Set<String>) -> Bool = { _, _ in false }
     /// The ids as listed, then the dragged rows and where they were dropped.
     var move: ([String], IndexSet, Int) -> Void = { _, _, _ in }
     var setShown: (String, Bool) -> Void = { _, _ in }
@@ -76,8 +64,6 @@ struct SettingsScreenView: View {
     var drag: AccountDrag?
     /// The "iCloud Sync" confirmation drawn as up, for a still picture of the screen.
     var macTotalsConfirming = false
-    /// The "Remove Key" confirmation drawn as up, for a still picture of the screen.
-    var keyRemovalConfirming = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -103,7 +89,7 @@ struct SettingsScreenView: View {
             SettingsSection(title: SettingsModel.sectionTitles.general) {
                 SwitchRow(title: model.general.launchAtLoginTitle, isOn: model.general.launchAtLogin, set: actions.setLaunchAtLogin)
                 MacTotalsRow(model: model.general.macTotals, set: actions.setMacTotals, confirming: macTotalsConfirming)
-                LoginSyncRow(model: model.general.loginSync, actions: actions, confirmingRemoval: keyRemovalConfirming)
+                LoginSyncRow(model: model.general.loginSync, actions: actions)
                 ValueRow(title: model.general.refreshTitle, value: model.general.refreshText)
                 if model.general.offersCheckNow {
                     VersionRow(general: model.general, actions: actions)
@@ -250,30 +236,13 @@ struct MacTotalsRow: View {
     }
 }
 
-/// What "Use Pasted Key" did.
-enum PastedKey {
-    case used
-    case notAKey
-    case notSaved
-}
-
-/// "Codex 로그인 사본" (ADR 0010): drawn only while `SettingsLoginSync.isShown`,
-/// with its lines, the key buttons and the line on devices without the app.
-/// The key moves between Macs by the clipboard, never through iCloud Drive.
-/// "Remove Key" asks first, on a card over the whole screen as "iCloud Sync"
-/// does: a key removed comes back only by copying it from another Mac.
+/// "Codex 로그인 사본" (ADR 0011): drawn only while `SettingsLoginSync.isShown`,
+/// with its lines, "Sync" or "Stop Syncing", and the line on devices without the app.
 struct LoginSyncRow: View {
     let model: SettingsLoginSync
     let actions: SettingsActions
-    /// What the last key button did, until another is pressed.
-    @State private var said: (text: String, isWarning: Bool)?
-    @State private var confirmingRemoval: Bool
-
-    init(model: SettingsLoginSync, actions: SettingsActions, confirmingRemoval: Bool = false) {
-        self.model = model
-        self.actions = actions
-        _confirmingRemoval = State(initialValue: confirmingRemoval)
-    }
+    /// The last press did not save, until the next one.
+    @State private var notSaved = false
 
     var body: some View {
         if model.isShown {
@@ -287,66 +256,14 @@ struct LoginSyncRow: View {
                         Text(line.text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                HStack(spacing: 8) {
-                    ForEach(model.buttons) { button($0) }
-                    if let quiet = model.quietButton {
-                        button(quiet).buttonStyle(.plain).font(.caption).foregroundStyle(.secondary).underline()
-                    }
+                if let button = model.button {
+                    Button(button.title) { notSaved = !actions.setLoginSync(button.turnsOn, model.targets) }
+                        .controlSize(.small)
                 }
-                .controlSize(.small)
-                if let said {
-                    if said.isWarning {
-                        WarningText(text: said.text)
-                    } else {
-                        Text(said.text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                if notSaved { WarningText(text: SettingsLoginSync.notSavedText) }
                 Text(SettingsLoginSync.footer).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            .subscreenCard(confirmingRemoval ? SubscreenCard(view: AnyView(removalCard), cancel: { confirmingRemoval = false }) : nil)
         }
-    }
-
-    private func button(_ kind: SettingsLoginSync.KeyButton) -> Button<Text> {
-        Button(kind.title) {
-            switch kind {
-            case .makeKey:
-                said = actions.makeLoginSyncKey() ? (SettingsLoginSync.keyCopiedText, false) : (SettingsLoginSync.keyNotSavedText, true)
-            case .pasteKey:
-                switch actions.pasteLoginSyncKey() {
-                case .used: said = (SettingsLoginSync.keyPastedText, false)
-                case .notAKey: said = (SettingsLoginSync.notAKeyText, true)
-                case .notSaved: said = (SettingsLoginSync.keyNotSavedText, true)
-                }
-            case .copyKey:
-                said = actions.copyLoginSyncKey() ? (SettingsLoginSync.keyCopiedText, false) : nil
-            case .useKeptKey:
-                said = actions.useKeptLoginSyncKey() ? nil : (SettingsLoginSync.keyNotSavedText, true)
-            case .removeKey:
-                said = nil
-                confirmingRemoval = true
-            }
-        }
-    }
-
-    private var removalCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(SettingsLoginSync.KeyButton.removeKey.title).font(.headline)
-                .accessibilityAddTraits(.isHeader)
-            Text(SettingsLoginSync.removeConfirmText).font(.callout).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
-                Button(SettingsLoginSync.cancelTitle) { confirmingRemoval = false }
-                    .buttonStyle(SheetButtonStyle())
-                Button(SettingsLoginSync.KeyButton.removeKey.title, role: .destructive) {
-                    confirmingRemoval = false
-                    said = actions.removeLoginSyncKey() ? nil : (SettingsLoginSync.keyNotRemovedText, true)
-                }
-                .buttonStyle(SheetButtonStyle())
-            }
-            .padding(.top, 4)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(SettingsLoginSync.KeyButton.removeKey.title)
     }
 }
 
@@ -911,10 +828,6 @@ struct AccountScreenView: View {
             }
             if let sync = row.loginSync {
                 SettingsSection(title: SettingsAccountLoginSync.sectionTitle) {
-                    if sync.offersReceives {
-                        SwitchRow(title: SettingsAccountLoginSync.receivesTitle, isOn: sync.receives, name: sync.receivesSwitchName) { actions.setReceivesLogin(row.id, $0) }
-                        Text(SettingsAccountLoginSync.receivesHelp).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
                     if let status = sync.status {
                         if sync.isWarning {
                             WarningText(text: status)

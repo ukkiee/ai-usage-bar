@@ -1,5 +1,7 @@
 # A Codex login copied to another Mac is kept in step through iCloud Drive
 
+> Superseded in part by [ADR 0011](0011-keys-derived-from-refresh-tokens-pass-codex-logins.md): the key, the receive switch, and how early a login is renewed.
+
 Codex rotates the refresh token on every renewal. When one `auth.json` is copied to a second Mac, both Macs hold one refresh token: whichever renews first spends it, and the other then presents a spent token. The server answers `refresh_token_reused` and can end the whole login (seen on 2026-12-07: 30 "already used" refusals across 4 Codex processes, then a revoked login). **Login Sync**, off until the user turns it on, keeps such a login in step: the Mac that renewed it hands the new one to the others through iCloud Drive, sealed with a key that never goes there, and a Mac that is behind never presents its spent token.
 
 What Codex CLI 0.177.4 does, from its source (tag `rust-v0.177.4`):

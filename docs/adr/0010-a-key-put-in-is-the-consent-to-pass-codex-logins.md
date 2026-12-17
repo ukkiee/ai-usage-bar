@@ -1,5 +1,7 @@
 # Putting a key in is the consent to pass Codex logins through iCloud Drive
 
+> Superseded by [ADR 0011](0011-keys-derived-from-refresh-tokens-pass-codex-logins.md): no key is put in; "Sync" pressed on one Mac is the consent.
+
 This replaces the part of ADR 0006 where the user turns sealing on with a switch, "Codex 로그인 공유" under "iCloud 동기화" in settings (일반). There is no switch any more. With "iCloud 동기화" on, a copy of a Codex login on another Mac is seen with no key (ADR 0006), and settings shows a block, **"Codex 로그인 사본"**, only while a key matters. Making a key there or pasting one is the consent to seal and take logins through iCloud Drive; "키 지우기" takes it back. The rest of ADR 0006 (the files, the seal, when a login is renewed) stands.
 
 ## Why

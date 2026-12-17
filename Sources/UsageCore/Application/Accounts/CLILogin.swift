@@ -957,13 +957,25 @@ public final class ReloginRuns: @unchecked Sendable {
     private let cli: CLILogin
     private let provider: Provider
     private let home: String
-    /// The login is shared with another Mac (Login Sync): its `auth.json` is
-    /// set aside before `codex login`, which would revoke it there too.
+    /// The login is or was shared with another Mac (Login Sync): its
+    /// `auth.json` is set aside before `codex login`, which would revoke it there too.
     private let setsAsideLogin: Bool
     private let lock = NSLock()
     private var last: Task<CLILogin.Ended, Never>?
 
-    public init(cli: CLILogin, provider: Provider, home: String, setsAsideLogin: Bool = false) {
+    /// Runs in a folder whose login is not set aside: a new Account's.
+    public convenience init(cli: CLILogin, provider: Provider, home: String) {
+        self.init(cli: cli, provider: provider, home: home, setsAsideLogin: false)
+    }
+
+    /// "Sign In Again" of `account`: its login is set aside when signing it
+    /// out would end it on another Mac (`SharedLogin`).
+    public convenience init(cli: CLILogin, account: AccountSnapshot) {
+        self.init(cli: cli, provider: account.provider, home: account.home,
+                  setsAsideLogin: SharedLogin(environment: cli.environment).endsElsewhere(account))
+    }
+
+    init(cli: CLILogin, provider: Provider, home: String, setsAsideLogin: Bool) {
         self.cli = cli
         self.provider = provider
         self.home = home

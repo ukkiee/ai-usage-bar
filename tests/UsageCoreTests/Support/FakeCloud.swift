@@ -41,14 +41,14 @@ final class FakeCloudDrive: CloudDrive, @unchecked Sendable {
 
     /// A file anywhere under the root, its folders made as needed, as iCloud
     /// brings another Mac's file.
-    func put(_ data: Data, atPath path: String) {
+    func put(_ data: Data, atPath path: String, isDataless: Bool = false, modifiedAt: Date? = nil) {
         lock.withLock {
             var parent = (path as NSString).deletingLastPathComponent
             while parent.hasPrefix(root + "/") {
                 folders.insert(parent)
                 parent = (parent as NSString).deletingLastPathComponent
             }
-            files[path] = (data, false, clock.now())
+            files[path] = (data, isDataless, modifiedAt ?? clock.now())
         }
     }
     var fileNames: [String] { lock.withLock { files.keys.map { ($0 as NSString).lastPathComponent }.sorted() } }
