@@ -80,6 +80,7 @@ public enum UpdateCheckByHand: Equatable, Sendable {
 /// and its next step (Update, Download, or nothing during an install), taken
 /// from `PanelUpdateLine.lines`, so both screens say and do the same. Skip
 /// stays on the panel. With no update line, the button is "Check Now".
+/// An Update button with no line under it gets `availableText`.
 public struct SettingsVersionUpdate: Equatable, Sendable {
     public enum Tone: Hashable, Sendable {
         case plain
@@ -118,6 +119,12 @@ public struct SettingsVersionUpdate: Equatable, Sendable {
             button = Button(title: install.title, name: install.name, action: nil)
         } else if let next = lines.flatMap(\.buttons).first(where: { !$0.press.isSkip }) {
             button = Button(title: next.title, name: next.name, action: .press(next.press))
+            // Beside the running version, a button with another number reads
+            // as a label, not news. A line that holds the install back keeps
+            // this place, as the check's own lines do.
+            if notes.isEmpty, next.press == .install {
+                notes = [Note(text: Self.availableText, tone: .plain)]
+            }
         } else {
             if let byHand = status.byHand, let text = byHand.text {
                 notes.append(Note(text: text, tone: byHand.isProblem ? .warning : .plain))
@@ -126,6 +133,9 @@ public struct SettingsVersionUpdate: Equatable, Sendable {
                             action: status.byHand == .checking ? nil : .checkNow)
         }
     }
+
+    /// No version number: the Update button beside it names one.
+    public static var availableText: String { localized("새 버전이 나왔어요", en: "A new version is available") }
 
     private static func tone(_ kind: PanelUpdateLine.Kind) -> Tone {
         switch kind {
