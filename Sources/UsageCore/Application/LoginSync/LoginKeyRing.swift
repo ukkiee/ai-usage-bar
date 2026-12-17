@@ -10,8 +10,10 @@ struct LoginKeyRing {
     let environment: Environment
 
     /// One read-modify-write at a time: Accounts are resolved concurrently,
-    /// and the Login Sync pass runs on a queue of its own.
-    private static let lock = NSLock()
+    /// and the Login Sync pass runs on a queue of its own. The consent
+    /// (`LoginSyncConsent`) is read and written under it too. Never taken
+    /// while it is held: it is not recursive.
+    static let lock = NSLock()
 
     var path: String { environment.stateDirectory + "/codex-login-keys.json" }
 
@@ -21,6 +23,17 @@ struct LoginKeyRing {
         var keys: [String: String] = [:]
         /// The Macs behind on this login that it is sealed for, by mac id.
         var waiting: [String: Waiting] = [:]
+        /// Files dated ahead of this Mac's clock of Macs behind on this login,
+        /// by mac id. Kept apart from `waiting`, so the same file read again
+        /// once its Mac was let go from there does not start its month over.
+        var ahead: [String: Ahead] = [:]
+    }
+
+    /// A file of another Mac dated ahead of this Mac's clock: its date, which
+    /// tells the same file from a newer one, and when this Mac first read it.
+    struct Ahead: Codable, Equatable, Sendable {
+        var writtenAt: Date
+        var seenAt: Date
     }
 
     /// A Mac behind, as its file last read: the fingerprint it holds and when
@@ -108,6 +121,18 @@ struct LoginKeyRing {
     }
 }
 
+extension LoginKeyRing.Entry {
+    /// A ring without `ahead` reads as having none rather than as unreadable,
+    /// which would start it over and lose its keys.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        identity = try container.decode(String.self, forKey: .identity)
+        keys = try container.decode([String: String].self, forKey: .keys)
+        waiting = try container.decode([String: LoginKeyRing.Waiting].self, forKey: .waiting)
+        ahead = try container.decodeIfPresent([String: LoginKeyRing.Ahead].self, forKey: .ahead) ?? [:]
+    }
+}
+
 /// `codex-login-sync-consent.json` in the app's state folder: the latest
 /// consent to Sync this Mac has seen (`LoginSyncConsentMark`), given here or
 /// read in another Mac's file, so it holds after the Mac it was given on is gone.
@@ -134,16 +159,42 @@ public struct LoginSyncConsent: Sendable {
         return .mark(mark)
     }
 
-    func save(_ mark: LoginSyncConsentMark) throws {
+    private func save(_ mark: LoginSyncConsentMark) throws {
         try environment.files.createDirectory(atPath: environment.stateDirectory)
         try environment.files.writeAtomically(try Self.encoder.encode(mark), toPath: path)
+    }
+
+    /// The latest of the consent kept here and `seen` in other Macs' files,
+    /// kept here when it is newer. Read, compared and written under the lock
+    /// `press` takes, so a consent read before a press can never be written
+    /// over it. With none kept, a Mac where "Sync" was pressed before ADR 0011
+    /// consented then, earlier than any consent with a time.
+    func merge(_ seen: [LoginSyncConsentMark?], pressed: Bool) -> LoginSyncConsentMark? {
+        LoginKeyRing.lock.withLock {
+            let local: LoginSyncConsentMark?
+            switch load() {
+            case .mark(let mark): local = mark
+            case .none: local = pressed ? LoginSyncConsentMark(on: true, at: Date(timeIntervalSince1970: 0)) : nil
+            case .unreadable: local = nil
+            }
+            let latest = LoginSyncConsentMark.latest([local] + seen)
+            if let latest, latest != local {
+                do {
+                    try save(latest)
+                } catch {
+                    environment.log.log("login sync: could not keep the consent (\(error))")
+                }
+            }
+            return latest
+        }
     }
 
     /// "Sync" (`on`) or "Stop Syncing" on this Mac: the consent, now, and
     /// `AppSettings.codexLoginSync`, which says where it was pressed. The caller
     /// has the engine take it up (`UsageEngine.settingsChanged`).
     public func press(_ on: Bool, settings: SettingsStore) throws -> AppSettings {
-        try save(LoginSyncConsentMark(on: on, at: environment.clock.now()))
+        let mark = LoginSyncConsentMark(on: on, at: environment.clock.now())
+        try LoginKeyRing.lock.withLock { try save(mark) }
         return try settings.update { $0.codexLoginSync = on }
     }
 

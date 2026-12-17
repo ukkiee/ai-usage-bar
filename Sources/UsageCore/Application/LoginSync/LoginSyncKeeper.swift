@@ -171,26 +171,9 @@ final class LoginSyncKeeper: @unchecked Sendable {
         }
     }
 
-    /// The latest consent of this Mac's and the other Macs' files, kept here
-    /// when it is newer than what this Mac had. A Mac where a key was put in
-    /// before ADR 0011 consented then, earlier than any consent with a time.
+    /// The latest consent of this Mac's and the other Macs' files (`LoginSyncConsent.merge`).
     private func mergeConsent(pressed: Bool, others: [LoginSyncRecord], environment: Environment) -> LoginSyncConsentMark? {
-        let store = LoginSyncConsent(environment: environment)
-        var local: LoginSyncConsentMark?
-        switch store.load() {
-        case .mark(let mark): local = mark
-        case .none: local = pressed ? LoginSyncConsentMark(on: true, at: Date(timeIntervalSince1970: 0)) : nil
-        case .unreadable: local = nil
-        }
-        let latest = LoginSyncConsentMark.latest([local] + others.map(\.consent))
-        if let latest, latest != local {
-            do {
-                try store.save(latest)
-            } catch {
-                environment.log.log("login sync: could not keep the consent (\(error))")
-            }
-        }
-        return latest
+        LoginSyncConsent(environment: environment).merge(others.map(\.consent), pressed: pressed)
     }
 
     /// This Mac's file as it should be now, with the ids of the other Macs
@@ -224,7 +207,7 @@ final class LoginSyncKeeper: @unchecked Sendable {
                               keep: line.rewound ? nil : line.lineage)
                 waiting = try ring.update { entries in
                     var kept = entries[home] ?? LoginKeyRing.Entry(identity: identity)
-                    kept.waiting = Self.waiting(kept.waiting, line: line, others: others, fresh: fresh, consented: consent?.on == true, now: now)
+                    kept = Self.waiting(kept, line: line, others: others, fresh: fresh, consented: consent?.on == true, now: now)
                     entries[home] = kept
                     return kept.waiting
                 }
@@ -268,20 +251,41 @@ final class LoginSyncKeeper: @unchecked Sendable {
     /// gone, not downloaded or not readable keeps it. While Sync is on a Mac
     /// found behind is added. A Mac whose last file is older than
     /// `forgottenAfter` is gone; a file dated ahead of this Mac's clock is
-    /// counted from when it was first seen, so it is forgotten as well.
-    static func waiting(_ waiting: [String: LoginKeyRing.Waiting], line: LoginLineage.Line, others: [LoginSyncRecord], fresh: Set<String>,
-                        consented: Bool, now: Date) -> [String: LoginKeyRing.Waiting] {
-        var waiting = waiting
+    /// counted from when this Mac first read that same file (`LoginKeyRing.Ahead`),
+    /// so it is forgotten as well and stays forgotten while it does not change.
+    static func waiting(_ kept: LoginKeyRing.Entry, line: LoginLineage.Line, others: [LoginSyncRecord], fresh: Set<String>,
+                        consented: Bool, now: Date) -> LoginKeyRing.Entry {
+        var kept = kept
         for record in others where fresh.contains(record.macID) {
-            guard let entry = record.logins.first(where: { $0.identity == line.identity }) else { continue }
+            let id = record.macID
+            guard let entry = record.logins.first(where: { $0.identity == line.identity }) else {
+                kept.ahead[id] = nil
+                continue
+            }
             if entry.head == line.head || entry.lineage.contains(line.head) {
-                waiting[record.macID] = nil
-            } else if line.lineage.contains(entry.head), record.knowsChain, consented || waiting[record.macID] != nil {
-                let writtenAt = record.writtenAt <= now ? record.writtenAt : min(waiting[record.macID]?.writtenAt ?? now, now)
-                waiting[record.macID] = LoginKeyRing.Waiting(head: entry.head, writtenAt: writtenAt)
+                kept.waiting[id] = nil
+                kept.ahead[id] = nil
+                continue
+            }
+            guard line.lineage.contains(entry.head), record.knowsChain else {
+                kept.ahead[id] = nil
+                continue
+            }
+            let since: Date
+            if record.writtenAt <= now {
+                kept.ahead[id] = nil
+                since = record.writtenAt
+            } else {
+                let seen = kept.ahead[id].flatMap { $0.writtenAt == record.writtenAt ? $0 : nil } ?? LoginKeyRing.Ahead(writtenAt: record.writtenAt, seenAt: now)
+                kept.ahead[id] = seen
+                since = min(seen.seenAt, now)
+            }
+            if consented || kept.waiting[id] != nil {
+                kept.waiting[id] = LoginKeyRing.Waiting(head: entry.head, writtenAt: since)
             }
         }
-        return waiting.filter { now.timeIntervalSince($0.value.writtenAt) <= forgottenAfter }
+        kept.waiting = kept.waiting.filter { now.timeIntervalSince($0.value.writtenAt) <= forgottenAfter }
+        return kept
     }
 
     /// Whether the write failed; a denial is thrown, since nothing else will work either.

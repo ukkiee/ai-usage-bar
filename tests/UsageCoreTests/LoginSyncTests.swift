@@ -699,6 +699,30 @@ func olderAppFile(macID: String, name: String, writtenAt: Double, head: String, 
         #expect(source.entry?.sealed == [])
     }
 
+    /// A Mac behind whose file is dated a year ahead is sealed for a month
+    /// from when this Mac first read that file, then no more while the same
+    /// file stays, pass after pass.
+    @Test func aFileDatedAheadIsSealedForAMonthFromItsFirstReadOnly() async throws {
+        source.login(refresh: "r1", daysLeft: 8)
+        try source.pressSync()
+        await source.round()
+        source.login(refresh: "r2", daysLeft: 400)
+        try source.putHolder(receiver, head: sha("r1"), writtenAt: source.machine.clock.now().addingTimeInterval(365 * 86_400))
+        source.advance(minutes: 5)
+        await source.round()
+        #expect(source.entry?.sealed.map(\.from) == [sha("r1")])
+
+        source.advance(minutes: 29 * 1440)
+        await source.round()
+        #expect(source.entry?.sealed.map(\.from) == [sha("r1")])
+
+        for pass in 1...3 {
+            source.advance(minutes: 1440 + 1)
+            await source.round()
+            #expect(source.entry?.sealed == [], "pass \(pass) after the month")
+        }
+    }
+
     // MARK: The consent
 
     /// Copies on two Macs with "iCloud Sync" alone: neither renews early or
@@ -777,6 +801,48 @@ func olderAppFile(macID: String, name: String, writtenAt: Double, head: String, 
         snapshot = await source.round()
         #expect(snapshot.loginSync?.consent?.on == false)
         #expect(source.settings(snapshot).general.loginSync.stage == .offer)
+    }
+
+    /// "Stop Syncing" pressed while a pass takes up an older "Sync" from
+    /// another Mac's file stays pressed: the pass never writes the consent it
+    /// read before the press over it.
+    @Test func stopSyncingPressedDuringAPassIsNotUndoneByAnOlderConsent() async throws {
+        receiver.login(refresh: "r1", daysLeft: 8)
+        try receiver.pressSync()
+        receiver.advance(minutes: 1)
+        let remote = LoginSyncConsentMark(on: true, at: receiver.machine.clock.now())
+        try receiver.putHolder(source, head: sha("r1"), consent: remote)
+        receiver.advance(minutes: 1)
+        let pressedAt = receiver.machine.clock.now()
+        #expect(remote.at < pressedAt)
+
+        let environment = receiver.machine.environment
+        let consentPath = LoginSyncConsent(environment: environment).path
+        let hooked = Box<Bool>()
+        let stopped = Box<Bool>()
+        let landed = DispatchSemaphore(value: 0)
+        // The press comes as the pass is about to keep the consent it read,
+        // older than the press. It may have to wait for the pass; the pass
+        // waits a while for it, then goes on.
+        receiver.machine.files.beforeWrite { path in
+            guard path == consentPath, hooked.value == nil else { return }
+            hooked.set(true)
+            Thread.detachNewThread {
+                _ = try? LoginSyncConsent(environment: environment).press(false, settings: SettingsStore(environment: environment))
+                stopped.set(true)
+                landed.signal()
+            }
+            _ = landed.wait(timeout: .now() + 1)
+        }
+
+        await receiver.round()
+        for _ in 0..<5000 where stopped.value == nil { try await Task.sleep(nanoseconds: 1_000_000) }
+
+        #expect(hooked.value == true)
+        #expect(receiver.consent == .mark(LoginSyncConsentMark(on: false, at: pressedAt)))
+        receiver.advance(minutes: 5)
+        let snapshot = await receiver.round()
+        #expect(snapshot.loginSync?.consent == LoginSyncConsentMark(on: false, at: pressedAt))
     }
 
     /// The block stays on the Mac where Sync was pressed while it is heard

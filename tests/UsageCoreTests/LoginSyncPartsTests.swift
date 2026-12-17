@@ -362,7 +362,8 @@ import Testing
     // MARK: Who a login is sealed for
 
     func waiting(_ before: [String: LoginKeyRing.Waiting], _ others: [LoginSyncRecord], fresh: Set<String>? = nil, consented: Bool = true) -> [String: LoginKeyRing.Waiting] {
-        LoginSyncKeeper.waiting(before, line: mine, others: others, fresh: fresh ?? Set(others.map(\.macID)), consented: consented, now: now)
+        LoginSyncKeeper.waiting(LoginKeyRing.Entry(identity: identity, waiting: before), line: mine, others: others, fresh: fresh ?? Set(others.map(\.macID)),
+                                consented: consented, now: now).waiting
     }
 
     @Test func aMacBehindIsSealedForUntilAFileShowsItCaughtUp() {
@@ -387,18 +388,28 @@ import Testing
     }
 
     /// A file dated a year ahead (a clock far ahead, or a made-up file) is
-    /// counted from when it was first seen, so it is forgotten a month later
-    /// like any other, even read again and again.
+    /// counted from when it was first read, so it is forgotten a month later
+    /// like any other, and stays forgotten while that same file is read again
+    /// and again. A newer file of that Mac counts from when it is read.
     @Test func aMacBehindWithAFileDatedAheadIsForgottenAMonthAfterItWasSeen() {
-        let ahead = other("1111111111111111", head: "r1", lineage: [], writtenAt: now.addingTimeInterval(365 * 86_400))
-        var found = waiting([:], [ahead])
-        #expect(found["1111111111111111"]?.writtenAt == now)
-        for day in [10.0, 20.0, 29.0] {
-            found = LoginSyncKeeper.waiting(found, line: mine, others: [ahead], fresh: [ahead.macID], consented: true, now: now.addingTimeInterval(day * 86_400))
-            #expect(found["1111111111111111"] != nil)
+        let id = "1111111111111111"
+        let ahead = other(id, head: "r1", lineage: [], writtenAt: now.addingTimeInterval(365 * 86_400))
+        func pass(_ kept: LoginKeyRing.Entry, _ record: LoginSyncRecord, day: Double) -> LoginKeyRing.Entry {
+            LoginSyncKeeper.waiting(kept, line: mine, others: [record], fresh: [record.macID], consented: true, now: now.addingTimeInterval(day * 86_400))
         }
-        found = LoginSyncKeeper.waiting(found, line: mine, others: [ahead], fresh: [ahead.macID], consented: true, now: now.addingTimeInterval(31 * 86_400))
-        #expect(found == [:])
+        var kept = pass(LoginKeyRing.Entry(identity: identity), ahead, day: 0)
+        #expect(kept.waiting[id]?.writtenAt == now)
+        for day in [10.0, 20.0, 29.0] {
+            kept = pass(kept, ahead, day: day)
+            #expect(kept.waiting[id]?.writtenAt == now, "day \(day)")
+        }
+        for day in [31.0, 31.01, 32.0, 90.0, 300.0] {
+            kept = pass(kept, ahead, day: day)
+            #expect(kept.waiting[id] == nil, "day \(day)")
+        }
+        let newer = other(id, head: "r1", lineage: [], writtenAt: now.addingTimeInterval(366 * 86_400))
+        kept = pass(kept, newer, day: 301)
+        #expect(kept.waiting[id]?.writtenAt == now.addingTimeInterval(301 * 86_400))
     }
 
     /// A renewal keeps the key of its new token before auth.json holds it; a
