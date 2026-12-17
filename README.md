@@ -210,8 +210,6 @@ The package is laid out as ports and adapters ([ADR 0007](docs/adr/0007-ports-an
 - `UsageCoreTests`: runs the core under `swift test` against a fake `Environment`. `ArchitectureGuardTests` fails when core code calls the OS directly.
 - Design records are in [`docs/adr`](docs/adr), and the words the code uses are in [GLOSSARY.md](GLOSSARY.md).
 
-`LedgerMemoryTests` and `LedgerFirstReadTests` measure the memory of the whole test process, so tests running beside them can push them over their limits. If one of them fails in a full run, run them alone: `swift test --no-parallel --filter 'LedgerMemoryTests|LedgerFirstReadTests'`. CI runs them that way.
-
 ### Releasing
 
 **A release is built and signed on the Mac that holds the private key, in one run.** CI builds no disk image: `tag-tests.yml` only runs the tests on a `v*` tag. Commit, tag and push, then run the script from a clean checkout of the tag:

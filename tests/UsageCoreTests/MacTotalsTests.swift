@@ -413,6 +413,7 @@ func today(_ row: PanelTokenRow?) -> String? {
         let path = mini.cloud.folder + "/" + air.ledgerName
         _ = await mini.refresh()
         mini.cloud.download(air.ledgerName)
+        try await mini.machine.waitUntil("the next pass waits on the clock") { mini.machine.clock.sleeperCount == 1 }
 
         mini.machine.clock.advance(by: 10)
         try await mini.machine.waitUntil("the file is read with no refresh") { mini.cloud.calls.contains("read " + path) }

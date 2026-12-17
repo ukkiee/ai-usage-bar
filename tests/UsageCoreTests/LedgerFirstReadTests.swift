@@ -8,30 +8,32 @@ import Testing
 /// memory that grows with every file read pushes the Mac into swap and the read
 /// takes minutes. And it hands only the lines a counter can use to the JSON parser.
 @Suite(.timeLimit(.minutes(1))) struct LedgerFirstReadTests {
-    let machine = FakeMachine(now: iso("2026-12-01T03:00:00Z"))
-
     /// A Claude transcript of about `megabytes`, mostly lines with no usage, as
     /// tool results are, and one counted answer.
-    func writeTranscript(_ index: Int, megabytes: Int) {
+    static func writeTranscript(_ index: Int, megabytes: Int, on machine: FakeMachine) {
         let filler = "{\"type\":\"user\",\"message\":{\"content\":\"" + String(repeating: "x", count: 4000) + "\"}}"
         var lines = Array(repeating: filler, count: megabytes * 1024 * 1024 / 4096)
         lines.append(LedgerLog.claude(id: "m\(index)", request: "r\(index)", session: "s\(index)", at: "2026-11-30T15:30:00Z", input: 1))
         machine.writeLog(lines, to: ".claude/projects/-w/\(index).jsonl")
     }
 
-    @Test func theFirstReadDoesNotKeepTheFilesItHasRead() async throws {
-        let count = 40
-        for index in 0..<count { writeTranscript(index, megabytes: 2) }
-        let files = FootprintFiles(base: machine.files)
-        var environment = machine.environment
-        environment.files = files
+    /// The footprint is the whole process's: the read runs in a process of its
+    /// own, so no test running beside it adds to the figures.
+    @Test func theFirstReadDoesNotKeepTheFilesItHasRead() async {
+        await #expect(processExitsWith: .success) {
+            let machine = FakeMachine(now: iso("2026-12-01T03:00:00Z"))
+            let count = 40
+            for index in 0..<count { LedgerFirstReadTests.writeTranscript(index, megabytes: 2, on: machine) }
+            let files = FootprintFiles(base: machine.files)
+            var environment = machine.environment
+            environment.files = files
 
-        let ledger = await TokenLedgerReader().update([.claude(machine.path(".claude"))], environment: environment)
+            let ledger = await TokenLedgerReader().update([.claude(machine.path(".claude"))], environment: environment)
 
-        #expect(ledger.usage(account: machine.path(".claude"), period: .last7Days).tokenUsage == count)
-        // 80 MB read; one file at a time holds a few. Other suites run in the
-        // same process meanwhile, hence the wide margin.
-        #expect(files.growth() < 40 * 1024 * 1024)
+            #expect(ledger.usage(account: machine.path(".claude"), period: .last7Days).tokenUsage == count)
+            // 80 MB read; one file at a time holds a few.
+            #expect(files.growth() < 40 * 1024 * 1024)
+        }
     }
 
     @Test func onlyLinesHoldingAMarkerAreHandedOn() {
