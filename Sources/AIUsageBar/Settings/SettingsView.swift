@@ -14,7 +14,7 @@ struct SettingsActions {
     /// panel's own `onUpdatePress`, set by `PanelController`.
     var pressUpdate: (PanelUpdateLine.Press) -> Void = { _ in }
     /// "Sync" (true) and "Stop Syncing" (false). False when it was not saved.
-    var setLoginSync: (Bool) -> Bool = { _ in false }
+    var setLoginSync: (Bool, Set<String>) -> Bool = { _, _ in false }
     /// The ids as listed, then the dragged rows and where they were dropped.
     var move: ([String], IndexSet, Int) -> Void = { _, _, _ in }
     var setShown: (String, Bool) -> Void = { _, _ in }
@@ -257,7 +257,7 @@ struct LoginSyncRow: View {
                     }
                 }
                 if let button = model.button {
-                    Button(button.title) { notSaved = !actions.setLoginSync(button.turnsOn) }
+                    Button(button.title) { notSaved = !actions.setLoginSync(button.turnsOn, model.targets) }
                         .controlSize(.small)
                 }
                 if notSaved { WarningText(text: SettingsLoginSync.notSavedText) }

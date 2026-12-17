@@ -1289,7 +1289,8 @@ public actor UsageEngine {
             return now >= readAt && now.timeIntervalSince(readAt) <= LoginSyncPlan.fresh
         } ?? false
         let settled = roundsSince.map { now.timeIntervalSince($0) >= LoginSyncPlan.settle } ?? false
-        return LoginSyncRound(consent: loginSync?.consent, macID: MacTotalsMac.this(environment)?.id, others: loginSync?.others ?? [],
+        return LoginSyncRound(consents: loginSync?.consents ?? [:], consentUnread: loginSync?.consentUnread ?? false, macID: MacTotalsMac.this(environment)?.id,
+                              others: loginSync?.others ?? [],
                               unread: loginSync?.unread ?? [], fresh: fresh, settled: settled)
     }
 

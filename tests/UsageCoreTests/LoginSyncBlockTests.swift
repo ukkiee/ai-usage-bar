@@ -8,9 +8,11 @@ import Testing
 @Suite struct LoginSyncBlockTests {
     static let seoul = TimeZone(identifier: "Asia/Seoul")!
     let on = LoginSyncConsentMark(on: true, at: Date(timeIntervalSince1970: 1_796_000_000))
+    static let identity = String(repeating: "c", count: 64)
 
-    func account(_ standing: LoginSyncStanding?, expiresAt: Date? = nil) -> AccountSnapshot {
+    func account(_ standing: LoginSyncStanding?, expiresAt: Date? = nil, identity: String = Self.identity) -> AccountSnapshot {
         var account = AccountSnapshot(provider: .codex, home: "/h/.codex", name: "codex", isDefault: true)
+        account.loginIdentity = identity
         account.loginSync = standing
         account.accessExpiresAt = expiresAt
         return account
@@ -39,21 +41,21 @@ import Testing
 
     @Test func onlyTheMacWhereSyncWasPressedKeepsTheBlockWhileItIsThere() {
         let shared = LoginSyncStanding.shared(macs: ["MacBook Air"], behind: 0)
-        let pressedHere = model(shared, pressed: true, state: LoginSyncState(status: .ready, consent: on)).general.loginSync
+        let pressedHere = model(shared, pressed: true, state: LoginSyncState(status: .ready, consents: [Self.identity: on])).general.loginSync
         #expect(pressedHere.stage == .on)
         #expect(pressedHere.button == .stopSyncing)
         #expect(pressedHere.lines.map(\.text) == ["동기화하고 있어요."])
         // Pressed on another Mac still there: no block here.
-        #expect(!model(shared, state: LoginSyncState(status: .ready, consent: on, pressedOn: ["MacBook Air"])).general.loginSync.isShown)
+        #expect(!model(shared, state: LoginSyncState(status: .ready, consents: [Self.identity: on], pressedOn: ["MacBook Air"])).general.loginSync.isShown)
         // That Mac gone: every Mac has the block, to stop it.
-        #expect(model(shared, state: LoginSyncState(status: .ready, consent: on)).general.loginSync.stage == .on)
+        #expect(model(shared, state: LoginSyncState(status: .ready, consents: [Self.identity: on])).general.loginSync.stage == .on)
         // Turned off anywhere: offered again.
-        #expect(model(shared, pressed: true, state: LoginSyncState(status: .ready, consent: LoginSyncConsentMark(on: false, at: .now))).general.loginSync.stage == .offer)
+        #expect(model(shared, pressed: true, state: LoginSyncState(status: .ready, consents: [Self.identity: LoginSyncConsentMark(on: false, at: .now)])).general.loginSync.stage == .offer)
     }
 
     @Test func theOnBlockNamesMacsToUpdateOrToCopyThisMacsLoginTo() {
         let peers = [LoginSyncPeer(name: "Mac mini", knowsChain: false)]
-        let state = LoginSyncState(status: .ready, consent: on, peers: peers, logins: ["/h/.codex": LoginSyncLogin(peers: peers, cannotReach: ["MacBook Air"])])
+        let state = LoginSyncState(status: .ready, consents: [Self.identity: on], peers: peers, logins: ["/h/.codex": LoginSyncLogin(peers: peers, cannotReach: ["MacBook Air"])])
         #expect(model(.shared(macs: ["Mac mini"], behind: 1), pressed: true, state: state).general.loginSync.lines.map(\.text) == [
             "동기화하고 있어요.",
             "Mac mini의 앱을 업데이트해 주세요. 그때까지 로그인을 미리 갱신하지 않아요.",
@@ -66,7 +68,7 @@ import Testing
     /// copy, are mended by copying a newer auth.json, not by signing in again:
     /// the account screen says which file goes where.
     @Test func theAccountLinesAskForAnAuthJSONCopyWhereOneMends() {
-        let state = LoginSyncState(status: .ready, consent: on, logins: ["/h/.codex": LoginSyncLogin(cannotReach: ["MacBook Air"])])
+        let state = LoginSyncState(status: .ready, consents: [Self.identity: on], logins: ["/h/.codex": LoginSyncLogin(cannotReach: ["MacBook Air"])])
         let ahead = model(.shared(macs: ["MacBook Air"], behind: 1), pressed: true, state: state).accounts.first?.loginSync
         #expect(ahead?.status == "MacBook Air에는 로그인을 넘겨줄 수 없어요. 이 Mac의 auth.json을 그 Mac에 다시 복사해 주세요.")
         #expect(ahead?.isWarning == true)
@@ -84,7 +86,7 @@ import Testing
         let personal = account(.shared(macs: ["MacBook Air"], behind: 0))
         let old = LoginSyncPeer(name: "Mac mini", knowsChain: false)
         let air = LoginSyncPeer(name: "MacBook Air")
-        let state = LoginSyncState(status: .ready, consent: on, peers: [old, air], logins: [
+        let state = LoginSyncState(status: .ready, consents: [Self.identity: on], peers: [old, air], logins: [
             work.home: LoginSyncLogin(peers: [old, air], cannotReach: ["MacBook Air"]),
             personal.home: LoginSyncLogin(peers: [air]),
         ])
@@ -101,7 +103,7 @@ import Testing
     }
 
     func row(_ standing: LoginSyncStanding, consent: Bool, expiresAt: Date? = nil) -> SettingsAccountLoginSync? {
-        model(standing, state: LoginSyncState(status: .ready, consent: consent ? on : nil), expiresAt: expiresAt).accounts.first?.loginSync
+        model(standing, state: LoginSyncState(status: .ready, consents: consent ? [Self.identity: on] : [:]), expiresAt: expiresAt).accounts.first?.loginSync
     }
 
     @Test func theAccountLinesSayHowTheLoginStands() {

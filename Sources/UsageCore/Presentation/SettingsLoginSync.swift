@@ -1,11 +1,14 @@
 import Foundation
 
 /// "Codex 로그인 사본" in the general section, under "iCloud Sync" and its Macs
-/// (ADR 0011): shown where Sync matters and only one Mac needs to act. Before
-/// Sync is on, every Mac holding a copy offers "Sync"; pressing it on one is the
-/// consent for every Mac holding the login, which follow it, and the block
-/// goes away there. The Mac it was pressed on keeps it, with a line on how it
-/// stands and "Stop Syncing"; once that Mac's file is gone, every Mac does.
+/// (ADR 0011): shown where Sync matters and only one Mac needs to act. The
+/// consent is each login's own (by Login Identity), the button one for them
+/// all. While a login another Mac holds too is not on, the block offers
+/// "Sync", which turns on every such login; pressing it on one Mac is the
+/// consent for every Mac holding those logins, which follow it, and the block
+/// goes away there. Once every such login is on, the Mac it was pressed on
+/// keeps the block, with a line on how it stands and "Stop Syncing", which
+/// turns off every login on; once that Mac's file is gone, every Mac does.
 /// The fingerprints go to iCloud Drive with "iCloud Sync" alone.
 public struct SettingsLoginSync: Equatable, Sendable {
     public static var title: String { localized("Codex 로그인 사본", en: "Codex Login Copies") }
@@ -48,6 +51,10 @@ public struct SettingsLoginSync: Equatable, Sendable {
     public var stage: Stage?
     public var lines: [Line]
     public var button: SyncButton?
+    /// The Login Identities `button` marks (`LoginSyncConsent.press`): for
+    /// "Sync", every login here another Mac holds too; for "Stop Syncing",
+    /// every login here that is on.
+    public var targets: Set<String>
 
     public var isShown: Bool { stage != nil }
 
@@ -59,32 +66,70 @@ public struct SettingsLoginSync: Equatable, Sendable {
         stage = nil
         lines = []
         button = nil
+        targets = []
         guard macTotals else { return }
-        if state?.consent?.on ?? syncOn {
+        let logins = accounts.filter { $0.provider == .codex && !$0.isCopy && !$0.isCopyUnconfirmed }
+        let on = logins.filter { Self.isOn($0, state: state, syncOn: syncOn) }
+        let shared = logins.filter(\.isSharedWithOtherMacs)
+        let off = shared.filter { !Self.isOn($0, state: state, syncOn: syncOn) }
+        if let state, !off.isEmpty {
+            // One login another Mac holds is not on: "Sync" stays, whatever
+            // the others are, and the line says which are not on.
+            stage = .offer
+            button = .sync
+            targets = Set(shared.compactMap(\.loginIdentity))
+            if on.isEmpty {
+                lines = [Line(text: Self.sameLogin(state.peers.map(\.name)), isWarning: false)]
+            } else {
+                lines = [Line(text: Self.notSyncedYet(off.map { spokenNames[$0.id] ?? $0.name }), isWarning: false)]
+                lines += Self.reachLines(state, accounts: accounts, spokenNames: spokenNames)
+            }
+        } else if state == nil ? syncOn : !on.isEmpty {
             // Pressed on another Mac that is still there: that Mac has the block.
             guard syncOn || (state?.pressedOn.isEmpty ?? true) else { return }
             stage = .on
             button = .stopSyncing
+            targets = Set(on.compactMap(\.loginIdentity))
             var isWarning = true
             lines = [Line(text: Self.passNote(state, isWarning: &isWarning), isWarning: isWarning)]
-            let outdated = state?.peers.filter { !$0.knowsChain }.map(\.name) ?? []
-            if !outdated.isEmpty { lines.append(Line(text: Self.updateApp(outdated), isWarning: true)) }
-            // Each Codex login is mended by its own auth.json: this block is
-            // for every Account, so each line names the one it speaks of.
-            for account in accounts {
-                guard let unreachable = state?.logins[account.id]?.cannotReach, !unreachable.isEmpty else { continue }
-                lines.append(Line(text: Self.copyAgainThere(unreachable, account: spokenNames[account.id] ?? account.name), isWarning: true))
-            }
+            lines += Self.reachLines(state, accounts: accounts, spokenNames: spokenNames)
         } else {
-            guard let state,
-                  accounts.contains(where: { $0.provider == .codex && !$0.isCopy && !$0.isCopyUnconfirmed && $0.isSharedWithOtherMacs }) else { return }
-            stage = .offer
-            button = .sync
-            lines = [Line(text: Self.sameLogin(state.peers.map(\.name)), isWarning: false)]
+            return
         }
         if state?.writeFailed == true {
             lines.append(Line(text: localized("이 Mac 기록을 올리지 못했어요.", en: "Couldn't upload this Mac's record."), isWarning: true))
         }
+    }
+
+    /// Sync is on for `account`'s login (`LoginSyncState.consents`); before the
+    /// first pass, as pressed here.
+    static func isOn(_ account: AccountSnapshot, state: LoginSyncState?, syncOn: Bool) -> Bool {
+        guard let state else { return syncOn }
+        return account.loginIdentity.flatMap { state.consents[$0]?.on } ?? false
+    }
+
+    /// The Macs to update and to copy a login to, for every login on.
+    private static func reachLines(_ state: LoginSyncState?, accounts: [AccountSnapshot], spokenNames: [String: String]) -> [Line] {
+        var lines: [Line] = []
+        let outdated = state?.peers.filter { !$0.knowsChain }.map(\.name) ?? []
+        if !outdated.isEmpty { lines.append(Line(text: Self.updateApp(outdated), isWarning: true)) }
+        // Each Codex login is mended by its own auth.json: this block is
+        // for every Account, so each line names the one it speaks of.
+        for account in accounts {
+            guard let unreachable = state?.logins[account.id]?.cannotReach, !unreachable.isEmpty else { continue }
+            lines.append(Line(text: Self.copyAgainThere(unreachable, account: spokenNames[account.id] ?? account.name), isWarning: true))
+        }
+        return lines
+    }
+
+    /// Some logins are on and `accounts`, which other Macs hold too, are not.
+    static func notSyncedYet(_ accounts: [String]) -> String {
+        let names = accounts.joined(separator: ", ")
+        return localized(
+            "\(names) 계정은 아직 동기화하지 않아요. 동기화하면 로그인이 끊기지 않아요.",
+            en: accounts.count == 1 ? "\(names) isn't synced yet. Sync to keep its login from ending."
+                : "\(names) aren't synced yet. Sync to keep their logins from ending."
+        )
     }
 
     /// One Mac is named; several are counted, as on an Account's screen.

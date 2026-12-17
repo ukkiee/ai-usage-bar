@@ -622,7 +622,7 @@ public struct SettingsModel: Equatable, Sendable {
             // A local copy is never renewed nor shared. Without Sync on, the
             // section is there only for a login another Mac holds too: one
             // alone there has nothing to warn of.
-            let synced = snapshot.loginSync?.consent?.on ?? settings.loginSyncOnHere
+            let synced = SettingsLoginSync.isOn(account, state: snapshot.loginSync, syncOn: settings.loginSyncOnHere)
             if settings.loginSyncAtWork, account.provider == .codex, !account.isCopy, !account.isCopyUnconfirmed,
                synced || account.isSharedWithOtherMacs {
                 let login = snapshot.loginSync?.logins[account.id]

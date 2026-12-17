@@ -114,10 +114,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// "Sync" and "Stop Syncing" of "Codex 로그인 사본" (ADR 0011); the engine
     /// takes the change up at once. False when the setting was not saved.
-    private func setLoginSync(_ on: Bool) -> Bool {
+    private func setLoginSync(_ on: Bool, identities: Set<String>) -> Bool {
         guard let environment, let settings, let engine else { return false }
         do {
-            state.settings = try LoginSyncConsent(environment: environment).press(on, settings: settings)
+            state.settings = try LoginSyncConsent(environment: environment).press(on, identities: identities, settings: settings)
             Task { _ = await engine.settingsChanged() }
             return true
         } catch {
@@ -231,7 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             setMacTotals: { [weak self] on in self?.changeSettings { $0.macTotals = on } },
             checkUpdatesNow: { [weak self] in self?.updates?.checkNow() },
-            setLoginSync: { [weak self] on in self?.setLoginSync(on) == true },
+            setLoginSync: { [weak self] on, identities in self?.setLoginSync(on, identities: identities) == true },
             move: { [weak self] ids, source, destination in
                 self?.changeSettings { $0.moveAccounts(ids, fromOffsets: source, toOffset: destination) }
             },

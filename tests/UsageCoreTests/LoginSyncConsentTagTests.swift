@@ -145,15 +145,22 @@ import Testing
         await ahead.round()
         var file = try #require(ahead.rawFile)
         var logins = try #require(file["logins"] as? [[String: Any]])
+        var consents = try #require(file["syncConsents"] as? [String: [String: Any]])
+        var mark = try #require(consents[SyncMac.identity])
         switch tamper {
-        case .value: file["syncOn"] = false
-        case .time: file["syncAt"] = (file["syncAt"] as! Double) + 1
+        case .value: mark["on"] = false
+        case .time: mark["at"] = (mark["at"] as! Double) + 1
         case .identity:
-            // The tags moved to a login of another account, held here too.
-            logins[0]["identity"] = LoginIdentity.codex(idToken: SyncMac.idToken(user: "user-2"))!
+            // The tags and the consent moved to a login of another account, held here too.
+            let other = LoginIdentity.codex(idToken: SyncMac.idToken(user: "user-2"))!
+            logins[0]["identity"] = other
+            consents[SyncMac.identity] = nil
+            consents[other] = mark
             behind.login(refresh: "r1", daysLeft: 8, user: "user-2")
         case .untagged: logins[0]["syncTags"] = nil
         }
+        if tamper != .identity { consents[SyncMac.identity] = mark }
+        file["syncConsents"] = consents
         file["logins"] = logins
         behind.putRaw(String(decoding: try JSONSerialization.data(withJSONObject: file), as: UTF8.self), macID: ahead.macID)
 

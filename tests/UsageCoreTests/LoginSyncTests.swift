@@ -57,18 +57,27 @@ final class SyncMac: @unchecked Sendable {
     /// "Sync" pressed here, as the button does.
     func pressSync() throws {
         try iCloudSync()
-        _ = try LoginSyncConsent(environment: machine.environment).press(true, settings: SettingsStore(environment: machine.environment))
+        _ = try LoginSyncConsent(environment: machine.environment).press(true, identities: [SyncMac.identity], settings: SettingsStore(environment: machine.environment))
     }
 
     /// "Stop Syncing", taken up at once.
     @discardableResult
     func stopSync() async throws -> Snapshot {
-        _ = try LoginSyncConsent(environment: machine.environment).press(false, settings: SettingsStore(environment: machine.environment))
+        _ = try LoginSyncConsent(environment: machine.environment).press(false, identities: [SyncMac.identity], settings: SettingsStore(environment: machine.environment))
         _ = await engine.settingsChanged()
         return await engine.waitForLoginSync()
     }
 
-    var consent: LoginSyncConsent.Loaded { LoginSyncConsent(environment: machine.environment).load() }
+    /// The consent kept here for `SyncMac.identity`'s login.
+    enum KeptConsent: Equatable { case none, mark(LoginSyncConsentMark), unreadable }
+
+    var consent: KeptConsent {
+        switch LoginSyncConsent(environment: machine.environment).load() {
+        case .none: .none
+        case .unreadable: .unreadable
+        case .kept(let kept): kept.logins[Self.identity].map { .mark($0) } ?? .none
+        }
+    }
 
     /// The token endpoint answers with a new login, refresh token `refresh`.
     func answerRefresh(_ refresh: String) {
@@ -118,6 +127,19 @@ final class SyncMac: @unchecked Sendable {
                       version: "", homeDirectory: machine.home, now: machine.clock.now())
     }
 
+    /// "Sync" or "Stop Syncing" as the block of `snapshot` offers it, for the
+    /// logins it names (`SettingsLoginSync.targets`).
+    func pressButton(_ snapshot: Snapshot, expecting button: SettingsLoginSync.SyncButton) throws {
+        let block = settings(snapshot).general.loginSync
+        #expect(block.button == button)
+        _ = try LoginSyncConsent(environment: machine.environment).press(button.turnsOn, identities: block.targets, settings: SettingsStore(environment: machine.environment))
+    }
+
+    /// The consent of `SyncMac.identity` in this Mac's file, as JSON.
+    var rawConsent: [String: Any]? {
+        (rawFile?["syncConsents"] as? [String: [String: Any]])?[Self.identity]
+    }
+
     /// This Mac's file as JSON, to see which keys it holds at all.
     var rawFile: [String: Any]? {
         machine.cloud.file(atPath: syncFile).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
@@ -130,7 +152,8 @@ final class SyncMac: @unchecked Sendable {
     /// its consent tagged as a Mac holding `tokens` tags it.
     func putHolder(_ other: SyncMac, head: String, lineage: [String] = [], writtenAt: Date? = nil, consent: LoginSyncConsentMark? = nil, tokens: [String] = []) throws {
         try put(LoginSyncRecord(
-            macID: other.macID, macName: "노트북", writtenAt: writtenAt ?? machine.clock.now(), loginChain: LoginSyncRecord.chain, consent: consent,
+            macID: other.macID, macName: "노트북", writtenAt: writtenAt ?? machine.clock.now(), loginChain: LoginSyncRecord.chain,
+            consents: consent.map { [Self.identity: $0] } ?? [:],
             logins: [LoginSyncEntry(identity: Self.identity, receives: true, head: head, lineage: lineage, accessExpiresAt: nil)]
         ).tagged(with: tokens))
     }
@@ -139,17 +162,39 @@ final class SyncMac: @unchecked Sendable {
 func sha(_ text: String) -> String { LoginCopies.fingerprint(text) }
 
 extension LoginSyncRecord {
-    /// This file's consent tagged in every login with the key of each of
-    /// `tokens`, as a Mac that held those tokens tags it.
+    /// This file's consent of each login's Login Identity tagged in that login
+    /// with the key of each of `tokens`, as a Mac that held those tokens tags it.
     func tagged(with tokens: [String]) -> LoginSyncRecord {
         var record = self
         for index in record.logins.indices {
             let identity = record.logins[index].identity
             let keys = Dictionary(uniqueKeysWithValues: tokens.map { (sha($0), LoginTokenKey(refreshToken: $0, identity: identity)) })
-            record.logins[index].consentTags = LoginSyncConsentTag.tags(consent, identity: identity, keys: keys)
+            record.logins[index].consentTags = LoginSyncConsentTag.tags(consents[identity], identity: identity, keys: keys)
         }
         return record
     }
+
+    /// A file whose every login's Login Identity has `consent`, "pressed" when
+    /// `pressed` and on: the one-login files most tests need.
+    init(macID: String, macName: String, writtenAt: Date, loginChain: Int?, consent: LoginSyncConsentMark?, pressed: Bool = false, logins: [LoginSyncEntry]) {
+        self.init(macID: macID, macName: macName, writtenAt: writtenAt, loginChain: loginChain, logins: logins)
+        self.consent = consent
+        self.pressed = pressed && consent?.on == true ? Set(logins.map(\.identity)) : []
+    }
+
+    /// The consent of the first login's Login Identity; set, of every login's.
+    var consent: LoginSyncConsentMark? {
+        get { logins.first.flatMap { consents[$0.identity] } }
+        set {
+            consents = newValue.map { mark in Dictionary(logins.map { ($0.identity, mark) }, uniquingKeysWith: { first, _ in first }) } ?? [:]
+            pressed = pressed.filter { consents[$0]?.on == true }
+        }
+    }
+}
+
+extension LoginSyncState {
+    /// The consent of `SyncMac.identity`'s login.
+    var consent: LoginSyncConsentMark? { consents[SyncMac.identity] }
 }
 
 /// A file as an app before token keys (0.7.0 to 0.9.x) writes it: a key check
@@ -564,7 +609,7 @@ func olderAppFile(macID: String, name: String, writtenAt: Double, head: String, 
         receiver.login(refresh: "r-codex", daysLeft: 10)
         var account = AccountSnapshot(provider: .codex, home: receiver.home, name: "codex", isDefault: true)
         account.loginIdentity = SyncMac.identity
-        let round = LoginSyncRound(consent: sealed.consent, macID: receiver.macID, others: [sealed], fresh: true, settled: true)
+        let round = LoginSyncRound(consents: sealed.consents, macID: receiver.macID, others: [sealed], fresh: true, settled: true)
         let prepared = round.prepare(account, auth: read, mayWrite: true, environment: receiver.machine.environment)
 
         #expect(receiver.storedRefresh == "r-codex")
@@ -690,6 +735,9 @@ func olderAppFile(macID: String, name: String, writtenAt: Double, head: String, 
         try syncedCopies(daysLeft: 8)
         let work = source.machine.path(".codex-work")
         for mac in [source, receiver] { mac.login(refresh: "w1", daysLeft: 8, user: "user-2", folder: ".codex-work") }
+        await rounds(2)
+        // The work login came after "Sync": the block offers it again, for both.
+        try source.pressButton(await source.round(), expecting: .sync)
         await rounds(2)
         try FileManager.default.removeItem(atPath: source.ringPath)
         source.login(refresh: "r2", daysLeft: 10)
@@ -888,7 +936,7 @@ func olderAppFile(macID: String, name: String, writtenAt: Double, head: String, 
             guard path == consentPath, hooked.value == nil else { return }
             hooked.set(true)
             Thread.detachNewThread {
-                _ = try? LoginSyncConsent(environment: environment).press(false, settings: SettingsStore(environment: environment))
+                _ = try? LoginSyncConsent(environment: environment).press(false, identities: [SyncMac.identity], settings: SettingsStore(environment: environment))
                 stopped.set(true)
                 landed.signal()
             }
@@ -926,7 +974,7 @@ func olderAppFile(macID: String, name: String, writtenAt: Double, head: String, 
         receiver.login(refresh: "r1", daysLeft: 8)
         try receiver.iCloudSync()
         let ahead = receiver.machine.clock.now().addingTimeInterval(30 * 86_400)
-        receiver.machine.writeJSON(["on": true, "at": ahead.timeIntervalSince1970], to: LoginSyncConsent(environment: receiver.machine.environment).path)
+        receiver.machine.writeJSON(["logins": [SyncMac.identity: ["on": true, "at": ahead.timeIntervalSince1970]]], to: LoginSyncConsent(environment: receiver.machine.environment).path)
         #expect(receiver.consent == .mark(LoginSyncConsentMark(on: true, at: ahead)))
 
         var snapshot = await receiver.round()
@@ -986,7 +1034,7 @@ func olderAppFile(macID: String, name: String, writtenAt: Double, head: String, 
 
         source.advance(minutes: 1)
         try await source.stopSync()
-        #expect(source.rawFile?["syncOn"] as? Bool == false)
+        #expect(source.rawConsent?["on"] as? Bool == false)
         #expect(source.entry?.sealed.isEmpty == false)
 
         await rounds(3) { receiver.storedRefresh == "r2" }
@@ -1043,7 +1091,7 @@ func olderAppFile(macID: String, name: String, writtenAt: Double, head: String, 
 
         #expect(!FileManager.default.fileExists(atPath: old))
         #expect(snapshot.loginSync?.consent?.on == true)
-        #expect(source.record?.pressed == true)
+        #expect(source.record?.pressed == [SyncMac.identity])
     }
 
     /// Seen once on another Mac, a login is never signed out from here, even
@@ -1108,7 +1156,7 @@ func olderAppFile(macID: String, name: String, writtenAt: Double, head: String, 
         receiver.machine.files.refuseWrites(to: store.path)
         receiver.advance(minutes: 1)
 
-        #expect(throws: (any Error).self) { try LoginSyncConsent(environment: receiver.machine.environment).press(false, settings: store) }
+        #expect(throws: (any Error).self) { try LoginSyncConsent(environment: receiver.machine.environment).press(false, identities: [SyncMac.identity], settings: store) }
 
         #expect(receiver.consent == kept)
         receiver.advance(minutes: 5)
@@ -1126,7 +1174,7 @@ func olderAppFile(macID: String, name: String, writtenAt: Double, head: String, 
         receiver.machine.files.refuseWrites(to: store.path)
         receiver.machine.files.refuseRemovals()
 
-        let settings = try LoginSyncConsent(environment: receiver.machine.environment).press(true, settings: store)
+        let settings = try LoginSyncConsent(environment: receiver.machine.environment).press(true, identities: [SyncMac.identity], settings: store)
 
         #expect(settings.codexLoginSync == false)
         guard case .mark(let mark) = receiver.consent else {

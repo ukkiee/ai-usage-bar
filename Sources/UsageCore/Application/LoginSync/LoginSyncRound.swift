@@ -4,10 +4,14 @@ import Foundation
 /// on the engine before the Accounts are read: the other Macs' files as last
 /// read, and whether an early renewal is safe now.
 struct LoginSyncRound: Sendable {
-    /// The consent to Sync, the latest this Mac has seen; nil when none ever
-    /// was, and then nothing is taken. Off, a login sealed for this Mac before
-    /// it was taken back is still taken, and nothing is renewed early.
-    var consent: LoginSyncConsentMark?
+    /// The consent to Sync of each Login Identity, the latest this Mac has
+    /// seen (`LoginSyncState.consents`). Each login goes by its own: with none,
+    /// nothing is taken; off, a login sealed for this Mac before it was taken
+    /// back is still taken, and nothing is renewed early.
+    var consents: [String: LoginSyncConsentMark]
+    /// The consent kept here did not read (`LoginSyncState.consentUnread`): a
+    /// Login Identity missing from `consents` is then not "never".
+    var consentUnread = false
     /// This Mac's id; nil when the hardware UUID could not be read, and then
     /// no pass is fresh either.
     var macID: String?
@@ -36,17 +40,26 @@ struct LoginSyncRound: Sendable {
     /// be renewed is decided. A local copy takes no part: it is never renewed
     /// and never replaced. `mayWrite` false: nothing is written (a run that renews no logins).
     func prepare(_ account: AccountSnapshot, auth: CodexAuth, mayWrite: Bool, environment: Environment) -> Prepared {
-        let unknown = Prepared(auth: auth, standing: nil, margin: CodexTokenRefresh.margin)
-        guard !account.isCopy, !account.isCopyUnconfirmed else { return unknown }
-        guard let refresh = auth.refreshToken, !refresh.isEmpty,
-              let identity = account.loginIdentity,
-              let line = LoginLineage(environment: environment).observe(home: account.home, identity: identity, head: LoginCopies.fingerprint(refresh)) else { return unknown }
-        let ring = LoginKeyRing(environment: environment)
+        // Neither a copy nor a login without a refresh token is ever renewed
+        // (`CodexTokenRefresh.resolve`).
+        let untouched = Prepared(auth: auth, standing: nil, margin: CodexTokenRefresh.margin)
+        guard !account.isCopy, let refresh = auth.refreshToken, !refresh.isEmpty else { return untouched }
         let home = account.home
+        let lineage = LoginLineage(environment: environment)
+        let head = LoginCopies.fingerprint(refresh)
+        // A login not known to be no copy is never observed: its head would go
+        // into a lineage that may be another folder's.
+        guard !account.isCopyUnconfirmed, let identity = account.loginIdentity,
+              let line = lineage.observe(home: home, identity: identity, head: head) else {
+            let margin = LoginSyncPlan.blindMargin(identity: account.loginIdentity, head: head, among: others, wasShared: lineage.wasShared(home: home))
+            return Prepared(auth: auth, standing: nil, margin: margin)
+        }
+        let ring = LoginKeyRing(environment: environment)
         var keyKept = Self.keep(ring, home: home, identity: identity, head: line.head, token: refresh, environment: environment)
         var auth = auth
         var survey = LoginSyncPlan.survey(of: line, among: others)
-        if mayWrite, consent != nil, let taken = take(survey, into: home, replacing: refresh, line: line, environment: environment) {
+        let mark = consents[identity]
+        if mayWrite, mark != nil, let taken = take(survey, into: home, replacing: refresh, line: line, environment: environment) {
             auth = taken
             if let newRefresh = taken.refreshToken, !newRefresh.isEmpty,
                let moved = LoginLineage(environment: environment).observe(home: home, identity: identity, head: LoginCopies.fingerprint(newRefresh)) {
@@ -64,13 +77,14 @@ struct LoginSyncRound: Sendable {
         case .behind, .split, .rewound: return Prepared(auth: auth, standing: standing, margin: nil, keepKey: keepKey)
         case .alone, .shared: break
         }
+        let wasShared = lineage.wasShared(home: home)
         guard fresh, let macID else {
-            let wasShared = LoginLineage(environment: environment).wasShared(home: home)
             return Prepared(auth: auth, standing: standing, margin: LoginSyncPlan.unsureMargin(survey, macID: macID, wasShared: wasShared), keepKey: keepKey)
         }
         let now = environment.clock.now()
         let expiresIn = CodexTokenRefresh.expiry(of: auth.accessToken).map { $0.timeIntervalSince(now) }
-        let early = LoginSyncPlan.Early(consented: consent?.on == true, keyKept: keyKept, settled: settled, unread: unread, now: now)
+        let early = LoginSyncPlan.Early(consent: LoginSyncPlan.Consent(mark, unread: consentUnread), keyKept: keyKept, settled: settled, unread: unread,
+                                        wasShared: wasShared, now: now)
         return Prepared(auth: auth, standing: standing, margin: LoginSyncPlan.refreshMargin(survey, macID: macID, early: early, expiresIn: expiresIn), keepKey: keepKey)
     }
 

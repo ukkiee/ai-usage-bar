@@ -147,8 +147,9 @@ extension LoginKeyRing.Entry {
 }
 
 /// `codex-login-sync-consent.json` in the app's state folder: the latest
-/// consent to Sync this Mac has seen (`LoginSyncConsentMark`), given here or
-/// read in another Mac's file, so it holds after the Mac it was given on is gone.
+/// consent to Sync this Mac has seen for each Login Identity
+/// (`LoginSyncConsentMark`), given here or read in another Mac's file, so it
+/// holds after the Mac it was given on is gone.
 public struct LoginSyncConsent: Sendable {
     let environment: Environment
 
@@ -158,81 +159,127 @@ public struct LoginSyncConsent: Sendable {
 
     var path: String { environment.stateDirectory + "/codex-login-sync-consent.json" }
 
+    /// What the file holds.
+    public struct Kept: Codable, Equatable, Sendable {
+        /// By Login Identity.
+        public var logins: [String: LoginSyncConsentMark]
+        /// "Sync" was on with a pasted key before ADR 0011 and has not been
+        /// pressed since: a login this Mac holds with no mark of its own
+        /// counts as on, here alone (`LoginSyncConsentMark.inherited`).
+        public var inherited: Bool
+
+        public init(logins: [String: LoginSyncConsentMark] = [:], inherited: Bool = false) {
+            self.logins = logins
+            self.inherited = inherited
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            logins = try container.decode([String: LoginSyncConsentMark].self, forKey: .logins)
+            inherited = try container.decodeIfPresent(Bool.self, forKey: .inherited) ?? false
+        }
+    }
+
     public enum Loaded: Equatable, Sendable {
         case none
-        case mark(LoginSyncConsentMark)
-        /// There, but does not read: taken as off, never as on.
+        case kept(Kept)
+        /// There, but does not read: never taken as on, nor as off by early
+        /// renewal (`LoginSyncPlan.Consent.unknown`).
         case unreadable
     }
 
     public func load() -> Loaded {
         guard environment.files.mayExist(atPath: path) else { return .none }
         guard let data = try? environment.files.contents(atPath: path),
-              let mark = try? Self.decoder.decode(LoginSyncConsentMark.self, from: data) else { return .unreadable }
-        return .mark(mark)
+              let kept = try? Self.decoder.decode(Kept.self, from: data) else { return .unreadable }
+        return .kept(kept)
     }
 
-    private func save(_ mark: LoginSyncConsentMark) throws {
+    private func save(_ kept: Kept) throws {
         try environment.files.createDirectory(atPath: environment.stateDirectory)
-        try environment.files.writeAtomically(try Self.encoder.encode(mark), toPath: path)
+        try environment.files.writeAtomically(try Self.encoder.encode(kept), toPath: path)
     }
 
-    /// The latest of the consent kept here and `seen` in other Macs' files,
-    /// kept here when it is newer. `seen` holds only marks this Mac checked
-    /// (`LoginSyncRecord.checked`), so what is kept here was pressed here or
-    /// checked here. Read, compared and written under the lock
-    /// `press` takes, so a consent read before a press can never be written
-    /// over it. With none kept, a Mac where "Sync" was pressed before ADR 0011
-    /// consented then (`LoginSyncConsentMark.inherited`). A mark ahead of
-    /// this Mac's clock (`LoginSyncConsentMark.isAhead`) is never taken, and
-    /// one kept here is dropped as if none were kept, so it does not come back
-    /// once the clock reaches it.
-    func merge(_ seen: [LoginSyncConsentMark?], pressed: Bool) -> LoginSyncConsentMark? {
+    /// For each Login Identity, the latest of the consent kept here and
+    /// `seen` in other Macs' files, kept here when it is newer. `seen` holds
+    /// only marks this Mac checked (`LoginSyncRecord.checked`), each for its
+    /// own Login Identity, so what is kept here was pressed here or checked
+    /// here. Read, compared and written under the lock `press` takes, so a
+    /// consent read before a press can never be written over it.
+    ///
+    /// With no file kept, a Mac where "Sync" was pressed before ADR 0011
+    /// (`pressed`) consented then for every login it holds (`held`, by Login
+    /// Identity): each with no mark of its own gets `LoginSyncConsentMark.inherited`,
+    /// and the file once written says so until the next press. A mark ahead
+    /// of this Mac's clock (`LoginSyncConsentMark.isAhead`) is never taken,
+    /// and one kept here is dropped as if none were kept, so it does not come
+    /// back once the clock reaches it.
+    ///
+    /// A file there that does not read is left as it is: `unread`, and a Login
+    /// Identity with no mark seen may be on all the same. Written over with
+    /// the marks seen, it would say every other one was never given.
+    func merge(_ seen: [[String: LoginSyncConsentMark]], held: Set<String>, pressed: Bool) -> (marks: [String: LoginSyncConsentMark], unread: Bool) {
         let now = environment.clock.now()
         return LoginKeyRing.lock.withLock {
-            let local: LoginSyncConsentMark?
+            let loaded = load()
+            var kept = Kept()
             var dropped = false
-            switch load() {
-            case .mark(let mark) where !mark.isAhead(of: now): local = mark
-            case .mark:
-                dropped = true
-                local = pressed ? .inherited : nil
-            case .none: local = pressed ? .inherited : nil
-            case .unreadable: local = nil
+            switch loaded {
+            case .kept(let read):
+                kept = Kept(logins: read.logins.filter { !$0.value.isAhead(of: now) }, inherited: read.inherited)
+                dropped = kept.logins.count != read.logins.count
+            case .none: kept.inherited = pressed
+            case .unreadable: break
             }
-            let latest = LoginSyncConsentMark.latest([local] + seen, now: now)
+            var local = kept.logins
+            if kept.inherited {
+                for identity in held where local[identity] == nil { local[identity] = .inherited }
+            }
+            var latest: [String: LoginSyncConsentMark] = [:]
+            for identity in Set(local.keys).union(seen.flatMap(\.keys)) {
+                latest[identity] = LoginSyncConsentMark.latest([local[identity]] + seen.map { $0[identity] }, now: now)
+            }
+            let next = Kept(logins: latest.filter { $0.value != .inherited }, inherited: kept.inherited)
             do {
-                if let latest, latest != local || dropped {
-                    try save(latest)
-                } else if latest == nil, dropped {
-                    try environment.files.removeFile(atPath: path)
+                switch loaded {
+                case .kept where next.logins != kept.logins || dropped: try save(next)
+                case .none where !next.logins.isEmpty: try save(next)
+                case .kept, .none, .unreadable: break
                 }
             } catch {
                 environment.log.log("login sync: could not keep the consent (\(error))")
             }
-            return latest
+            return (latest, loaded == .unreadable)
         }
     }
 
-    /// "Sync" (`on`) or "Stop Syncing" on this Mac: the consent, now or just
-    /// after the one kept here (`LoginSyncConsentMark.press`), and
-    /// `AppSettings.codexLoginSync`, which says where it was pressed. Returned:
-    /// the consent stands, and the caller has the engine take it up
-    /// (`UsageEngine.settingsChanged`). Thrown: nothing changed, the engine has
-    /// nothing to take up. A consent file that is there but cannot be read is
-    /// left as it is, since it could not be put back.
+    /// "Sync" (`on`) or "Stop Syncing" on this Mac, for the logins of
+    /// `identities` (`SettingsLoginSync.targets`); "Stop Syncing" also for
+    /// every Login Identity kept here as on. Each consent is dated now or just
+    /// after the one kept here (`LoginSyncConsentMark.press`); a consent
+    /// inherited from before ADR 0011 ends with any press. Also sets
+    /// `AppSettings.codexLoginSync`, which says where it was pressed.
+    /// Returned: the consent stands, and the caller has the engine take it up
+    /// (`UsageEngine.settingsChanged`). Thrown: nothing changed, the engine
+    /// has nothing to take up. A consent file that is there but cannot be
+    /// read is written over: the press says what every login it names is.
     ///
     /// The consent is what a pass applies, so both are written under the lock
     /// `merge` takes: no pass reads a consent that is then put back. When the
     /// setting cannot be saved the consent file is put back as it was; when
     /// that fails too the consent stands and is returned, with the setting as
     /// it was, so what the screen says is what the passes apply.
-    public func press(_ on: Bool, settings: SettingsStore) throws -> AppSettings {
+    public func press(_ on: Bool, identities: Set<String>, settings: SettingsStore) throws -> AppSettings {
         let now = environment.clock.now()
         return try LoginKeyRing.lock.withLock {
             let before: Data? = environment.files.mayExist(atPath: path) ? try environment.files.contents(atPath: path) : nil
-            let kept = before.flatMap { try? Self.decoder.decode(LoginSyncConsentMark.self, from: $0) }
-            try save(LoginSyncConsentMark.press(on, now: now, after: kept))
+            var logins = before.flatMap { try? Self.decoder.decode(Kept.self, from: $0) }?.logins ?? [:]
+            var pressed = identities
+            if !on { pressed.formUnion(logins.filter { $0.value.on }.keys) }
+            for identity in pressed {
+                logins[identity] = LoginSyncConsentMark.press(on, now: now, after: logins[identity])
+            }
+            try save(Kept(logins: logins))
             do {
                 return try settings.update { $0.codexLoginSync = on }
             } catch {
@@ -254,6 +301,7 @@ public struct LoginSyncConsent: Sendable {
     private static var encoder: JSONEncoder {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .secondsSince1970
+        encoder.outputFormatting = [.sortedKeys]
         return encoder
     }
 

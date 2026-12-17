@@ -480,6 +480,7 @@ extension Fixed {
         accounts.append(backup)
         for index in accounts.indices where accounts[index].provider == .codex && !accounts[index].isCopy {
             accounts[index].loginSync = standing
+            accounts[index].loginIdentity = Fixed.codexIdentity
             accounts[index].accessExpiresAt = Fixed.now.addingTimeInterval(3 * 86_400)
         }
         var snapshot = snapshot(accounts)
@@ -493,12 +494,16 @@ extension Fixed {
                              timeZone: Fixed.timeZone)
     }
 
+    /// The Login Identity of the Codex logins in `settings`.
+    static let codexIdentity = String(repeating: "c", count: 64)
+
     /// The settings screen with "iCloud Sync" on and the Codex logins standing
     /// as `standing` says; `pressed`: "Sync" pressed on this Mac, `consentOn`:
     /// Sync on, here or from `pressedOn`.
     static func loginSyncSettings(standing: LoginSyncStanding = .shared(macs: ["MacBook Air"], behind: 0), pressed: Bool = false, consentOn: Bool = false,
                                   peers: [LoginSyncPeer] = [], pressedOn: [String] = [], cannotReach: [String] = []) -> SettingsModel {
-        var state = LoginSyncState(status: .ready, consent: consentOn ? LoginSyncConsentMark(on: true, at: Fixed.now) : nil, peers: peers, pressedOn: pressedOn)
+        var state = LoginSyncState(status: .ready, consents: consentOn ? [Fixed.codexIdentity: LoginSyncConsentMark(on: true, at: Fixed.now)] : [:], peers: peers,
+                                   pressedOn: pressedOn)
         // The Macs out of reach are on the first Codex login with a Login Sync section only.
         if !cannotReach.isEmpty, let first = settings(macTotals: macTotalsState, loginSync: state, standing: standing, syncOn: pressed).accounts.first(where: { $0.loginSync != nil }) {
             state.logins[first.id] = LoginSyncLogin(peers: peers, cannotReach: cannotReach)

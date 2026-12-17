@@ -3,9 +3,10 @@ import Foundation
 
 /// One Mac's Login Sync file in iCloud Drive, `AI Usage Bar/codex-logins/<mac id>.json`,
 /// written by that Mac alone (ADR 0006, ADR 0011). It names the Codex logins the
-/// Mac holds by refresh-token fingerprints, the consent to Sync as this Mac
-/// last knew it, and, only while another Mac is behind on a login, that login
-/// sealed with the key of the token the Mac behind holds.
+/// Mac holds by refresh-token fingerprints, the consent to Sync of each of
+/// their Login Identities as this Mac last knew it, and, only while another
+/// Mac is behind on a login, that login sealed with the key of the token the
+/// Mac behind holds.
 struct LoginSyncRecord: Equatable, Sendable {
     static let format = 1
     /// The `loginChain` this app writes: it seals with token keys.
@@ -17,39 +18,43 @@ struct LoginSyncRecord: Equatable, Sendable {
     /// The token-keyed Login Sync this Mac knows; nil for an app from before
     /// ADR 0011, which can neither open a login sealed this way nor hand one over.
     var loginChain: Int?
-    /// The consent to Sync as this Mac last knew it; nil when it never knew one.
-    /// It stands for another Mac only with a tag that Mac can check
-    /// (`LoginSyncConsentTag`, `checked(by:)`).
-    var consent: LoginSyncConsentMark?
-    /// "Sync" was pressed on this Mac and is on.
-    var pressed: Bool = false
+    /// The consent to Sync of each Login Identity as this Mac last knew it, by
+    /// Login Identity; one missing was never known here. Each stands for
+    /// another Mac only for its own Login Identity, with a tag that Mac can
+    /// check (`LoginSyncConsentTag`, `checked(by:)`).
+    var consents: [String: LoginSyncConsentMark] = [:]
+    /// The Login Identities for which "Sync" was pressed on this Mac and is on.
+    var pressed: Set<String> = []
     var logins: [LoginSyncEntry]
 
     var knowsChain: Bool { (loginChain ?? 0) >= Self.chain }
 
-    /// This file as a Mac holding `heads` now takes it: its consent stands
-    /// only when a login in it carries a tag of that consent for one of
-    /// `heads` that the key of that head checks. A Mac behind on a login can
-    /// check what a Mac ahead pressed, from the key of the token both held;
-    /// a tag made with a token every Mac has moved past is checked by none.
-    /// Without a consent that stands, "pressed" does not stand either.
+    /// This file as a Mac holding `heads` now takes it: the consent of a Login
+    /// Identity stands only when a login of that Login Identity in it carries
+    /// a tag of that consent for a head of that same Login Identity that the
+    /// key of that head checks. So a tag checked for one login never lets the
+    /// consent of another stand. A Mac behind on a login can check what a Mac
+    /// ahead pressed, from the key of the token both held; a tag made with a
+    /// token every Mac has moved past is checked by none. Without a consent
+    /// that stands, "pressed" does not stand either.
     func checked(by heads: [LoginSyncConsentTag.Head]) -> LoginSyncRecord {
         var record = self
-        if let mark = consent, !heads.contains(where: { head in
-            logins.contains { entry in
-                entry.identity == head.identity
-                    && entry.consentTags[head.head].map { LoginSyncConsentTag.isValid($0, for: mark, identity: head.identity, key: head.key) } == true
+        record.consents = consents.filter { identity, mark in
+            heads.contains { head in
+                head.identity == identity && logins.contains { entry in
+                    entry.identity == identity
+                        && entry.consentTags[head.head].map { LoginSyncConsentTag.isValid($0, for: mark, identity: identity, key: head.key) } == true
+                }
             }
-        }) {
-            record.consent = nil
         }
-        record.pressed = record.pressed && record.consent?.on == true
+        record.pressed = pressed.filter { record.consents[$0]?.on == true }
         return record
     }
 }
 
-/// The consent to Sync, with when it was given or taken back. Every Mac keeps
-/// the latest it has seen, its own or in another Mac's file: the latest wins,
+/// The consent to Sync one Login Identity, with when it was given or taken
+/// back. Every Mac keeps, for each Login Identity, the latest it has seen,
+/// its own or in another Mac's file: the latest wins,
 /// so it outlives the Mac it was given on, and taking it back on any Mac
 /// reaches them all.
 public struct LoginSyncConsentMark: Codable, Equatable, Sendable {
@@ -106,8 +111,9 @@ struct LoginSyncEntry: Equatable, Sendable {
     /// The login sealed for each Mac behind on it, one per fingerprint those
     /// Macs hold (`LoginSeal`).
     var sealed: [SealedFor] = []
-    /// The file's consent tagged with the key of each fingerprint of this
-    /// lineage the Mac keeps (`LoginSyncConsentTag`), by fingerprint.
+    /// The file's consent of this login's Login Identity tagged with the key
+    /// of each fingerprint of this lineage the Mac keeps (`LoginSyncConsentTag`),
+    /// by fingerprint.
     var consentTags: [String: String] = [:]
 }
 
@@ -141,8 +147,11 @@ enum LoginSyncCoding {
         let file = File(
             format: LoginSyncRecord.format, macID: record.macID, macName: record.macName,
             writtenAt: record.writtenAt.timeIntervalSince1970.rounded(.down), keyCheck: nil,
-            loginChain: record.loginChain, syncOn: record.consent?.on, syncAt: record.consent.map { $0.at.timeIntervalSince1970.rounded(.down) },
-            syncPressed: record.pressed ? true : nil,
+            loginChain: record.loginChain,
+            syncConsents: record.consents.isEmpty ? nil : Dictionary(uniqueKeysWithValues: record.consents.map { identity, mark in
+                (identity, File.Consent(on: mark.on, at: mark.at.timeIntervalSince1970.rounded(.down),
+                                        pressed: mark.on && record.pressed.contains(identity) ? true : nil))
+            }),
             logins: record.logins.map {
                 File.Login(identity: $0.identity, receives: $0.receives, head: $0.head, lineage: $0.lineage,
                            accessExpiresAt: $0.accessExpiresAt.map { $0.timeIntervalSince1970.rounded(.down) }, sealed: nil,
@@ -159,7 +168,9 @@ enum LoginSyncCoding {
     /// since no key here opens them. Read on a Mac whose clock reads `now`: a
     /// consent dated ahead of it (`LoginSyncConsentMark.isAhead`) is left out,
     /// with "pressed", and the rest of the file reads, so the file still says
-    /// which logins its Mac holds. One out of bounds makes the file unreadable.
+    /// which logins its Mac holds. One out of bounds makes the file unreadable,
+    /// and so does a consent of a Login Identity no login in the file is of:
+    /// this app writes none, and no tag could check it.
     static func decode(_ data: Data, now: Date) -> Read {
         let decoder = JSONDecoder()
         guard let header = try? decoder.decode(Header.self, from: data) else { return .unreadable("not a Login Sync file") }
@@ -171,9 +182,10 @@ enum LoginSyncCoding {
         guard file.writtenAt.isFinite, abs(file.writtenAt) < 1e11 else { return .unreadable("writtenAt") }
         if let check = file.keyCheck { guard check.count == 16, check.allSatisfy(isLowerHex) else { return .unreadable("key check") } }
         if let chain = file.loginChain { guard chain >= 1 else { return .unreadable("login chain") } }
-        guard (file.syncOn == nil) == (file.syncAt == nil) else { return .unreadable("consent") }
-        if let at = file.syncAt { guard at.isFinite, abs(at) < 1e11 else { return .unreadable("consent") } }
         guard file.logins.count <= mostLogins else { return .unreadable("too many logins") }
+        let syncConsents = file.syncConsents ?? [:]
+        let identities = Set(file.logins.map(\.identity))
+        guard syncConsents.allSatisfy({ identities.contains($0.key) && $0.value.at.isFinite && abs($0.value.at) < 1e11 }) else { return .unreadable("consent") }
         var logins: [LoginSyncEntry] = []
         for login in file.logins {
             guard isFingerprint(login.identity), isFingerprint(login.head) else { return .unreadable("fingerprint") }
@@ -190,11 +202,12 @@ enum LoginSyncCoding {
                 accessExpiresAt: login.accessExpiresAt.map(Date.init(timeIntervalSince1970:)), sealed: sealed, consentTags: tags
             ))
         }
-        var consent: LoginSyncConsentMark?
-        if let on = file.syncOn, let at = file.syncAt { consent = LoginSyncConsentMark(on: on, at: Date(timeIntervalSince1970: at)) }
-        if consent?.isAhead(of: now) == true { consent = nil }
+        let consents = syncConsents
+            .mapValues { LoginSyncConsentMark(on: $0.on, at: Date(timeIntervalSince1970: $0.at)) }
+            .filter { !$0.value.isAhead(of: now) }
+        let pressed = Set(syncConsents.filter { consents[$0.key]?.on == true && $0.value.pressed == true }.keys)
         return .record(LoginSyncRecord(macID: file.macID, macName: file.macName, writtenAt: Date(timeIntervalSince1970: file.writtenAt),
-                                       loginChain: file.loginChain, consent: consent, pressed: consent?.on == true && file.syncPressed == true, logins: logins))
+                                       loginChain: file.loginChain, consents: consents, pressed: pressed, logins: logins))
     }
 
     static func isFingerprint(_ text: String) -> Bool {
@@ -218,10 +231,15 @@ enum LoginSyncCoding {
         var writtenAt: Double
         var keyCheck: String?
         var loginChain: Int?
-        var syncOn: Bool?
-        var syncAt: Double?
-        var syncPressed: Bool?
+        /// By Login Identity, each one of a login in `logins`.
+        var syncConsents: [String: Consent]?
         var logins: [Login]
+
+        struct Consent: Codable {
+            var on: Bool
+            var at: Double
+            var pressed: Bool?
+        }
 
         struct Login: Codable {
             var identity: String

@@ -160,10 +160,29 @@ enum LoginSyncPlan {
     /// not given, and that Mac does not renew early.
     static let receiverTurn: TimeInterval = 12 * 60 * 60
 
+    /// What this Mac knows of the consent to Sync (`LoginSyncConsentMark`).
+    enum Consent: Equatable, Sendable {
+        case on
+        /// Taken back, or never given.
+        case off
+        /// The consent kept here does not read and no file read gives one:
+        /// Sync may be on, and this Mac a receiver the source renews for.
+        case unknown
+
+        /// From the latest mark seen for a login's Login Identity; `unread`:
+        /// the consent kept here does not read (`LoginSyncConsent.merge`).
+        init(_ mark: LoginSyncConsentMark?, unread: Bool) {
+            if let mark {
+                self = mark.on ? .on : .off
+            } else {
+                self = unread ? .unknown : .off
+            }
+        }
+    }
+
     /// What an early renewal must know beyond the survey.
     struct Early: Sendable {
-        /// Sync is on (`LoginSyncConsentMark`).
-        var consented: Bool
+        var consent: Consent
         /// The key of this login's token is kept (`LoginKeyRing`): without it a
         /// Mac left behind by this renewal could not open the login sealed for it.
         var keyKept: Bool
@@ -173,6 +192,8 @@ enum LoginSyncPlan {
         /// it is now (not downloaded, from a newer app, does not read), whether
         /// read earlier in this run or never (`LoginSyncState.unread`).
         var unread: Set<String> = []
+        /// This login was once seen on another Mac (`LoginLineage.wasShared`).
+        var wasShared: Bool
         var now: Date
     }
 
@@ -194,14 +215,15 @@ enum LoginSyncPlan {
         let rank = rank(survey, macID: macID)
         switch survey.standing {
         case .alone:
-            return CodexTokenRefresh.margin
+            return aloneMargin(wasShared: early.wasShared, everyFileRead: early.unread.isEmpty)
         case .behind, .split, .rewound:
             return nil
         case .shared:
             // With Sync off the renewed login goes to no one, so every copy
-            // renews as without Login Sync.
-            guard early.consented else { return CodexTokenRefresh.margin }
-            guard early.settled, early.keyKept,
+            // renews as without Login Sync. A consent that does not read is
+            // not taken for off: on, the source here renews for this Mac.
+            guard early.consent != .off else { return CodexTokenRefresh.margin }
+            guard early.consent == .on, early.settled, early.keyKept,
                   // A Mac with an app from before cannot open the renewed login:
                   // renewed early, it is left behind for days, and its Codex
                   // presents the spent token at its own five minutes.
@@ -253,10 +275,37 @@ enum LoginSyncPlan {
         case .behind, .split, .rewound:
             return nil
         case .alone:
-            return wasShared ? nil : CodexTokenRefresh.margin
+            return aloneMargin(wasShared: wasShared, everyFileRead: false)
         case .shared:
             guard let macID else { return nil }
             return notEarly(rank: rank(survey, macID: macID))
         }
+    }
+
+    /// How early a login no file read shows on another Mac is renewed: at the
+    /// app's own margin, unless it was once seen on one (`LoginLineage.wasShared`)
+    /// and a file not read as it is now may hide that Mac holding it still,
+    /// maybe as its source renewing at the same margin. Only a login never
+    /// seen elsewhere, or with every file read, is known to be this Mac's alone.
+    static func aloneMargin(wasShared: Bool, everyFileRead: Bool) -> TimeInterval? {
+        wasShared && !everyFileRead ? nil : CodexTokenRefresh.margin
+    }
+
+    /// How early a login is renewed when its line is not known: its lineage
+    /// could not be read or recorded, its Login Identity (`identity` nil) could
+    /// not be read, or it could not be told apart from a copy. Nothing then
+    /// tells whether this Mac is behind, and a renewal here goes into no file
+    /// (`LoginSyncKeeper` writes only logins with a line) and keeps no key, so
+    /// no Mac holding the login could follow it. It is not renewed while a file
+    /// read shows a login of its Login Identity on another Mac (its identity
+    /// unknown: its token, or one renewed from it), nor once it was seen on one.
+    static func blindMargin(identity: String?, head: String, among others: [LoginSyncRecord], wasShared: Bool) -> TimeInterval? {
+        let held = others.contains { record in
+            record.logins.contains { entry in
+                guard let identity else { return entry.head == head || entry.lineage.contains(head) }
+                return entry.identity == identity
+            }
+        }
+        return held ? nil : aloneMargin(wasShared: wasShared, everyFileRead: false)
     }
 }

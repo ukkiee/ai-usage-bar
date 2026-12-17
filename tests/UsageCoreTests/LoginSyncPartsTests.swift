@@ -137,13 +137,13 @@ import Testing
         }
         var file = other("1111111111111111", head: "r2", lineage: ["r1"])
         file.consent = LoginSyncConsentMark(on: true, at: now)
-        file.pressed = true
+        file.pressed = [identity]
         let ahead = file.tagged(with: ["r1", "r2"])
 
         #expect(ahead.checked(by: [head("r2")]) == ahead)
         #expect(ahead.checked(by: [head("r1")]) == ahead)
         #expect(ahead.checked(by: [head("r3")]).consent == nil)
-        #expect(ahead.checked(by: [head("r3")]).pressed == false)
+        #expect(ahead.checked(by: [head("r3")]).pressed.isEmpty)
         #expect(ahead.checked(by: [head("r3"), head("r2")]).consent == file.consent)
         #expect(ahead.checked(by: []).consent == nil)
         #expect(ahead.checked(by: [head("r2", identity: sha("someone else"))]).consent == nil)
@@ -197,7 +197,7 @@ import Testing
             return
         }
         #expect(read.consent == nil)
-        #expect(read.pressed == false)
+        #expect(read.pressed.isEmpty)
         #expect(read.logins == record.logins)
         var near = record
         near.consent = LoginSyncConsentMark(on: true, at: near.writtenAt.addingTimeInterval(LoginSyncPlan.clockSkew - 60))
@@ -358,8 +358,9 @@ import Testing
     var now: Date { Date(timeIntervalSince1970: 1_796_000_000) }
 
     func margin(_ me: String, among others: [LoginSyncRecord], daysLeft: Double, consented: Bool = true, keyKept: Bool = true, settled: Bool = true,
-                unread: Set<String> = [], line: LoginLineage.Line? = nil) -> TimeInterval? {
-        let early = LoginSyncPlan.Early(consented: consented, keyKept: keyKept, settled: settled, unread: unread, now: now)
+                unread: Set<String> = [], line: LoginLineage.Line? = nil, consent: LoginSyncPlan.Consent? = nil, wasShared: Bool = false) -> TimeInterval? {
+        let early = LoginSyncPlan.Early(consent: consent ?? (consented ? .on : .off), keyKept: keyKept, settled: settled, unread: unread,
+                                        wasShared: wasShared, now: now)
         return LoginSyncPlan.refreshMargin(LoginSyncPlan.survey(of: line ?? mine, among: others), macID: me, early: early, expiresIn: daysLeft * 86_400)
     }
 
@@ -481,7 +482,7 @@ import Testing
                 var free: [String] = []
                 for id in ids {
                     let records = ids.filter { $0 != id }.map { other($0, head: "r2", lineage: ["r1"], writtenAt: now.addingTimeInterval(clock[$0]! - LoginSyncPlan.oldestFile)) }
-                    let early = LoginSyncPlan.Early(consented: true, keyKept: true, settled: true, now: now.addingTimeInterval(clock[id]!))
+                    let early = LoginSyncPlan.Early(consent: .on, keyKept: true, settled: true, wasShared: true, now: now.addingTimeInterval(clock[id]!))
                     let expiresIn = left - clock[id]!
                     guard let margin = LoginSyncPlan.refreshMargin(LoginSyncPlan.survey(of: mine, among: records), macID: id, early: early, expiresIn: expiresIn),
                           expiresIn <= margin, margin > CodexTokenRefresh.margin else { continue }
