@@ -610,14 +610,14 @@ public struct SettingsModel: Equatable, Sendable {
     public var accounts: [SettingsAccountRow]
     public var display: PanelDisplay
 
-    /// `now` ages the Other Macs in the "iCloud Sync" list. `checkByHand`:
-    /// "Check Now" (`UpdateStatus.byHand`). `timeZone` writes the moments on
-    /// an Account's "Other Macs" line.
+    /// `now` ages the Other Macs in the "iCloud Sync" list. `updates`: the
+    /// version line beside "Check Now", the same status the panel's update
+    /// line draws. `timeZone` writes the moments on an Account's "Other Macs" line.
     public init(snapshot: Snapshot, settings: AppSettings, launchAtLogin: Bool, version: String, homeDirectory: String, now: Date,
-                checkByHand: UpdateCheckByHand? = nil, timeZone: TimeZone = .current) {
+                updates: UpdateStatus = UpdateStatus(), timeZone: TimeZone = .current) {
         general = SettingsGeneral(launchAtLogin: launchAtLogin, version: version, macTotals: settings.macTotals, macTotalsState: snapshot.macTotals,
                                   loginSyncState: snapshot.loginSync, accounts: snapshot.accounts,
-                                  checkByHand: checkByHand, now: now)
+                                  updates: updates, now: now)
         let spoken = AccountSpokenName.names(snapshot.accounts, homeDirectory: homeDirectory)
         accounts = snapshot.accounts.map { account in
             let twins = snapshot.accounts.filter { $0.provider == account.provider && $0.badge != nil && $0.badge == account.badge }
@@ -662,14 +662,14 @@ public struct SettingsGeneral: Equatable, Sendable {
     /// can send (`ReleaseVersion(bundleVersion:)`), so not for `swift run`.
     public var offersCheckNow: Bool { ReleaseVersion(bundleVersion: versionText) != nil }
     public var versionLine: String { localized("버전 \(versionText)", en: "Version \(versionText)") }
-    public var checkByHand: UpdateCheckByHand?
+    public var update: SettingsVersionUpdate
     public var macTotals: SettingsMacTotals
     public var loginSync: SettingsLoginSync
 
     init(launchAtLogin: Bool, version: String, macTotals: Bool = false, macTotalsState: MacTotalsState? = nil,
-         loginSyncState: LoginSyncState? = nil, accounts: [AccountSnapshot] = [], checkByHand: UpdateCheckByHand? = nil, now: Date) {
+         loginSyncState: LoginSyncState? = nil, accounts: [AccountSnapshot] = [], updates: UpdateStatus = UpdateStatus(), now: Date) {
         self.launchAtLogin = launchAtLogin
-        self.checkByHand = checkByHand
+        update = SettingsVersionUpdate(updates)
         versionText = version
         self.macTotals = SettingsMacTotals(isOn: macTotals, state: macTotalsState, now: now)
         loginSync = SettingsLoginSync(macTotals: macTotals, state: loginSyncState, accounts: accounts)

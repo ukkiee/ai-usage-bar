@@ -133,7 +133,7 @@ The once-a-day request for this app's latest release on GitHub, made after a ref
 _Avoid_: auto-update, update poll, version ping
 
 **Update Line**:
-The line above the **Usage Panel**'s footer that names a newer release, with "건너뛰기" / "Skip" and either "업데이트" / "Update" (**Install and Relaunch**) or "내려받기" / "Download" (the release page). While an install runs it shows the step instead, and a line under it says why an install stopped or did not happen.
+The line above the **Usage Panel**'s footer that names a newer release, with "건너뛰기" / "Skip" and either "업데이트" / "Update" (**Install and Relaunch**) or "내려받기" / "Download" (the release page). While an install runs it shows the step instead, and a line under it says why an install stopped or did not happen. The version line in the settings shows the same text with its one next step beside the version in place of "Check Now"; Skip is only on the panel.
 _Avoid_: banner, update notification, toast
 
 **Install and Relaunch**:

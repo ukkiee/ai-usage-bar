@@ -1,7 +1,8 @@
 import Foundation
 
 /// What the app knows of updates this run, kept in `AppState` and drawn by
-/// `PanelUpdateLine.lines` and the settings screen's version line.
+/// `PanelUpdateLine.lines` and, through it, the settings screen's version
+/// line (`SettingsVersionUpdate`).
 public struct UpdateStatus: Equatable, Sendable {
     /// The release to tell about (`UpdateKeeper.notice`).
     public var notice: LatestRelease?
@@ -49,10 +50,13 @@ public enum UpdateCheckByHand: Equatable, Sendable {
     /// What VoiceOver reads: "Check Now" alone does not say what it checks.
     public static var buttonName: String { localized("지금 업데이트 확인", en: "Check for updates now") }
 
-    public var text: String {
+    /// Nil for `newer`: the version found is told by the notice, which the
+    /// update line and the version line both draw. Once that version is
+    /// skipped there is nothing left to tell.
+    public var text: String? {
         switch self {
         case .checking: localized("확인하는 중…", en: "Checking…")
-        case .newer(let version): PanelUpdateLine.availableText(version)
+        case .newer: nil
         case .upToDate: localized("최신 버전이에요", en: "You're up to date")
         case .failed: localized("확인하지 못했어요", en: "Couldn't check for updates")
         case .heldBack: localized("확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.", en: "Couldn't check for updates. Try again in a while.")
@@ -61,6 +65,67 @@ public enum UpdateCheckByHand: Equatable, Sendable {
 
     /// Drawn in the warning colour.
     public var isProblem: Bool { self == .failed || self == .heldBack }
+}
+
+/// The settings' version line: one button beside the version and the lines
+/// under it. While the panel has an update line, they are that line's text
+/// and its next step (Update, Download, or nothing during an install), taken
+/// from `PanelUpdateLine.lines`, so both screens say and do the same. Skip
+/// stays on the panel. With no update line, the button is "Check Now".
+public struct SettingsVersionUpdate: Equatable, Sendable {
+    public enum Tone: Hashable, Sendable {
+        case plain
+        /// An install under way.
+        case progress
+        case warning
+    }
+
+    public struct Note: Hashable, Sendable {
+        public var text: String
+        public var tone: Tone
+    }
+
+    public enum Action: Equatable, Sendable {
+        case checkNow
+        /// A press the panel's update line offers too (`UpdateController.press`).
+        case press(PanelUpdateLine.Press)
+    }
+
+    public struct Button: Equatable, Sendable {
+        public var title: String
+        /// What VoiceOver reads.
+        public var name: String
+        /// Nil while a check or an install is under way: drawn, not pressable.
+        public var action: Action?
+    }
+
+    public var notes: [Note]
+    public var button: Button
+
+    public init(_ status: UpdateStatus) {
+        let lines = PanelUpdateLine.lines(status)
+        notes = lines.map { Note(text: $0.text, tone: Self.tone($0.id)) }
+        if let progress = status.progress {
+            let install = PanelUpdateLine.install(progress.version)
+            button = Button(title: install.title, name: install.name, action: nil)
+        } else if let next = lines.flatMap(\.buttons).first(where: { !$0.press.isSkip }) {
+            button = Button(title: next.title, name: next.name, action: .press(next.press))
+        } else {
+            if let byHand = status.byHand, let text = byHand.text {
+                notes.append(Note(text: text, tone: byHand.isProblem ? .warning : .plain))
+            }
+            button = Button(title: UpdateCheckByHand.buttonTitle, name: UpdateCheckByHand.buttonName,
+                            action: status.byHand == .checking ? nil : .checkNow)
+        }
+    }
+
+    private static func tone(_ kind: PanelUpdateLine.Kind) -> Tone {
+        switch kind {
+        case .notice: .plain
+        case .progress: .progress
+        case .problem: .warning
+        }
+    }
 }
 
 public struct UpdateProgress: Equatable, Sendable {
@@ -104,6 +169,11 @@ public struct PanelUpdateLine: Equatable, Sendable, Identifiable {
         case skip(ReleaseVersion)
         case install
         case openPage(URL)
+
+        var isSkip: Bool {
+            if case .skip = self { return true }
+            return false
+        }
     }
 
     public struct Button: Equatable, Sendable, Identifiable {
@@ -131,9 +201,7 @@ public struct PanelUpdateLine: Equatable, Sendable, Identifiable {
             let version = notice.version
             let skip = Button(title: skipTitle, name: localized("\(version) 버전 건너뛰기", en: "Skip version \(version)"), press: .skip(version))
             let installs = notice.package != nil && status.problem?.leavesInstall ?? true
-            let next = installs
-                ? Button(title: installTitle, name: localized("\(version) 버전으로 업데이트", en: "Update to version \(version)"), press: .install)
-                : download(notice.page, version: version)
+            let next = installs ? install(version) : download(notice.page, version: version)
             lines.append(PanelUpdateLine(id: .notice, text: availableText(version), buttons: [skip, next]))
         }
         if let problem = status.problem {
@@ -146,6 +214,10 @@ public struct PanelUpdateLine: Equatable, Sendable, Identifiable {
             lines.append(PanelUpdateLine(id: .problem, text: problemText(problem), buttons: buttons))
         }
         return lines
+    }
+
+    static func install(_ version: ReleaseVersion) -> Button {
+        Button(title: installTitle, name: localized("\(version) 버전으로 업데이트", en: "Update to version \(version)"), press: .install)
     }
 
     static func availableText(_ version: ReleaseVersion) -> String {

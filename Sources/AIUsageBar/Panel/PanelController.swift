@@ -403,13 +403,15 @@ final class PanelController {
         SettingsModel(
             snapshot: state.snapshot, settings: state.settings, launchAtLogin: state.launchAtLogin,
             version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? localized("개발 빌드", en: "Development build"),
-            homeDirectory: NSHomeDirectory(), now: Date(), checkByHand: state.updates.byHand
+            homeDirectory: NSHomeDirectory(), now: Date(), updates: state.updates
         )
     }
 
     /// The app's changes, with the moves between screens added here.
     private var actions: SettingsActions {
         var actions = settingsActions
+        // The version line's update button does what the usage screen's update line does.
+        actions.pressUpdate = onUpdatePress
         actions.openAccount = { [weak self] id in self?.navigate { $0.show(.account(id)) } }
         actions.addAccount = { [weak self] in self?.openAddAccount() }
         actions.relogin = { [weak self] id in self?.startLogin(.relogin(id)) }
