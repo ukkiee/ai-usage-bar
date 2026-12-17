@@ -47,9 +47,38 @@ enum LoginSyncPlan {
         return (survey.standing, survey.source)
     }
 
+    /// How one login in another Mac's file stands to `line`. A Mac can hold
+    /// several logins of one Login Identity (two Codex homes), so every reading
+    /// of the files looks at each entry through this, never at one entry per Mac.
+    enum Relation: Equatable {
+        /// Of another Login Identity: never matched, even by fingerprint.
+        case otherIdentity
+        /// At a head this rewound home moved past (`LoginLineage.Line.movedPast`):
+        /// its token is spent, never taken.
+        case movedPast
+        case same
+        /// Ahead of this head by `distance` renewals.
+        case ahead(distance: Int)
+        /// At a fingerprint of this lineage.
+        case behind
+        /// Renewed from a login of this lineage that this one was not renewed from.
+        case split
+        /// Of this Login Identity, with no fingerprint in common.
+        case unrelated
+    }
+
+    static func relation(of entry: LoginSyncEntry, to line: LoginLineage.Line) -> Relation {
+        guard entry.identity == line.identity else { return .otherIdentity }
+        if line.movedPast.contains(entry.head) { return .movedPast }
+        if entry.head == line.head { return .same }
+        if let index = entry.lineage.firstIndex(of: line.head) { return .ahead(distance: entry.lineage.count - index) }
+        if line.lineage.contains(entry.head) { return .behind }
+        if !Set(line.lineage + [line.head]).isDisjoint(with: entry.lineage) { return .split }
+        return .unrelated
+    }
+
     /// A Mac behind on a login takes it from the Mac furthest ahead, the one
-    /// whose lineage has the most fingerprints after this head. An entry of
-    /// another identity is never matched, even by fingerprint.
+    /// whose lineage has the most fingerprints after this head.
     static func survey(of line: LoginLineage.Line, among others: [LoginSyncRecord]) -> Survey {
         var holders: [String: Bool] = [:]
         var holdersWrittenAt: [String: Date] = [:]
@@ -59,27 +88,28 @@ enum LoginSyncPlan {
         var sameIdentity: Set<String> = []
         var ahead: [(record: LoginSyncRecord, entry: LoginSyncEntry, distance: Int)] = []
         var split = false
-        let mine = Set(line.lineage + [line.head])
         for record in others {
-            for entry in record.logins where entry.identity == line.identity {
-                sameIdentity.insert(record.macID)
-                // A rewound Mac never goes back to a login it moved past.
-                if line.movedPast.contains(entry.head) { continue }
-                if entry.head == line.head {
+            for entry in record.logins {
+                let relation = relation(of: entry, to: line)
+                if relation != .otherIdentity { sameIdentity.insert(record.macID) }
+                switch relation {
+                case .otherIdentity, .movedPast, .unrelated:
+                    break
+                case .same:
                     holders[record.macID] = record.knowsChain
                     holdersWrittenAt[record.macID] = record.writtenAt
                     holderNames[record.macID] = record.macName
                     peers.insert(record.macID)
-                } else if let index = entry.lineage.firstIndex(of: line.head) {
-                    ahead.append((record, entry, entry.lineage.count - index))
+                case .ahead(let distance):
+                    ahead.append((record, entry, distance))
                     peers.insert(record.macID)
-                } else if line.lineage.contains(entry.head) {
+                case .behind:
                     holders[record.macID] = record.knowsChain
                     holdersWrittenAt[record.macID] = record.writtenAt
                     holderNames[record.macID] = record.macName
                     behindMe.insert(record.macID)
                     peers.insert(record.macID)
-                } else if !mine.isDisjoint(with: entry.lineage) {
+                case .split:
                     split = true
                 }
             }

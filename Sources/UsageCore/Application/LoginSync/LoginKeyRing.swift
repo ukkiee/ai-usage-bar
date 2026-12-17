@@ -21,8 +21,10 @@ struct LoginKeyRing {
         var identity: String
         /// The key of each fingerprint, base64.
         var keys: [String: String] = [:]
-        /// The Macs behind on this login that it is sealed for, by mac id.
-        var waiting: [String: Waiting] = [:]
+        /// The Macs behind on this login that it is sealed for, by mac id: one
+        /// for each fingerprint of this lineage a login in that Mac's file holds,
+        /// since a Mac can hold this login in more than one Codex home.
+        var waiting: [String: [Waiting]] = [:]
         /// Files dated ahead of this Mac's clock of Macs behind on this login,
         /// by mac id. Kept apart from `waiting`, so the same file read again
         /// once its Mac was let go from there does not start its month over.
@@ -36,9 +38,10 @@ struct LoginKeyRing {
         var seenAt: Date
     }
 
-    /// A Mac behind, as its file last read: the fingerprint it holds and when
-    /// it wrote that file. It stays until a file of it that reads holds this
-    /// login's head or one after it, or until the Mac is gone (`LoginSyncKeeper.forgottenAfter`).
+    /// A login of a Mac behind, as its file last read: the fingerprint it holds
+    /// and when that Mac wrote the file. It stays until a file of that Mac that
+    /// reads shows the login moved on (`LoginSyncKeeper.waiting`), or until
+    /// the Mac is gone (`LoginSyncKeeper.forgottenAfter`).
     struct Waiting: Codable, Equatable, Sendable {
         var head: String
         var writtenAt: Date
@@ -110,6 +113,12 @@ struct LoginKeyRing {
         }
     }
 
+    /// The key of each fingerprint kept for `home`'s login, by fingerprint.
+    func keys(home: String, identity: String) -> [String: LoginTokenKey] {
+        guard case .entries(let entries) = Self.lock.withLock({ load() }), let entry = entries[home], entry.identity == identity else { return [:] }
+        return entry.keys.compactMapValues { Data(base64Encoded: $0).flatMap(LoginTokenKey.init(bytes:)) }
+    }
+
     func key(home: String, identity: String, head: String) -> LoginTokenKey? {
         guard case .entries(let entries) = Self.lock.withLock({ load() }), let entry = entries[home], entry.identity == identity,
               let text = entry.keys[head], let data = Data(base64Encoded: text) else { return nil }
@@ -122,13 +131,17 @@ struct LoginKeyRing {
 }
 
 extension LoginKeyRing.Entry {
-    /// A ring without `ahead` reads as having none rather than as unreadable,
-    /// which would start it over and lose its keys.
+    /// A ring without `ahead`, or with one Mac behind per mac id, reads as
+    /// such rather than as unreadable, which would start it over and lose its keys.
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         identity = try container.decode(String.self, forKey: .identity)
         keys = try container.decode([String: String].self, forKey: .keys)
-        waiting = try container.decode([String: LoginKeyRing.Waiting].self, forKey: .waiting)
+        if let each = try? container.decode([String: [LoginKeyRing.Waiting]].self, forKey: .waiting) {
+            waiting = each
+        } else {
+            waiting = try container.decode([String: LoginKeyRing.Waiting].self, forKey: .waiting).mapValues { [$0] }
+        }
         ahead = try container.decodeIfPresent([String: LoginKeyRing.Ahead].self, forKey: .ahead) ?? [:]
     }
 }
@@ -165,10 +178,12 @@ public struct LoginSyncConsent: Sendable {
     }
 
     /// The latest of the consent kept here and `seen` in other Macs' files,
-    /// kept here when it is newer. Read, compared and written under the lock
+    /// kept here when it is newer. `seen` holds only marks this Mac checked
+    /// (`LoginSyncRecord.checked`), so what is kept here was pressed here or
+    /// checked here. Read, compared and written under the lock
     /// `press` takes, so a consent read before a press can never be written
     /// over it. With none kept, a Mac where "Sync" was pressed before ADR 0011
-    /// consented then, earlier than any consent with a time. A mark ahead of
+    /// consented then (`LoginSyncConsentMark.inherited`). A mark ahead of
     /// this Mac's clock (`LoginSyncConsentMark.isAhead`) is never taken, and
     /// one kept here is dropped as if none were kept, so it does not come back
     /// once the clock reaches it.
@@ -181,8 +196,8 @@ public struct LoginSyncConsent: Sendable {
             case .mark(let mark) where !mark.isAhead(of: now): local = mark
             case .mark:
                 dropped = true
-                local = pressed ? LoginSyncConsentMark(on: true, at: Date(timeIntervalSince1970: 0)) : nil
-            case .none: local = pressed ? LoginSyncConsentMark(on: true, at: Date(timeIntervalSince1970: 0)) : nil
+                local = pressed ? .inherited : nil
+            case .none: local = pressed ? .inherited : nil
             case .unreadable: local = nil
             }
             let latest = LoginSyncConsentMark.latest([local] + seen, now: now)

@@ -94,6 +94,73 @@ import Testing
         #expect(pressed.at.timeIntervalSince1970.rounded(.down) > fraction.at.timeIntervalSince1970.rounded(.down))
     }
 
+    // MARK: Consent tags
+
+    /// HKDF-SHA256 of the token key for this use, then HMAC-SHA256 of the
+    /// mark (ADR 0011), written out here apart from the app's code.
+    func expectedTag(on: Bool, at: Int, identity: String, token: String) -> String {
+        let tokenKey = LoginTokenKey(refreshToken: token, identity: identity)
+        let tagKey = HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: tokenKey.bytes), salt: Data("ai-usage-bar codex login sync consent tag".utf8),
+                                           info: Data("1\n\(identity)".utf8), outputByteCount: 32)
+        let message = "ai-usage-bar codex login sync consent 1\n\(on ? "on" : "off")\n\(at)\n\(identity)"
+        return HMAC<SHA256>.authenticationCode(for: Data(message.utf8), using: tagKey).map { String(format: "%02x", $0) }.joined()
+    }
+
+    @Test func aConsentTagChecksTheValueTheTimeAndTheLoginIdentity() {
+        let mark = LoginSyncConsentMark(on: true, at: Date(timeIntervalSince1970: 1_796_000_000.6))
+        let key = LoginTokenKey(refreshToken: "r1", identity: identity)
+        let tag = LoginSyncConsentTag.make(mark, identity: identity, key: key)
+
+        #expect(tag == expectedTag(on: true, at: 1_796_000_000, identity: identity, token: "r1"))
+        #expect(LoginSyncConsentTag.isValid(tag, for: mark, identity: identity, key: key))
+        #expect(LoginSyncConsentTag.isValid(tag, for: LoginSyncConsentMark(on: true, at: Date(timeIntervalSince1970: 1_796_000_000)), identity: identity, key: key))
+        #expect(!LoginSyncConsentTag.isValid(tag, for: LoginSyncConsentMark(on: false, at: mark.at), identity: identity, key: key))
+        #expect(!LoginSyncConsentTag.isValid(tag, for: LoginSyncConsentMark(on: true, at: mark.at.addingTimeInterval(1)), identity: identity, key: key))
+        #expect(!LoginSyncConsentTag.isValid(tag, for: mark, identity: sha("someone else"), key: LoginTokenKey(refreshToken: "r1", identity: sha("someone else"))))
+        #expect(!LoginSyncConsentTag.isValid(tag, for: mark, identity: sha("someone else"), key: key))
+        #expect(!LoginSyncConsentTag.isValid(tag, for: mark, identity: identity, key: LoginTokenKey(refreshToken: "r2", identity: identity)))
+        #expect(!LoginSyncConsentTag.isValid(tag.uppercased(), for: mark, identity: identity, key: key))
+        #expect(!LoginSyncConsentTag.isValid(String(tag.dropLast()), for: mark, identity: identity, key: key))
+        // The inherited consent of a Mac from before token keys gets no tag.
+        #expect(LoginSyncConsentTag.tags(.inherited, identity: identity, keys: [sha("r1"): key]) == [:])
+        #expect(LoginSyncConsentTag.tags(nil, identity: identity, keys: [sha("r1"): key]) == [:])
+    }
+
+    /// Another Mac's consent stands only with a tag for a head this Mac holds
+    /// now, checked with that head's key: a Mac behind checks what a Mac ahead
+    /// pressed, never the other way round, and a tag of a head every Mac has
+    /// moved past is checked by none.
+    @Test func aConsentStandsOnlyWithATagOfAHeadThisMacHoldsNow() {
+        func head(_ token: String, identity: String? = nil) -> LoginSyncConsentTag.Head {
+            let identity = identity ?? self.identity
+            return LoginSyncConsentTag.Head(identity: identity, head: sha(token), key: LoginTokenKey(refreshToken: token, identity: identity))
+        }
+        var file = other("1111111111111111", head: "r2", lineage: ["r1"])
+        file.consent = LoginSyncConsentMark(on: true, at: now)
+        file.pressed = true
+        let ahead = file.tagged(with: ["r1", "r2"])
+
+        #expect(ahead.checked(by: [head("r2")]) == ahead)
+        #expect(ahead.checked(by: [head("r1")]) == ahead)
+        #expect(ahead.checked(by: [head("r3")]).consent == nil)
+        #expect(ahead.checked(by: [head("r3")]).pressed == false)
+        #expect(ahead.checked(by: [head("r3"), head("r2")]).consent == file.consent)
+        #expect(ahead.checked(by: []).consent == nil)
+        #expect(ahead.checked(by: [head("r2", identity: sha("someone else"))]).consent == nil)
+        // Only the key of a head this Mac moved past.
+        #expect(file.tagged(with: ["r1"]).checked(by: [head("r2")]).consent == nil)
+        // Untagged, as from before tags.
+        #expect(file.checked(by: [head("r2")]).consent == nil)
+        // A tag put under another fingerprint.
+        var moved = ahead
+        moved.logins[0].consentTags = [sha("r2"): ahead.logins[0].consentTags[sha("r1")]!]
+        #expect(moved.checked(by: [head("r2")]).consent == nil)
+        // A mark changed after it was tagged.
+        var changed = ahead
+        changed.consent = LoginSyncConsentMark(on: false, at: now)
+        #expect(changed.checked(by: [head("r2")]).consent == nil)
+    }
+
     // MARK: The file
 
     var record: LoginSyncRecord {
@@ -101,25 +168,54 @@ import Testing
             macID: macID, macName: "책상 Mac", writtenAt: Date(timeIntervalSince1970: 1_796_116_443), loginChain: LoginSyncRecord.chain,
             consent: LoginSyncConsentMark(on: true, at: Date(timeIntervalSince1970: 1_796_000_000)), pressed: true,
             logins: [LoginSyncEntry(identity: identity, receives: true, head: sha("r2"), lineage: [sha("r1")], accessExpiresAt: Date(timeIntervalSince1970: 1_796_200_000),
-                                    sealed: [SealedFor(from: sha("r1"), login: "c2VhbGVk")])]
+                                    sealed: [SealedFor(from: sha("r1"), login: "c2VhbGVk")], consentTags: [sha("r1"): sha("tag of r1"), sha("r2"): sha("tag of r2")])]
         )
     }
 
     @Test func aRecordReadsBackAsWritten() throws {
-        #expect(LoginSyncCoding.decode(try LoginSyncCoding.encode(record)) == .record(record))
+        #expect(LoginSyncCoding.decode(try LoginSyncCoding.encode(record), now: record.writtenAt) == .record(record))
     }
 
     @Test func aRecordWithABadFingerprintIsUnreadableWhole() throws {
         var bad = record
         bad.logins[0].sealed[0].from = "r1"
-        guard case .unreadable = LoginSyncCoding.decode(try LoginSyncCoding.encode(bad)) else {
+        guard case .unreadable = LoginSyncCoding.decode(try LoginSyncCoding.encode(bad), now: bad.writtenAt) else {
             Issue.record("read a record whose sealed login names no fingerprint")
             return
         }
     }
 
+    /// A consent dated further ahead than a clock is let be off is left out
+    /// as the file is read, with "pressed"; the logins in it still read, so
+    /// the file still counts for where each login stands.
+    @Test func aConsentFarAheadIsLeftOutAndTheRestOfTheFileReads() throws {
+        var ahead = record
+        ahead.consent = LoginSyncConsentMark(on: true, at: ahead.writtenAt.addingTimeInterval(LoginSyncPlan.clockSkew + 60))
+
+        guard case .record(let read) = LoginSyncCoding.decode(try LoginSyncCoding.encode(ahead), now: ahead.writtenAt) else {
+            Issue.record("a file with a consent far ahead did not read")
+            return
+        }
+        #expect(read.consent == nil)
+        #expect(read.pressed == false)
+        #expect(read.logins == record.logins)
+        var near = record
+        near.consent = LoginSyncConsentMark(on: true, at: near.writtenAt.addingTimeInterval(LoginSyncPlan.clockSkew - 60))
+        #expect(LoginSyncCoding.decode(try LoginSyncCoding.encode(near), now: near.writtenAt) == .record(near))
+    }
+
+    @Test(arguments: [LoginSyncCoding.mostConsentTags + 1, -1])
+    func consentTagsOutOfBoundsMakeTheFileUnreadable(count: Int) throws {
+        var bad = record
+        bad.logins[0].consentTags = count < 0 ? [sha("r1"): "NOT HEX"] : Dictionary(uniqueKeysWithValues: (0..<count).map { (sha("r\($0)"), sha("t\($0)")) })
+        guard case .unreadable = LoginSyncCoding.decode(try LoginSyncCoding.encode(bad), now: bad.writtenAt) else {
+            Issue.record("read a file whose consent tags are out of bounds")
+            return
+        }
+    }
+
     @Test func aNewerFormatIsToldApart() {
-        #expect(LoginSyncCoding.decode(Data(#"{"format":2}"#.utf8)) == .newerFormat)
+        #expect(LoginSyncCoding.decode(Data(#"{"format":2}"#.utf8), now: now) == .newerFormat)
     }
 
     /// A file from 0.7.0 to 0.9.x, with a key check and a key-sealed login or
@@ -129,7 +225,7 @@ import Testing
         let text = olderAppFile(macID: macID, name: "노트북", writtenAt: 1_796_116_443, head: sha("r2"), lineage: [sha("r1")],
                                 keyCheck: withKey ? "0123456789abcdef" : nil, sealed: withKey ? "c2VhbGVk" : nil)
 
-        guard case .record(let read) = LoginSyncCoding.decode(Data(text.utf8)) else {
+        guard case .record(let read) = LoginSyncCoding.decode(Data(text.utf8), now: now) else {
             Issue.record("an older app's file did not read")
             return
         }
@@ -140,7 +236,7 @@ import Testing
 
     @Test func aKeyCheckThatIsThereMustStillBeOne() {
         let text = #"{"format":1,"macID":"0123456789abcdef","macName":"m","writtenAt":1796116443,"keyCheck":"nothex","logins":[]}"#
-        guard case .unreadable = LoginSyncCoding.decode(Data(text.utf8)) else {
+        guard case .unreadable = LoginSyncCoding.decode(Data(text.utf8), now: now) else {
             Issue.record("read a file whose key check is not 16 hex digits")
             return
         }
@@ -167,6 +263,8 @@ import Testing
             }
         }
         let data = try LoginSyncCoding.encode(record)
+        let raw = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(((raw["logins"] as? [[String: Any]])?.first?["syncTags"] as? [String: String])?.count == 2)
 
         let old = try JSONDecoder().decode(OldFile.self, from: data)
 
@@ -403,7 +501,7 @@ import Testing
 
     // MARK: Who a login is sealed for
 
-    func waiting(_ before: [String: LoginKeyRing.Waiting], _ others: [LoginSyncRecord], fresh: Set<String>? = nil, consented: Bool = true) -> [String: LoginKeyRing.Waiting] {
+    func waiting(_ before: [String: [LoginKeyRing.Waiting]], _ others: [LoginSyncRecord], fresh: Set<String>? = nil, consented: Bool = true) -> [String: [LoginKeyRing.Waiting]] {
         LoginSyncKeeper.waiting(LoginKeyRing.Entry(identity: identity, waiting: before), line: mine, others: others, fresh: fresh ?? Set(others.map(\.macID)),
                                 consented: consented, now: now).waiting
     }
@@ -411,7 +509,7 @@ import Testing
     @Test func aMacBehindIsSealedForUntilAFileShowsItCaughtUp() {
         let behind = other("1111111111111111", head: "r1", lineage: [])
         let found = waiting([:], [behind])
-        #expect(found == ["1111111111111111": LoginKeyRing.Waiting(head: sha("r1"), writtenAt: behind.writtenAt)])
+        #expect(found == ["1111111111111111": [LoginKeyRing.Waiting(head: sha("r1"), writtenAt: behind.writtenAt)]])
         // Not read as it is now (not downloaded, unreadable, gone): kept.
         #expect(waiting(found, [behind], fresh: []) == found)
         #expect(waiting(found, []) == found)
@@ -426,7 +524,35 @@ import Testing
         #expect(waiting(found, [behind], consented: false) == found)
         // Gone for a month.
         let old = LoginKeyRing.Waiting(head: sha("r1"), writtenAt: now.addingTimeInterval(-31 * 86_400))
-        #expect(waiting(["1111111111111111": old], []) == [:])
+        #expect(waiting(["1111111111111111": [old]], []) == [:])
+    }
+
+    /// One Mac's file with two logins of this Login Identity (two Codex
+    /// homes): every login of this lineage behind is sealed for, whichever
+    /// comes first in the file, and the survey counts the same Mac behind.
+    @Test(arguments: ["elsewhere", "r2"])
+    func everyLoginOfAMacBehindIsSealedFor(firstHead: String) {
+        let id = "1111111111111111"
+        let first = LoginSyncEntry(identity: identity, receives: false, head: sha(firstHead), lineage: firstHead == "r2" ? [sha("r1")] : [], accessExpiresAt: nil)
+        let behind = LoginSyncEntry(identity: identity, receives: false, head: sha("r1"), lineage: [], accessExpiresAt: nil)
+        let record = LoginSyncRecord(macID: id, macName: id, writtenAt: now, loginChain: LoginSyncRecord.chain, logins: [first, behind])
+
+        #expect(waiting([:], [record]) == [id: [LoginKeyRing.Waiting(head: sha("r1"), writtenAt: now)]])
+        #expect(LoginSyncPlan.survey(of: mine, among: [record]).standing == .shared(macs: [id], behind: 1))
+        // Behind at two fingerprints: sealed for both.
+        let longer = LoginLineage.Line(identity: identity, head: sha("r3"), lineage: [sha("r1"), sha("r2")])
+        let two = LoginSyncRecord(macID: id, macName: id, writtenAt: now, loginChain: LoginSyncRecord.chain,
+                                  logins: [LoginSyncEntry(identity: identity, receives: false, head: sha("r2"), lineage: [sha("r1")], accessExpiresAt: nil), behind])
+        let both = LoginSyncKeeper.waiting(LoginKeyRing.Entry(identity: identity), line: longer, others: [two], fresh: [id], consented: true, now: now).waiting
+        #expect(both == [id: [LoginKeyRing.Waiting(head: sha("r1"), writtenAt: now), LoginKeyRing.Waiting(head: sha("r2"), writtenAt: now)]])
+    }
+
+    /// A ring written with one Mac behind per mac id reads with its keys.
+    @Test func aRingWithOneMacBehindPerMacIDReads() throws {
+        let text = #"{"/h":{"identity":"\#(identity)","keys":{"\#(sha("r1"))":"AAAA"},"waiting":{"1111111111111111":{"head":"\#(sha("r1"))","writtenAt":0}}}}"#
+        let entries = try JSONDecoder().decode([String: LoginKeyRing.Entry].self, from: Data(text.utf8))
+        #expect(entries["/h"]?.waiting == ["1111111111111111": [LoginKeyRing.Waiting(head: sha("r1"), writtenAt: Date(timeIntervalSinceReferenceDate: 0))]])
+        #expect(entries["/h"]?.keys.count == 1)
     }
 
     /// With Sync off, a Mac already behind keeps the head and the date it had
@@ -436,19 +562,19 @@ import Testing
         let id = "1111111111111111"
         let then = LoginKeyRing.Waiting(head: sha("r1"), writtenAt: now.addingTimeInterval(-20 * 86_400))
         let lately = other(id, head: "r1", lineage: [], writtenAt: now)
-        #expect(waiting([id: then], [lately], consented: false) == [id: then])
-        #expect(waiting([id: then], [lately]) == [id: LoginKeyRing.Waiting(head: sha("r1"), writtenAt: now)])
+        #expect(waiting([id: [then]], [lately], consented: false) == [id: [then]])
+        #expect(waiting([id: [then]], [lately]) == [id: [LoginKeyRing.Waiting(head: sha("r1"), writtenAt: now)]])
         let lastOn = LoginKeyRing.Waiting(head: sha("r1"), writtenAt: now.addingTimeInterval(-(LoginSyncKeeper.forgottenAfter + 60)))
-        #expect(waiting([id: lastOn], [lately], consented: false) == [:])
+        #expect(waiting([id: [lastOn]], [lately], consented: false) == [:])
 
         let longer = LoginLineage.Line(identity: identity, head: sha("r3"), lineage: [sha("r1"), sha("r2")])
         let moved = other(id, head: "r2", lineage: ["r1"], writtenAt: now)
-        func pass(consented: Bool) -> [String: LoginKeyRing.Waiting] {
-            LoginSyncKeeper.waiting(LoginKeyRing.Entry(identity: identity, waiting: [id: then]), line: longer, others: [moved], fresh: [id],
+        func pass(consented: Bool) -> [String: [LoginKeyRing.Waiting]] {
+            LoginSyncKeeper.waiting(LoginKeyRing.Entry(identity: identity, waiting: [id: [then]]), line: longer, others: [moved], fresh: [id],
                                     consented: consented, now: now).waiting
         }
         #expect(pass(consented: false) == [:])
-        #expect(pass(consented: true) == [id: LoginKeyRing.Waiting(head: sha("r2"), writtenAt: now)])
+        #expect(pass(consented: true) == [id: [LoginKeyRing.Waiting(head: sha("r2"), writtenAt: now)]])
     }
 
     /// A file dated a year ahead (a clock far ahead, or a made-up file) is
@@ -462,10 +588,10 @@ import Testing
             LoginSyncKeeper.waiting(kept, line: mine, others: [record], fresh: [record.macID], consented: true, now: now.addingTimeInterval(day * 86_400))
         }
         var kept = pass(LoginKeyRing.Entry(identity: identity), ahead, day: 0)
-        #expect(kept.waiting[id]?.writtenAt == now)
+        #expect(kept.waiting[id]?.map(\.writtenAt) == [now])
         for day in [10.0, 20.0, 29.0] {
             kept = pass(kept, ahead, day: day)
-            #expect(kept.waiting[id]?.writtenAt == now, "day \(day)")
+            #expect(kept.waiting[id]?.map(\.writtenAt) == [now], "day \(day)")
         }
         for day in [31.0, 31.01, 32.0, 90.0, 300.0] {
             kept = pass(kept, ahead, day: day)
@@ -473,7 +599,7 @@ import Testing
         }
         let newer = other(id, head: "r1", lineage: [], writtenAt: now.addingTimeInterval(366 * 86_400))
         kept = pass(kept, newer, day: 301)
-        #expect(kept.waiting[id]?.writtenAt == now.addingTimeInterval(301 * 86_400))
+        #expect(kept.waiting[id]?.map(\.writtenAt) == [now.addingTimeInterval(301 * 86_400)])
     }
 
     /// A renewal keeps the key of its new token before auth.json holds it; a

@@ -103,7 +103,7 @@ final class SyncMac: @unchecked Sendable {
     var storedRefresh: String? { (storedAuth["tokens"] as? [String: Any])?["refresh_token"] as? String }
 
     var record: LoginSyncRecord? {
-        guard let data = machine.cloud.file(atPath: syncFile), case .record(let record) = LoginSyncCoding.decode(data) else { return nil }
+        guard let data = machine.cloud.file(atPath: syncFile), case .record(let record) = LoginSyncCoding.decode(data, now: machine.clock.now()) else { return nil }
         return record
     }
 
@@ -126,16 +126,31 @@ final class SyncMac: @unchecked Sendable {
     /// The fields of a login entry written while Sync is off (ADR 0006).
     static let fingerprintFields = ["accessExpiresAt", "head", "identity", "lineage", "receives"]
 
-    /// `other`'s file, from an app that knows token keys, holding `head`.
-    func putHolder(_ other: SyncMac, head: String, lineage: [String] = [], writtenAt: Date? = nil, consent: LoginSyncConsentMark? = nil) throws {
+    /// `other`'s file, from an app that knows token keys, holding `head`,
+    /// its consent tagged as a Mac holding `tokens` tags it.
+    func putHolder(_ other: SyncMac, head: String, lineage: [String] = [], writtenAt: Date? = nil, consent: LoginSyncConsentMark? = nil, tokens: [String] = []) throws {
         try put(LoginSyncRecord(
             macID: other.macID, macName: "노트북", writtenAt: writtenAt ?? machine.clock.now(), loginChain: LoginSyncRecord.chain, consent: consent,
             logins: [LoginSyncEntry(identity: Self.identity, receives: true, head: head, lineage: lineage, accessExpiresAt: nil)]
-        ))
+        ).tagged(with: tokens))
     }
 }
 
 func sha(_ text: String) -> String { LoginCopies.fingerprint(text) }
+
+extension LoginSyncRecord {
+    /// This file's consent tagged in every login with the key of each of
+    /// `tokens`, as a Mac that held those tokens tags it.
+    func tagged(with tokens: [String]) -> LoginSyncRecord {
+        var record = self
+        for index in record.logins.indices {
+            let identity = record.logins[index].identity
+            let keys = Dictionary(uniqueKeysWithValues: tokens.map { (sha($0), LoginTokenKey(refreshToken: $0, identity: identity)) })
+            record.logins[index].consentTags = LoginSyncConsentTag.tags(consent, identity: identity, keys: keys)
+        }
+        return record
+    }
+}
 
 /// A file as an app before token keys (0.7.0 to 0.9.x) writes it: a key check
 /// when a key was put in, a login sealed with that key, no `loginChain`.
@@ -583,6 +598,26 @@ func olderAppFile(macID: String, name: String, writtenAt: Double, head: String, 
         #expect(source.storedRefresh == "r2")
     }
 
+    /// A Mac holding this login in two Codex homes, the first in its file
+    /// another login of the same account: the login is sealed for the one behind.
+    @Test(arguments: ["x1", "r2"])
+    func aLoginIsSealedForAMacBehindWhateverElseItsFileHolds(firstHead: String) async throws {
+        source.login(refresh: "r1", daysLeft: 8)
+        try source.pressSync()
+        await source.round()
+        source.login(refresh: "r2", daysLeft: 8)
+        try source.put(LoginSyncRecord(
+            macID: receiver.macID, macName: "노트북", writtenAt: source.machine.clock.now(), loginChain: LoginSyncRecord.chain,
+            logins: [LoginSyncEntry(identity: SyncMac.identity, receives: true, head: sha(firstHead), lineage: firstHead == "r2" ? [sha("r1")] : [], accessExpiresAt: nil),
+                     LoginSyncEntry(identity: SyncMac.identity, receives: true, head: sha("r1"), lineage: [], accessExpiresAt: nil)]
+        ))
+
+        source.advance(minutes: 5)
+        await source.round()
+
+        #expect(source.entry?.sealed.map(\.from) == [sha("r1")])
+    }
+
     /// Behind another Mac, the login here is spent: it is not sealed for a Mac
     /// further behind, which takes it from the Mac ahead instead.
     @Test func aMacBehindSealsNothingForAMacFurtherBehind() async throws {
@@ -793,7 +828,7 @@ func olderAppFile(macID: String, name: String, writtenAt: Double, head: String, 
             consent: syncOn ? LoginSyncConsentMark(on: true, at: receiver.machine.clock.now()) : nil,
             logins: [LoginSyncEntry(identity: identity, receives: false, head: sha("r2"), lineage: [sha("r1")], accessExpiresAt: nil,
                                     sealed: [SealedFor(from: sha("r1"), login: try LoginSeal.seal(renewed, key: r1, macID: source.macID, identity: identity, to: sha("r2"), from: sha("r1")))])]
-        ))
+        ).tagged(with: ["r1", "r2"]))
 
         var snapshot = await receiver.round()
         receiver.advance(minutes: 1)
@@ -836,7 +871,7 @@ func olderAppFile(macID: String, name: String, writtenAt: Double, head: String, 
         try receiver.pressSync()
         receiver.advance(minutes: 1)
         let remote = LoginSyncConsentMark(on: true, at: receiver.machine.clock.now())
-        try receiver.putHolder(source, head: sha("r1"), consent: remote)
+        try receiver.putHolder(source, head: sha("r1"), consent: remote, tokens: ["r1"])
         receiver.advance(minutes: 1)
         let pressedAt = receiver.machine.clock.now()
         #expect(remote.at < pressedAt)
@@ -876,7 +911,7 @@ func olderAppFile(macID: String, name: String, writtenAt: Double, head: String, 
     @Test func aConsentDatedFarAheadIsNotTaken() async throws {
         receiver.login(refresh: "r1", daysLeft: 8)
         try receiver.iCloudSync()
-        try receiver.putHolder(source, head: sha("r1"), consent: LoginSyncConsentMark(on: true, at: receiver.machine.clock.now().addingTimeInterval(365 * 86_400)))
+        try receiver.putHolder(source, head: sha("r1"), consent: LoginSyncConsentMark(on: true, at: receiver.machine.clock.now().addingTimeInterval(365 * 86_400)), tokens: ["r1"])
 
         let snapshot = await receiver.round()
 
@@ -909,7 +944,7 @@ func olderAppFile(macID: String, name: String, writtenAt: Double, head: String, 
         receiver.login(refresh: "r1", daysLeft: 8)
         try receiver.iCloudSync()
         let remote = LoginSyncConsentMark(on: true, at: receiver.machine.clock.now().addingTimeInterval(60 * 60))
-        try receiver.putHolder(source, head: sha("r1"), consent: remote)
+        try receiver.putHolder(source, head: sha("r1"), consent: remote, tokens: ["r1"])
         #expect(await receiver.round().loginSync?.consent == remote)
 
         receiver.advance(minutes: 1)
@@ -930,7 +965,7 @@ func olderAppFile(macID: String, name: String, writtenAt: Double, head: String, 
             macID: source.macID, macName: "책상 Mac", writtenAt: at, loginChain: LoginSyncRecord.chain,
             consent: LoginSyncConsentMark(on: true, at: at), pressed: true,
             logins: [LoginSyncEntry(identity: SyncMac.identity, receives: false, head: sha("r1"), lineage: [], accessExpiresAt: nil)]
-        ))
+        ).tagged(with: ["r1"]))
         #expect(!receiver.settings(await receiver.round()).general.loginSync.isShown)
         receiver.advance(minutes: days * 1440)
 
@@ -1110,12 +1145,12 @@ func olderAppFile(macID: String, name: String, writtenAt: Double, head: String, 
         receiver.login(refresh: "r1", daysLeft: 8)
         try receiver.iCloudSync()
         let now = receiver.machine.clock.now()
-        try receiver.putHolder(source, head: sha("r1"), consent: LoginSyncConsentMark(on: true, at: now))
+        try receiver.putHolder(source, head: sha("r1"), consent: LoginSyncConsentMark(on: true, at: now), tokens: ["r1"])
         try receiver.put(LoginSyncRecord(
             macID: "0000000000000003", macName: "작은 Mac", writtenAt: now, loginChain: LoginSyncRecord.chain,
             consent: LoginSyncConsentMark(on: true, at: now.addingTimeInterval(LoginSyncPlan.clockSkew + 60 * 60)), pressed: true,
             logins: [LoginSyncEntry(identity: SyncMac.identity, receives: true, head: sha("r1"), lineage: [], accessExpiresAt: nil)]
-        ))
+        ).tagged(with: ["r1"]))
 
         let snapshot = await receiver.round()
 
