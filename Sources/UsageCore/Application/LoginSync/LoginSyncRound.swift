@@ -5,6 +5,9 @@ import Foundation
 /// and whether an early renewal is safe now.
 struct LoginSyncRound: Sendable {
     var key: LoginSyncKey
+    /// This Mac's id; nil when the hardware UUID could not be read, and then
+    /// no pass is fresh either.
+    var macID: String?
     var others: [LoginSyncRecord]
     /// The last pass read the other Macs' files lately (`LoginSyncPlan.fresh`)
     /// and wrote this Mac's: where a login stands is known well enough to act on.
@@ -28,28 +31,31 @@ struct LoginSyncRound: Sendable {
     /// `mayWrite` false: nothing is written (a run that renews no logins).
     func prepare(_ account: AccountSnapshot, auth: CodexAuth, mayWrite: Bool, environment: Environment) -> Prepared {
         let receives = receives.contains(account.home)
-        let unknown = Prepared(auth: auth, standing: nil, margin: LoginSyncPlan.refreshMargin(nil, receives: receives, settled: false))
+        let unknown = Prepared(auth: auth, standing: nil, margin: LoginSyncPlan.notEarly(receives: receives))
         guard !account.isCopy, !account.isCopyUnconfirmed else { return Prepared(auth: auth, standing: nil, margin: CodexTokenRefresh.margin) }
         guard let refresh = auth.refreshToken, !refresh.isEmpty,
               let identity = account.loginIdentity,
               let line = LoginLineage(environment: environment).observe(home: account.home, identity: identity, head: LoginCopies.fingerprint(refresh)) else { return unknown }
         var auth = auth
-        var (standing, source) = LoginSyncPlan.standing(of: line, among: others)
-        if mayWrite, let source, let taken = take(source, into: account.home, replacing: refresh, line: line, environment: environment) {
+        var survey = LoginSyncPlan.survey(of: line, among: others)
+        if mayWrite, let source = survey.source, let taken = take(source, into: account.home, replacing: refresh, line: line, environment: environment) {
             auth = taken
             if let newHead = taken.refreshToken.map(LoginCopies.fingerprint),
                let moved = LoginLineage(environment: environment).observe(home: account.home, identity: identity, head: newHead) {
-                standing = LoginSyncPlan.standing(of: moved, among: others).standing
+                survey = LoginSyncPlan.survey(of: moved, among: others)
             }
         }
         // Behind or split, the token here is spent however old the read: a
         // Mac's lineage only grows.
+        let standing = survey.standing
         switch standing {
         case .behind, .split: return Prepared(auth: auth, standing: standing, margin: nil)
         case .alone, .shared: break
         }
-        guard fresh else { return Prepared(auth: auth, standing: standing, margin: unknown.margin) }
-        return Prepared(auth: auth, standing: standing, margin: LoginSyncPlan.refreshMargin(standing, receives: receives, settled: settled))
+        guard fresh, let macID else { return Prepared(auth: auth, standing: standing, margin: unknown.margin) }
+        let expiresIn = CodexTokenRefresh.expiry(of: auth.accessToken).map { $0.timeIntervalSince(environment.clock.now()) }
+        let margin = LoginSyncPlan.refreshMargin(survey, mac: .init(id: macID, keyCheck: key.check), receives: receives, settled: settled, expiresIn: expiresIn)
+        return Prepared(auth: auth, standing: standing, margin: margin)
     }
 
     /// Where the login stands once the refresh is done, from the token it left.
