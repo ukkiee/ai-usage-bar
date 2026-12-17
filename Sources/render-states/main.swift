@@ -47,41 +47,40 @@ struct Backdrop: View {
 /// One Menu-Bar Item on a flat strip in the menu bar's colour.
 struct MenuBarStrip: View {
     let snapshot: Snapshot
-    let row: Int
     let usageShown: UsageShown
+    let updates: UpdateStatus
+    let zoom: CGFloat
     let scheme: ColorScheme
 
     var body: some View {
-        Image(nsImage: menuBarStrip(MenuBarContent.of(snapshot, row: row, usageShown: usageShown), scheme))
-            .accessibilityLabel(MenuBarAccessibility.label(snapshot: snapshot, now: Fixed.now, usageShown: usageShown))
+        Image(nsImage: menuBarStrip(MenuBarContent.of(MenuBarModel(snapshot: snapshot, now: Fixed.now, usageShown: usageShown, updates: updates)), scheme, zoom: zoom))
+            .accessibilityLabel(MenuBarAccessibility.label(snapshot: snapshot, now: Fixed.now, usageShown: usageShown, updates: updates))
     }
 }
 
 /// What the status item's button holds: the title image, or the app icon alone.
-/// Made once per row of the `menu-bar` states and drawn under each appearance in turn, as
-/// the app keeps one title while the menu bar turns light or dark.
+/// Made once per model and drawn under each appearance in turn, as the app
+/// keeps one title while the menu bar turns light or dark.
 @MainActor
 enum MenuBarContent {
     case title(NSImage)
-    case appIcon
+    case appIcon(update: Bool)
 
-    private static var made: [String: MenuBarContent] = [:]
+    private static var made: [(model: MenuBarModel, content: MenuBarContent)] = []
 
-    static func of(_ snapshot: Snapshot, row: Int, usageShown: UsageShown) -> MenuBarContent {
-        let key = usageShown.rawValue + "-\(row)"
-        if let content = made[key] { return content }
-        let model = MenuBarModel(snapshot: snapshot, now: Fixed.now, usageShown: usageShown)
-        let content: MenuBarContent = model.showsAppIcon ? .appIcon : .title(MenuBarTitle.make(model))
-        made[key] = content
+    static func of(_ model: MenuBarModel) -> MenuBarContent {
+        if let content = made.first(where: { $0.model == model })?.content { return content }
+        let content: MenuBarContent = model.showsAppIcon ? .appIcon(update: model.showsUpdateBadge) : .title(MenuBarTitle.make(model))
+        made.append((model, content))
         return content
     }
 }
 
-/// Draws the content at 2x under the scheme's appearance, the way the button
+/// Draws the content at 2x (times `zoom`) under the scheme's appearance, the way the button
 /// draws its image in the menu bar's. The app icon is the button's image, which
 /// the menu bar tints itself; `MenuBarTitle.tinted` stands in for that here.
 @MainActor
-func menuBarStrip(_ content: MenuBarContent, _ scheme: ColorScheme) -> NSImage {
+func menuBarStrip(_ content: MenuBarContent, _ scheme: ColorScheme, zoom: CGFloat = 1) -> NSImage {
     let padding: CGFloat = 10
     let height: CGFloat = 24
     let width: CGFloat
@@ -104,15 +103,36 @@ func menuBarStrip(_ content: MenuBarContent, _ scheme: ColorScheme) -> NSImage {
         switch content {
         case .title(let title):
             title.draw(in: NSRect(x: padding, y: (height - title.size.height) / 2, width: title.size.width, height: title.size.height))
-        case .appIcon:
-            if let icon = MenuBarTitle.appIcon() {
+        case .appIcon(let update):
+            if let icon = MenuBarTitle.appIcon(update: update) {
                 MenuBarTitle.tinted(icon).draw(in: NSRect(x: padding, y: (height - 16) / 2, width: 16, height: 16))
             }
         }
     }
     let image = NSImage(size: size)
     image.addRepresentation(bitmap)
-    return image
+    return zoom == 1 ? image : enlarged(image, zoom)
+}
+
+/// `image` `zoom` times as large with every pixel a square block, so the
+/// picture shows the Retina pixels the menu bar gets rather than a sharper drawing.
+@MainActor
+func enlarged(_ image: NSImage, _ zoom: CGFloat) -> NSImage {
+    let size = NSSize(width: image.size.width * zoom, height: image.size.height * zoom)
+    let bitmap = NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2), bitsPerSample: 8,
+        samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+    )!
+    bitmap.size = size
+    NSGraphicsContext.saveGraphicsState()
+    defer { NSGraphicsContext.restoreGraphicsState() }
+    let context = NSGraphicsContext(bitmapImageRep: bitmap)
+    context?.imageInterpolation = .none
+    NSGraphicsContext.current = context
+    image.draw(in: NSRect(origin: .zero, size: size))
+    let result = NSImage(size: size)
+    result.addRepresentation(bitmap)
+    return result
 }
 
 @MainActor
@@ -127,10 +147,10 @@ func picture(_ state: RenderState, _ scheme: ColorScheme) -> AnyView {
                 .padding(24)
                 .background(Backdrop(scheme: scheme))
         )
-    case let .menuBar(snapshots, usageShown):
+    case let .menuBar(snapshots, usageShown, updates, zoom):
         return AnyView(
             VStack(alignment: .leading, spacing: 12) {
-                ForEach(Array(snapshots.enumerated()), id: \.offset) { MenuBarStrip(snapshot: $0.element, row: $0.offset, usageShown: usageShown, scheme: scheme) }
+                ForEach(Array(snapshots.enumerated()), id: \.offset) { MenuBarStrip(snapshot: $0.element, usageShown: usageShown, updates: updates, zoom: zoom, scheme: scheme) }
             }
             .padding(24)
             .background(Backdrop(scheme: scheme))

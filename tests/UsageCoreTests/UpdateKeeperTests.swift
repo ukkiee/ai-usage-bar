@@ -114,6 +114,23 @@ import UsageAdapters
         #expect(await next.notice() == nil)
     }
 
+    /// The Menu-Bar Item's badge as the app builds it from the keeper's notice:
+    /// on for a newer version, off once it is skipped, and off in a run that
+    /// is that version.
+    @Test func theMenuBarBadgeGoesWithASkipAndWithTheInstall() async throws {
+        let machine = FakeMachine()
+        let keeper = UpdateKeeper(environment: environment(machine, feed: ScriptedFeed(.success(try latestReply()))), current: current)
+        _ = await keeper.checkIfDue()
+        func badge(_ keeper: UpdateKeeper) async -> Bool {
+            MenuBarModel(snapshot: Snapshot(), now: machine.clock.now(), updates: UpdateStatus(notice: await keeper.notice())).showsUpdateBadge
+        }
+        #expect(await badge(keeper))
+        let installed = UpdateKeeper(environment: environment(machine), current: ReleaseVersion(bundleVersion: "1.3.0"))
+        #expect(await badge(installed) == false)
+        await keeper.skip(ReleaseVersion(tag: "v1.3.0")!)
+        #expect(await badge(keeper) == false)
+    }
+
     private func staged(_ machine: FakeMachine) throws -> PreparedUpdate {
         let stage = machine.root + "/Applications/.ai-usage-bar-update.abc"
         try FileManager.default.createDirectory(atPath: stage + "/AI Usage Bar.app", withIntermediateDirectories: true)

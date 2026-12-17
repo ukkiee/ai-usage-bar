@@ -19,6 +19,14 @@ public struct UpdateStatus: Equatable, Sendable {
         self.byHand = byHand
     }
 
+    /// A newer version is there to install: the panel's update line tells of
+    /// it, as the notice or as the install under way. The Menu-Bar Item's
+    /// update badge follows this, so it comes and goes with that line. A
+    /// problem line alone names no version left to install.
+    public var tellsOfNewVersion: Bool {
+        PanelUpdateLine.lines(self).contains { $0.id != .problem }
+    }
+
     /// The panel opens again: a finished check's result is old news. One
     /// still out keeps its line, so its button stays off until it ends.
     public mutating func panelOpened() {
@@ -104,7 +112,7 @@ public struct SettingsVersionUpdate: Equatable, Sendable {
 
     public init(_ status: UpdateStatus) {
         let lines = PanelUpdateLine.lines(status)
-        notes = lines.map { Note(text: $0.text, tone: Self.tone($0.id)) }
+        notes = lines.compactMap { line in line.text.map { Note(text: $0, tone: Self.tone(line.id)) } }
         if let progress = status.progress {
             let install = PanelUpdateLine.install(progress.version)
             button = Button(title: install.title, name: install.name, action: nil)
@@ -185,11 +193,20 @@ public struct PanelUpdateLine: Equatable, Sendable, Identifiable {
     }
 
     public var id: Kind
-    public var text: String
+    /// Nil when the line's button already names the version
+    /// (`installTitle`): the line is its buttons alone.
+    public var text: String?
     public var buttons: [Button]
+    /// The leading symbol labels the line's text; a line that is its buttons
+    /// alone draws none, so the buttons are not left beside an empty gap.
+    public var showsIcon: Bool { text != nil }
 
     public static var skipTitle: String { localized("건너뛰기", en: "Skip") }
-    public static var installTitle: String { localized("업데이트", en: "Update") }
+    /// Korean leaves out the particle after the number ("로"/"으로"), which
+    /// depends on how the version is read aloud.
+    public static func installTitle(_ version: ReleaseVersion) -> String {
+        localized("\(version) 업데이트", en: "Update to \(version)")
+    }
     public static var downloadTitle: String { localized("내려받기", en: "Download") }
 
     public static func lines(_ status: UpdateStatus) -> [PanelUpdateLine] {
@@ -202,7 +219,7 @@ public struct PanelUpdateLine: Equatable, Sendable, Identifiable {
             let skip = Button(title: skipTitle, name: localized("\(version) 버전 건너뛰기", en: "Skip version \(version)"), press: .skip(version))
             let installs = notice.package != nil && status.problem?.leavesInstall ?? true
             let next = installs ? install(version) : download(notice.page, version: version)
-            lines.append(PanelUpdateLine(id: .notice, text: availableText(version), buttons: [skip, next]))
+            lines.append(PanelUpdateLine(id: .notice, text: installs ? nil : availableText(version), buttons: [skip, next]))
         }
         if let problem = status.problem {
             var buttons: [Button] = []
@@ -217,7 +234,7 @@ public struct PanelUpdateLine: Equatable, Sendable, Identifiable {
     }
 
     static func install(_ version: ReleaseVersion) -> Button {
-        Button(title: installTitle, name: localized("\(version) 버전으로 업데이트", en: "Update to version \(version)"), press: .install)
+        Button(title: installTitle(version), name: localized("\(version) 버전으로 업데이트", en: "Update to version \(version)"), press: .install)
     }
 
     static func availableText(_ version: ReleaseVersion) -> String {

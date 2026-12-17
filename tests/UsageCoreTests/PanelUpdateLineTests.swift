@@ -45,14 +45,65 @@ import Testing
                 let lines = problems.flatMap { PanelUpdateLine.lines(UpdateStatus(notice: notice, problem: $0)) }
                     + stages.flatMap { PanelUpdateLine.lines(UpdateStatus(progress: UpdateProgress(version: version, stage: $0))) }
                 for line in lines {
-                    #expect(!line.text.isEmpty)
+                    // A line without text is told by a button that names the version.
+                    if let text = line.text {
+                        #expect(!text.isEmpty)
+                    } else {
+                        #expect(line.buttons.contains { $0.title.contains("1.3.0") })
+                    }
                     for button in line.buttons { #expect(button.name.contains("1.3.0"), "\(button.name)") }
                 }
             }
         }
-        let korean = PanelUpdateLine.lines(UpdateStatus(notice: notice)).first?.text
-        let english = AppLanguage.$override.withValue(.english) { PanelUpdateLine.lines(UpdateStatus(notice: notice)).first?.text }
-        #expect(korean == "1.3.0 버전이 나왔어요")
-        #expect(english == "Version 1.3.0 is available")
+    }
+
+    private struct Seen: Equatable {
+        var text: String?
+        var titles: [String]
+        var names: [String]
+    }
+
+    private func seen(_ status: UpdateStatus, in language: AppLanguage) -> [Seen] {
+        AppLanguage.$override.withValue(language) {
+            PanelUpdateLine.lines(status).map { Seen(text: $0.text, titles: $0.buttons.map(\.title), names: $0.buttons.map(\.name)) }
+        }
+    }
+
+    /// Update says the version itself, so the notice has no text of its own;
+    /// Download does not, so the line still says which version is out.
+    @Test func theUpdateButtonNamesTheVersionAndTheLineSaysNoMore() throws {
+        let installable = UpdateStatus(notice: try release(installable: true))
+        #expect(seen(installable, in: .korean) == [Seen(text: nil, titles: ["건너뛰기", "1.3.0 업데이트"], names: ["1.3.0 버전 건너뛰기", "1.3.0 버전으로 업데이트"])])
+        #expect(seen(installable, in: .english) == [Seen(text: nil, titles: ["Skip", "Update to 1.3.0"], names: ["Skip version 1.3.0", "Update to version 1.3.0"])])
+
+        let pageOnly = UpdateStatus(notice: try release(installable: false))
+        #expect(seen(pageOnly, in: .korean)
+            == [Seen(text: "1.3.0 버전이 나왔어요", titles: ["건너뛰기", "내려받기"], names: ["1.3.0 버전 건너뛰기", "1.3.0 버전 릴리스 페이지 열기"])])
+        #expect(seen(pageOnly, in: .english)
+            == [Seen(text: "Version 1.3.0 is available", titles: ["Skip", "Download"], names: ["Skip version 1.3.0", "Open the release page for version 1.3.0"])])
+
+        // Progress and problems stay text.
+        let installing = UpdateStatus(notice: try release(installable: true), progress: UpdateProgress(version: version, stage: .downloading))
+        #expect(seen(installing, in: .korean) == [Seen(text: "1.3.0 버전을 내려받는 중…", titles: [], names: [])])
+        let busy = UpdateStatus(notice: try release(installable: true), problem: .busy(.login))
+        #expect(seen(busy, in: .english) == [
+            Seen(text: nil, titles: ["Skip", "Update to 1.3.0"], names: ["Skip version 1.3.0", "Update to version 1.3.0"]),
+            Seen(text: "An account sign-in is in progress. Finish it, then try again.", titles: [], names: []),
+        ])
+    }
+
+    /// A line that is its buttons alone draws no symbol, so the buttons are
+    /// not left beside an empty gap; a line that says something keeps it.
+    @Test func onlyALineWithTextDrawsTheSymbol() throws {
+        let installable = try release(installable: true)
+        func icons(_ status: UpdateStatus) -> [PanelUpdateLine.Kind: Bool] {
+            Dictionary(uniqueKeysWithValues: PanelUpdateLine.lines(status).map { ($0.id, $0.showsIcon) })
+        }
+        #expect(icons(UpdateStatus(notice: installable)) == [.notice: false])
+        #expect(icons(UpdateStatus(notice: try release(installable: false))) == [.notice: true])
+        #expect(icons(UpdateStatus(notice: installable, progress: UpdateProgress(version: version, stage: .downloading))) == [.progress: true])
+        #expect(icons(UpdateStatus(notice: installable, problem: .busy(.login))) == [.notice: false, .problem: true])
+        #expect(icons(UpdateStatus(notice: installable, problem: .stopped(.verify(.signatureInvalid)))) == [.notice: true, .problem: true])
+        #expect(icons(UpdateStatus(problem: .notInstalled(version))) == [.problem: true])
     }
 }

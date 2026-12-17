@@ -111,7 +111,7 @@ A **Usage Reading** we could not replace in time, because the **Provider** was u
 _Avoid_: fallback, cached usage, last-good
 
 **Menu-Bar Item**:
-The one item this app puts in the macOS menu bar: every **Account** that is not a **Hidden Account**, side by side in the user's order, each as its **Provider** logo, its **Account Badge** if it has one, and the share of its **Weekly Window** left, or the share used when the user picks so.
+The one item this app puts in the macOS menu bar: every **Account** that is not a **Hidden Account**, side by side in the user's order, each as its **Provider** logo, its **Account Badge** if it has one, and the share of its **Weekly Window** left, or the share used when the user picks so. While the **Usage Panel** has an **Update Line** for a newer release (its notice or its install under way), the first logo carries the update badge: a circle with an up arrow cut out, at the bottom right, or the top right when that logo has an **Account Badge**; with no Account shown it sits on the app icon. VoiceOver hears "업데이트 있음" / "update available" last.
 _Avoid_: status item, tray icon, widget, card
 
 **Account Badge**:
@@ -133,11 +133,11 @@ The once-a-day request for this app's latest release on GitHub, made after a ref
 _Avoid_: auto-update, update poll, version ping
 
 **Update Line**:
-The line above the **Usage Panel**'s footer that names a newer release, with "건너뛰기" / "Skip" and either "업데이트" / "Update" (**Install and Relaunch**) or "내려받기" / "Download" (the release page). While an install runs it shows the step instead, and a line under it says why an install stopped or did not happen. The version line in the settings shows the same text with its one next step beside the version in place of "Check Now"; Skip is only on the panel.
+The line above the **Usage Panel**'s footer that names a newer release, with "건너뛰기" / "Skip" and either "1.3.0 업데이트" / "Update to 1.3.0" (**Install and Relaunch**), which names the version so the line has no text of its own, or "내려받기" / "Download" (the release page) after "1.3.0 버전이 나왔어요" / "Version 1.3.0 is available". While an install runs it shows the step instead, and a line under it says why an install stopped or did not happen. The version line in the settings shows the same text with its one next step beside the version in place of "Check Now"; Skip is only on the panel.
 _Avoid_: banner, update notification, toast
 
 **Install and Relaunch**:
-Downloading a release's disk image, checking it and its **Release Signature**, staging its app next to the installed one, then quitting so a small script puts the new app in place and opens it. Only when the user presses its button ("업데이트" / "Update"), and not while an account sign-in or removal runs.
+Downloading a release's disk image, checking it and its **Release Signature**, staging its app next to the installed one, then quitting so a small script puts the new app in place and opens it. Only when the user presses its button ("1.3.0 업데이트" / "Update to 1.3.0"), and not while an account sign-in or removal runs.
 _Avoid_: auto-update, silent update, upgrade
 
 **Release Signature**:

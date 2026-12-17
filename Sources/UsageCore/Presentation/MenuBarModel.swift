@@ -6,11 +6,15 @@ public struct MenuBarModel: Equatable, Sendable {
 
     /// With no Account to show (none found, or all hidden), the item is the app icon alone.
     public var showsAppIcon: Bool { items.isEmpty }
+    /// The update badge on the app icon or on the first logo, never on text
+    /// (`UpdateStatus.tellsOfNewVersion`).
+    public var showsUpdateBadge: Bool
 
     /// Every Account that is not hidden, in the snapshot's order (the user's).
     /// `usageShown` is the user's "Show usage as" (`PanelDisplay.usageShown`).
-    public init(snapshot: Snapshot, now: Date, usageShown: UsageShown = .left) {
+    public init(snapshot: Snapshot, now: Date, usageShown: UsageShown = .left, updates: UpdateStatus = UpdateStatus()) {
         items = snapshot.accounts.filter { !$0.isHidden }.map { MenuBarEntry(account: $0, now: now, usageShown: usageShown) }
+        showsUpdateBadge = updates.tellsOfNewVersion
     }
 }
 

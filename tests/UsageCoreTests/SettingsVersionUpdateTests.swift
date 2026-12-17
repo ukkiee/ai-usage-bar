@@ -48,20 +48,21 @@ import Testing
         #expect(seen(UpdateStatus(byHand: .checking), in: .english)
             == Seen(notes: ["Checking…"], tones: [.plain], title: "Check Now", name: "Check for updates now", action: nil))
 
-        // A newer version, found by hand or known already: Update, as on the panel.
+        // A newer version, found by hand or known already: Update, as on the
+        // panel, naming the version, so no line under it says it again.
         for status in [UpdateStatus(notice: notice), UpdateStatus(notice: notice, byHand: .newer(version))] {
             #expect(seen(status, in: .korean)
-                == Seen(notes: ["1.3.0 버전이 나왔어요"], tones: [.plain], title: "업데이트", name: "1.3.0 버전으로 업데이트", action: .press(.install)))
+                == Seen(notes: [], tones: [], title: "1.3.0 업데이트", name: "1.3.0 버전으로 업데이트", action: .press(.install)))
             #expect(seen(status, in: .english)
-                == Seen(notes: ["Version 1.3.0 is available"], tones: [.plain], title: "Update", name: "Update to version 1.3.0", action: .press(.install)))
+                == Seen(notes: [], tones: [], title: "Update to 1.3.0", name: "Update to version 1.3.0", action: .press(.install)))
         }
 
         // Under way: the progress line, and the button drawn but not pressable.
         let installing = UpdateStatus(notice: notice, progress: downloading)
         #expect(seen(installing, in: .korean)
-            == Seen(notes: ["1.3.0 버전을 내려받는 중…"], tones: [.progress], title: "업데이트", name: "1.3.0 버전으로 업데이트", action: nil))
+            == Seen(notes: ["1.3.0 버전을 내려받는 중…"], tones: [.progress], title: "1.3.0 업데이트", name: "1.3.0 버전으로 업데이트", action: nil))
         #expect(seen(installing, in: .english)
-            == Seen(notes: ["Downloading version 1.3.0…"], tones: [.progress], title: "Update", name: "Update to version 1.3.0", action: nil))
+            == Seen(notes: ["Downloading version 1.3.0…"], tones: [.progress], title: "Update to 1.3.0", name: "Update to version 1.3.0", action: nil))
 
         // Stopped: why, in the warning colour, and the release page the panel offers next.
         #expect(seen(failed, in: .korean) == Seen(notes: ["1.3.0 버전이 나왔어요", "서명이 맞지 않아 설치하지 않았어요."], tones: [.plain, .warning],
@@ -72,8 +73,8 @@ import Testing
 
         // Held back by a login: pressed again once it ends, it goes on.
         #expect(seen(UpdateStatus(notice: notice, problem: .busy(.login)), in: .korean)
-            == Seen(notes: ["1.3.0 버전이 나왔어요", "계정 로그인이 진행 중이에요. 로그인을 마친 뒤 다시 눌러 주세요."], tones: [.plain, .warning],
-                    title: "업데이트", name: "1.3.0 버전으로 업데이트", action: .press(.install)))
+            == Seen(notes: ["계정 로그인이 진행 중이에요. 로그인을 마친 뒤 다시 눌러 주세요."], tones: [.warning],
+                    title: "1.3.0 업데이트", name: "1.3.0 버전으로 업데이트", action: .press(.install)))
     }
 
     /// Skipped on the panel after "Check Now" found it: the keeper's notice is

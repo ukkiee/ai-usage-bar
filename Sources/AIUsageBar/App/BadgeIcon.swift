@@ -3,7 +3,9 @@ import UsageCore
 
 /// A Provider logo with its Account Badge: a filled
 /// circle at the bottom right with the letter cut out of it, and a clear ring
-/// that parts it from the logo. A template image: SwiftUI tints it with
+/// that parts it from the logo. The update badge is the same circle with an
+/// up arrow cut out instead; on a logo that has an Account Badge it takes the
+/// top right corner. A template image: SwiftUI tints it with
 /// `.renderingMode(.template)`, the Menu-Bar Item through `MenuBarTitle.tinted`.
 ///
 /// As large as the logo (`Logos.pointSize`, 32 points) and drawn into one
@@ -16,24 +18,35 @@ import UsageCore
 enum BadgeIcon {
     static let size: CGFloat = Logos.pointSize
 
+    /// What a badge's circle has cut out of it.
+    enum Mark: Equatable {
+        case letter(String)
+        case update
+    }
+
     @MainActor private static var cache: [String: NSImage] = [:]
 
     @MainActor
-    static func image(for provider: Provider, badge: String?) -> NSImage? {
+    static func image(for provider: Provider, badge: String?, update: Bool = false) -> NSImage? {
         guard let logo = Logos.image(for: provider) else { return nil }
-        guard let letter = badge, !letter.isEmpty else { return logo }
-        let key = provider.rawValue + "|" + letter
+        let letter = badge.flatMap { $0.isEmpty ? nil : $0 }
+        var marks: [(Mark, BadgeMetrics.Corner)] = letter.map { [(.letter($0), .bottomRight)] } ?? []
+        if update { marks.append((.update, letter == nil ? .bottomRight : .topRight)) }
+        guard !marks.isEmpty else { return logo }
+        let key = provider.rawValue + "|" + (letter ?? "") + (update ? "|update" : "")
         if let cached = cache[key] { return cached }
-        guard let rendered = render(logo: logo, letter: letter) else { return logo }
+        guard let rendered = render(logo, size: NSSize(width: size, height: size), scales: [0.5, 1, 2], marks: marks) else { return logo }
         cache[key] = rendered
         return rendered
     }
 
+    /// `base` with the given badges, as a template image of `size` points
+    /// holding one bitmap per scale. Nil when a bitmap cannot be made.
     @MainActor
-    private static func render(logo: NSImage, letter: String) -> NSImage? {
-        let image = NSImage(size: NSSize(width: size, height: size))
-        for scale: CGFloat in [0.5, 1, 2] {
-            guard let bitmap = render(logo: logo, letter: letter, scale: scale) else { return nil }
+    static func render(_ base: NSImage, size: NSSize, scales: [CGFloat], marks: [(Mark, BadgeMetrics.Corner)]) -> NSImage? {
+        let image = NSImage(size: size)
+        for scale in scales {
+            guard let bitmap = render(base, size: size, scale: scale, marks: marks) else { return nil }
             image.addRepresentation(bitmap)
         }
         image.isTemplate = true
@@ -41,46 +54,68 @@ enum BadgeIcon {
     }
 
     @MainActor
-    private static func render(logo: NSImage, letter: String, scale: CGFloat) -> NSBitmapImageRep? {
-        let pixels = Int(size * scale)
+    private static func render(_ base: NSImage, size: NSSize, scale: CGFloat, marks: [(Mark, BadgeMetrics.Corner)]) -> NSBitmapImageRep? {
         guard let bitmap = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8,
-            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+            bitmapDataPlanes: nil, pixelsWide: Int((size.width * scale).rounded()), pixelsHigh: Int((size.height * scale).rounded()),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
             bytesPerRow: 0, bitsPerPixel: 0
         ) else { return nil }
         // The point size must be set before the context is made: the context takes
         // its scale from it, and drawing in points would otherwise fill a quarter.
-        bitmap.size = NSSize(width: size, height: size)
+        bitmap.size = size
         guard let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return nil }
 
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
         NSGraphicsContext.current = context
         let cg = context.cgContext
-        let full = NSRect(x: 0, y: 0, width: size, height: size)
-        logo.draw(in: full)
+        let full = NSRect(origin: .zero, size: size)
+        base.draw(in: full)
         // A template image is drawn by its alpha alone, so every drawn pixel goes black.
         NSColor.black.set()
         full.fill(using: .sourceIn)
 
-        let badge = BadgeMetrics(side: Double(size))
-        cg.setBlendMode(.clear)
-        NSBezierPath(ovalIn: badge.box).fill()
-        cg.setBlendMode(.normal)
-        NSColor.black.setFill()
-        NSBezierPath(ovalIn: badge.circle).fill()
+        for (mark, corner) in marks {
+            let badge = BadgeMetrics(width: Double(size.width), height: Double(size.height), corner: corner)
+            cg.setBlendMode(.clear)
+            NSBezierPath(ovalIn: badge.box).fill()
+            cg.setBlendMode(.normal)
+            NSColor.black.setFill()
+            NSBezierPath(ovalIn: badge.circle).fill()
+            cg.setBlendMode(.destinationOut)
+            switch mark {
+            case .letter(let letter): cutLetter(letter, badge: badge, in: cg)
+            case .update: cutArrow(badge: badge, in: cg)
+            }
+            cg.setBlendMode(.normal)
+        }
+        return bitmap
+    }
 
-        // Drawn as a CoreText line from its baseline, so the letter's ink
-        // (not its line box) is what gets centred on the circle.
+    /// Drawn as a CoreText line from its baseline, so the letter's ink
+    /// (not its line box) is what gets centred on the circle.
+    private static func cutLetter(_ letter: String, badge: BadgeMetrics, in cg: CGContext) {
         let font = NSFont.systemFont(ofSize: badge.letterSize, weight: .heavy)
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: letter, attributes: [.font: font, .foregroundColor: NSColor.black]))
         cg.textMatrix = .identity
         cg.textPosition = .zero
         let ink = CTLineGetImageBounds(line, cg)
-        cg.setBlendMode(.destinationOut)
         cg.textPosition = badge.letterOrigin(ink: ink)
         CTLineDraw(line, cg)
+    }
 
-        return bitmap
+    private static func cutArrow(badge: BadgeMetrics, in cg: CGContext) {
+        let wings = badge.arrowWings
+        let path = NSBezierPath()
+        path.move(to: badge.arrowTail)
+        path.line(to: badge.arrowTip)
+        path.move(to: wings.left)
+        path.line(to: badge.arrowTip)
+        path.line(to: wings.right)
+        path.lineWidth = badge.arrowStroke
+        path.lineCapStyle = .round
+        path.lineJoinStyle = .round
+        NSColor.black.setStroke()
+        path.stroke()
     }
 }
