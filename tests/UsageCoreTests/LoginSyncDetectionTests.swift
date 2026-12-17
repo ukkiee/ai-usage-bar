@@ -149,7 +149,7 @@ import Testing
         #expect(block.stage == .inUse)
         #expect(block.lines.map(\.text) == [
             "아직 같은 키를 쓰는 다른 Mac이 없어요.",
-            "노트북에는 아직 키가 없어요. 그 Mac에서 \"붙여넣은 키 쓰기\"를 누를 때까지 미리 갱신하지 않아요.",
+            "노트북에 아직 키가 없어서 미리 갱신하지 않아요.",
         ])
     }
 
@@ -172,7 +172,7 @@ import Testing
         let sync = try #require(settingsRow(source, snapshot)?.loginSync)
         #expect(!sync.offersReceives)
         #expect(sync.isWarning)
-        #expect(sync.status == "노트북에도 이 로그인이 있어요. 설정에서 같은 키를 넣어 두지 않으면 한 Mac이 갱신할 때 다른 Mac의 로그인이 끊길 수 있어요.")
+        #expect(sync.status == "노트북에도 이 로그인이 있어요. 설정에서 같은 키를 넣어 주세요.")
     }
 
     /// The same account signed in on each Mac on its own: the logins never met,
@@ -213,13 +213,15 @@ import Testing
 
     @Test func theLinesWithoutAKeyPointToTheKeyAndTheDeadline() {
         #expect(row(.shared(macs: ["MacBook Air"], behind: 0), sharing: false, key: .off)?.status
-            == "MacBook Air에도 이 로그인이 있어요. 설정에서 같은 키를 넣어 두지 않으면 한 Mac이 갱신할 때 다른 Mac의 로그인이 끊길 수 있어요.")
+            == "MacBook Air에도 이 로그인이 있어요. 설정에서 같은 키를 넣어 주세요.")
         #expect(row(.shared(macs: ["MacBook Air", "Mac mini"], behind: 1), sharing: false, key: .off)?.status
-            == "다른 Mac 2대에도 이 로그인이 있어요. 설정에서 같은 키를 넣어 두지 않으면 한 Mac이 갱신할 때 다른 Mac의 로그인이 끊길 수 있어요.")
+            == "다른 Mac 2대에도 이 로그인이 있어요. 설정에서 같은 키를 넣어 주세요.")
         // 2026-12-20 05:10 UTC, 14:10 in Seoul: Codex renews five minutes before.
         let expiry = Date(timeIntervalSince1970: 1_797_743_400)
         #expect(row(.behind(macID: "m", macName: "MacBook Air"), sharing: false, key: .off, expiresAt: expiry)?.status
-            == "MacBook Air에서 이 로그인을 갱신했어요. 설정에서 같은 키를 넣어야 받을 수 있어요. 12월 20일 14:05까지 받지 못하면 로그인이 끊길 수 있어요.")
+            == "MacBook Air에서 갱신한 로그인을 받으려면 설정에서 같은 키를 넣어 주세요. 12월 20일 14:05까지 받지 못하면 로그인이 끊길 수 있어요.")
+        #expect(row(.behind(macID: "m", macName: "MacBook Air"), sharing: false, key: .off)?.status
+            == "MacBook Air에서 갱신한 로그인을 받으려면 설정에서 같은 키를 넣어 주세요. 만료 전에 받지 못하면 로그인이 끊길 수 있어요.")
         // On, but no key yet: the same words, and the receive switch stays.
         let noKey = row(.shared(macs: ["MacBook Air"], behind: 0), sharing: true, key: .missing)
         #expect(noKey?.status?.hasPrefix("MacBook Air에도 이 로그인이 있어요.") == true)
