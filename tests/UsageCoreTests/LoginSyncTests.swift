@@ -1025,6 +1025,105 @@ func olderAppFile(macID: String, name: String, writtenAt: Double, head: String, 
         #expect(AccountRemoval(environment: FakeMachine().environment).treatsAsCopy(account) == false)
     }
 
+    enum Unsure: CaseIterable { case writeFails, driveOffInANewRun }
+
+    /// The receiver's last pass did not write its file, or a new run cannot
+    /// reach iCloud Drive at all: where the login stands is not known well
+    /// enough, and the receiver does not renew at the app's margin, where the
+    /// source renews the same token.
+    @Test(arguments: Unsure.allCases)
+    func aReceiverWithoutAFreshPassDoesNotRenew(_ unsure: Unsure) async throws {
+        try syncedCopies(daysLeft: 8)
+        await rounds(2)
+        #expect(receiver.entry?.receives == true)
+        receiver.answerRefresh("r2")
+        receiver.advance(minutes: 8 * 1440 - 10 - 8)
+        var engine = receiver.engine
+        switch unsure {
+        case .writeFails:
+            receiver.machine.cloud.failWrites()
+        case .driveOffInANewRun:
+            receiver.machine.cloud.turnOffDrive()
+            engine = UsageEngine(environment: receiver.machine.environment)
+        }
+
+        var snapshot = await engine.refresh()
+        for _ in 0..<3 {
+            receiver.advance(minutes: 1)
+            _ = await engine.refresh()
+            snapshot = await engine.waitForLoginSync()
+        }
+
+        switch unsure {
+        case .writeFails: #expect(snapshot.loginSync?.writeFailed == true)
+        case .driveOffInANewRun: #expect(snapshot.loginSync?.status == .iCloudDriveOff)
+        }
+        #expect(receiver.tokenRequests == 0)
+        #expect(receiver.storedRefresh == "r1")
+    }
+
+    /// "Stop Syncing" whose setting cannot be saved changes nothing: the
+    /// consent file is put back as it was, and the passes still sync.
+    @Test func aPressWhoseSettingIsNotSavedLeavesTheConsentAsItWas() async throws {
+        receiver.login(refresh: "r1", daysLeft: 8)
+        try receiver.pressSync()
+        await receiver.round()
+        let kept = receiver.consent
+        let store = SettingsStore(environment: receiver.machine.environment)
+        receiver.machine.files.refuseWrites(to: store.path)
+        receiver.advance(minutes: 1)
+
+        #expect(throws: (any Error).self) { try LoginSyncConsent(environment: receiver.machine.environment).press(false, settings: store) }
+
+        #expect(receiver.consent == kept)
+        receiver.advance(minutes: 5)
+        let snapshot = await receiver.round()
+        #expect(snapshot.loginSync?.consent?.on == true)
+        #expect(receiver.record?.consent?.on == true)
+    }
+
+    /// A press whose setting cannot be saved, and whose consent cannot be put
+    /// back either, stands: it is returned, and the passes apply it.
+    @Test func aPressWhoseConsentCannotBePutBackStandsAsReturned() async throws {
+        receiver.login(refresh: "r1", daysLeft: 8)
+        try receiver.iCloudSync()
+        let store = SettingsStore(environment: receiver.machine.environment)
+        receiver.machine.files.refuseWrites(to: store.path)
+        receiver.machine.files.refuseRemovals()
+
+        let settings = try LoginSyncConsent(environment: receiver.machine.environment).press(true, settings: store)
+
+        #expect(settings.codexLoginSync == false)
+        guard case .mark(let mark) = receiver.consent else {
+            Issue.record("no consent kept: \(receiver.consent)")
+            return
+        }
+        #expect(mark.on)
+        let snapshot = await receiver.round()
+        #expect(snapshot.loginSync?.consent?.on == true)
+    }
+
+    /// A file whose consent is dated far ahead counts neither as a consent nor
+    /// as "Sync" pressed on its Mac, so it cannot hide "Stop Syncing" from the
+    /// Macs following the consent.
+    @Test func aFileWithAConsentFarAheadIsNotCountedAsPressed() async throws {
+        receiver.login(refresh: "r1", daysLeft: 8)
+        try receiver.iCloudSync()
+        let now = receiver.machine.clock.now()
+        try receiver.putHolder(source, head: sha("r1"), consent: LoginSyncConsentMark(on: true, at: now))
+        try receiver.put(LoginSyncRecord(
+            macID: "0000000000000003", macName: "작은 Mac", writtenAt: now, loginChain: LoginSyncRecord.chain,
+            consent: LoginSyncConsentMark(on: true, at: now.addingTimeInterval(LoginSyncPlan.clockSkew + 60 * 60)), pressed: true,
+            logins: [LoginSyncEntry(identity: SyncMac.identity, receives: true, head: sha("r1"), lineage: [], accessExpiresAt: nil)]
+        ))
+
+        let snapshot = await receiver.round()
+
+        #expect(snapshot.loginSync?.consent?.on == true)
+        #expect(snapshot.loginSync?.pressedOn == [])
+        #expect(receiver.settings(snapshot).general.loginSync.stage == .on)
+    }
+
     @Test func aSharedLoginIsRemovedWithoutSigningOut() {
         var account = AccountSnapshot(provider: .codex, home: source.home, name: "Codex", isDefault: false)
         account.loginSync = .shared(macs: ["노트북"], behind: 0)

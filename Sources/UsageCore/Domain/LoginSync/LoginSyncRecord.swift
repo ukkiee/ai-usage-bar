@@ -25,6 +25,16 @@ struct LoginSyncRecord: Equatable, Sendable {
     var logins: [LoginSyncEntry]
 
     var knowsChain: Bool { (loginChain ?? 0) >= Self.chain }
+
+    /// This file as a Mac whose clock reads `now` takes it, before anything
+    /// reads it: a consent mark ahead of that clock (`LoginSyncConsentMark.isAhead`)
+    /// is dropped, and "pressed" stands only with a mark that is on.
+    func taken(at now: Date) -> LoginSyncRecord {
+        var record = self
+        if record.consent?.isAhead(of: now) == true { record.consent = nil }
+        record.pressed = record.pressed && record.consent?.on == true
+        return record
+    }
 }
 
 /// The consent to Sync, with when it was given or taken back. Every Mac keeps

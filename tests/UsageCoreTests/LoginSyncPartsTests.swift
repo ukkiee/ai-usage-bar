@@ -319,6 +319,26 @@ import Testing
         #expect(margin(a, among: [holder(c)], daysLeft: 4, unread: [c]) == CodexTokenRefresh.margin)
     }
 
+    /// Without a fresh pass the files as last read still rank the holders:
+    /// only the first renews, at the app's own margin, as when renewing early
+    /// is not safe. A login once seen on another Mac that no file shows held
+    /// now is not renewed, since that Mac may be its source.
+    @Test func withoutAFreshPassOnlyTheFirstHolderRenews() {
+        let first = "0000000000000000", second = "2222222222222222"
+        let holder = other("1111111111111111", head: "r2", lineage: ["r1"])
+        func unsure(_ me: String?, among others: [LoginSyncRecord], wasShared: Bool = false) -> TimeInterval? {
+            LoginSyncPlan.unsureMargin(LoginSyncPlan.survey(of: mine, among: others), macID: me, wasShared: wasShared)
+        }
+        #expect(unsure(first, among: [holder]) == CodexTokenRefresh.margin)
+        #expect(unsure(second, among: [holder]) == nil)
+        #expect(unsure(second, among: [holder], wasShared: true) == nil)
+        #expect(unsure(nil, among: [holder]) == nil)
+        #expect(unsure(first, among: []) == CodexTokenRefresh.margin)
+        #expect(unsure(first, among: [], wasShared: true) == nil)
+        #expect(unsure(nil, among: []) == CodexTokenRefresh.margin)
+        #expect(unsure(first, among: [other("1111111111111111", head: "r3", lineage: ["r1", "r2"])]) == nil)
+    }
+
     /// Copies expire at the same moment: the Macs must never be free to renew
     /// at once, or two spend one token and the login splits. Each decides
     /// from the other Macs' files alone.
@@ -407,6 +427,28 @@ import Testing
         // Gone for a month.
         let old = LoginKeyRing.Waiting(head: sha("r1"), writtenAt: now.addingTimeInterval(-31 * 86_400))
         #expect(waiting(["1111111111111111": old], []) == [:])
+    }
+
+    /// With Sync off, a Mac already behind keeps the head and the date it had
+    /// while Sync was on: newer files of it never put off its month, and one
+    /// at another head of this lineage is let go rather than followed.
+    @Test func offAMacBehindIsSealedForNoLongerThanAMonthAfterSyncWasLastOn() {
+        let id = "1111111111111111"
+        let then = LoginKeyRing.Waiting(head: sha("r1"), writtenAt: now.addingTimeInterval(-20 * 86_400))
+        let lately = other(id, head: "r1", lineage: [], writtenAt: now)
+        #expect(waiting([id: then], [lately], consented: false) == [id: then])
+        #expect(waiting([id: then], [lately]) == [id: LoginKeyRing.Waiting(head: sha("r1"), writtenAt: now)])
+        let lastOn = LoginKeyRing.Waiting(head: sha("r1"), writtenAt: now.addingTimeInterval(-(LoginSyncKeeper.forgottenAfter + 60)))
+        #expect(waiting([id: lastOn], [lately], consented: false) == [:])
+
+        let longer = LoginLineage.Line(identity: identity, head: sha("r3"), lineage: [sha("r1"), sha("r2")])
+        let moved = other(id, head: "r2", lineage: ["r1"], writtenAt: now)
+        func pass(consented: Bool) -> [String: LoginKeyRing.Waiting] {
+            LoginSyncKeeper.waiting(LoginKeyRing.Entry(identity: identity, waiting: [id: then]), line: longer, others: [moved], fresh: [id],
+                                    consented: consented, now: now).waiting
+        }
+        #expect(pass(consented: false) == [:])
+        #expect(pass(consented: true) == [id: LoginKeyRing.Waiting(head: sha("r2"), writtenAt: now)])
     }
 
     /// A file dated a year ahead (a clock far ahead, or a made-up file) is

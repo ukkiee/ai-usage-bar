@@ -64,7 +64,10 @@ struct LoginSyncRound: Sendable {
         case .behind, .split, .rewound: return Prepared(auth: auth, standing: standing, margin: nil, keepKey: keepKey)
         case .alone, .shared: break
         }
-        guard fresh, let macID else { return Prepared(auth: auth, standing: standing, margin: CodexTokenRefresh.margin, keepKey: keepKey) }
+        guard fresh, let macID else {
+            let wasShared = LoginLineage(environment: environment).wasShared(home: home)
+            return Prepared(auth: auth, standing: standing, margin: LoginSyncPlan.unsureMargin(survey, macID: macID, wasShared: wasShared), keepKey: keepKey)
+        }
         let now = environment.clock.now()
         let expiresIn = CodexTokenRefresh.expiry(of: auth.accessToken).map { $0.timeIntervalSince(now) }
         let early = LoginSyncPlan.Early(consented: consent?.on == true, keyKept: keyKept, settled: settled, unread: unread, now: now)

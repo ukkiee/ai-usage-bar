@@ -209,4 +209,24 @@ enum LoginSyncPlan {
     static func notEarly(rank: Int) -> TimeInterval? {
         rank == 0 ? CodexTokenRefresh.margin : nil
     }
+
+    /// How early a login is renewed when the last pass is not fresh enough to
+    /// act on (`LoginSyncRound.fresh`) or this Mac has no mac id. The files as
+    /// last read still say who holds it: a Mac not first among them, or whose
+    /// rank is not known, does not renew, as in `notEarly`. Nor does a login
+    /// once seen on another Mac (`LoginLineage.wasShared`) that no file read
+    /// shows held now: that Mac may be its source, renewing at the same
+    /// margin. Not renewed here, a copy is renewed by its own Codex at
+    /// `CodexTokenRefresh.codexMargin`, as a receiver's is.
+    static func unsureMargin(_ survey: Survey, macID: String?, wasShared: Bool) -> TimeInterval? {
+        switch survey.standing {
+        case .behind, .split, .rewound:
+            return nil
+        case .alone:
+            return wasShared ? nil : CodexTokenRefresh.margin
+        case .shared:
+            guard let macID else { return nil }
+            return notEarly(rank: rank(survey, macID: macID))
+        }
+    }
 }

@@ -201,15 +201,39 @@ public struct LoginSyncConsent: Sendable {
 
     /// "Sync" (`on`) or "Stop Syncing" on this Mac: the consent, now or just
     /// after the one kept here (`LoginSyncConsentMark.press`), and
-    /// `AppSettings.codexLoginSync`, which says where it was pressed. The caller
-    /// has the engine take it up (`UsageEngine.settingsChanged`).
+    /// `AppSettings.codexLoginSync`, which says where it was pressed. Returned:
+    /// the consent stands, and the caller has the engine take it up
+    /// (`UsageEngine.settingsChanged`). Thrown: nothing changed, the engine has
+    /// nothing to take up. A consent file that is there but cannot be read is
+    /// left as it is, since it could not be put back.
+    ///
+    /// The consent is what a pass applies, so both are written under the lock
+    /// `merge` takes: no pass reads a consent that is then put back. When the
+    /// setting cannot be saved the consent file is put back as it was; when
+    /// that fails too the consent stands and is returned, with the setting as
+    /// it was, so what the screen says is what the passes apply.
     public func press(_ on: Bool, settings: SettingsStore) throws -> AppSettings {
         let now = environment.clock.now()
-        try LoginKeyRing.lock.withLock {
-            let kept: LoginSyncConsentMark? = if case .mark(let mark) = load() { mark } else { nil }
+        return try LoginKeyRing.lock.withLock {
+            let before: Data? = environment.files.mayExist(atPath: path) ? try environment.files.contents(atPath: path) : nil
+            let kept = before.flatMap { try? Self.decoder.decode(LoginSyncConsentMark.self, from: $0) }
             try save(LoginSyncConsentMark.press(on, now: now, after: kept))
+            do {
+                return try settings.update { $0.codexLoginSync = on }
+            } catch {
+                do {
+                    if let before {
+                        try environment.files.writeAtomically(before, toPath: path)
+                    } else {
+                        try environment.files.removeFile(atPath: path)
+                    }
+                } catch let undo {
+                    environment.log.log("login sync: could not save the setting (\(error)) nor put the consent back (\(undo)); the consent stands")
+                    return settings.load()
+                }
+                throw error
+            }
         }
-        return try settings.update { $0.codexLoginSync = on }
     }
 
     private static var encoder: JSONEncoder {

@@ -267,7 +267,10 @@ final class LoginSyncKeeper: @unchecked Sendable {
     /// The Macs behind on `line`. Only a file read as it is now moves one on
     /// or lets it go, and only by holding this head or one after it; a file
     /// gone, not downloaded or not readable keeps it. While Sync is on a Mac
-    /// found behind is added. A Mac whose last file is older than
+    /// found behind is added. While it is off nothing is added or moved on: a
+    /// Mac kept keeps the head and the date it had when Sync was last seen on,
+    /// so no file written since puts off its end, and one at another head is
+    /// let go. A Mac whose last file is older than
     /// `forgottenAfter` is gone; a file dated ahead of this Mac's clock is
     /// counted from when this Mac first read that same file (`LoginKeyRing.Ahead`),
     /// so it is forgotten as well and stays forgotten while it does not change.
@@ -298,8 +301,10 @@ final class LoginSyncKeeper: @unchecked Sendable {
                 kept.ahead[id] = seen
                 since = min(seen.seenAt, now)
             }
-            if consented || kept.waiting[id] != nil {
+            if consented {
                 kept.waiting[id] = LoginKeyRing.Waiting(head: entry.head, writtenAt: since)
+            } else if kept.waiting[id]?.head != entry.head {
+                kept.waiting[id] = nil
             }
         }
         kept.waiting = kept.waiting.filter { now.timeIntervalSince($0.value.writtenAt) <= forgottenAfter }
@@ -362,7 +367,7 @@ final class LoginSyncKeeper: @unchecked Sendable {
                         notRead()
                         continue
                     }
-                    seen[id] = record
+                    seen[id] = record.taken(at: now)
                     fresh.insert(id)
                 case .newerFormat:
                     environment.log.log("login sync: \(name) is from a newer version of the app")

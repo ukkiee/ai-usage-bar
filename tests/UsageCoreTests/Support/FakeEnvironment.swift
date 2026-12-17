@@ -371,13 +371,19 @@ final class RecordingFileSystem: FileSystem, @unchecked Sendable {
     }
 
     func writeAtomically(_ data: Data, toPath path: String) throws {
-        let hook = lock.withLock {
+        let (hook, refused) = lock.withLock {
             written.append(path)
-            return writeHook
+            return (writeHook, refusedWrites.contains(path))
         }
         hook?(path)
+        if refused { throw POSIXError(.EACCES) }
         try base.writeAtomically(data, toPath: path)
     }
+
+    private var refusedWrites: Set<String> = []
+
+    /// Makes every write of `path` fail from now on, as a file the app may not change would.
+    func refuseWrites(to path: String) { lock.withLock { _ = refusedWrites.insert(path) } }
 
     private var renamed: [[String]] = []
     private var refusingRenames = false
