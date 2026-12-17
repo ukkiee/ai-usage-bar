@@ -140,14 +140,41 @@ import Testing
     // MARK: Login Sync
 
     @Test(arguments: [
-        (LoginSyncStanding.shared(macs: 1, behind: 0), "Sharing this login with 1 other Mac."),
-        (.shared(macs: 2, behind: 0), "Sharing this login with 2 other Macs."),
-        (.shared(macs: 3, behind: 1), "Waiting for 1 other Mac to take the new login."),
-        (.shared(macs: 3, behind: 2), "Waiting for 2 other Macs to take the new login."),
+        (LoginSyncStanding.shared(macs: ["Air"], behind: 0), "Sharing this login with 1 other Mac."),
+        (.shared(macs: ["Air", "mini"], behind: 0), "Sharing this login with 2 other Macs."),
+        (.shared(macs: ["Air", "mini", "Studio"], behind: 1), "Waiting for 1 other Mac to take the new login."),
+        (.shared(macs: ["Air", "mini", "Studio"], behind: 2), "Waiting for 2 other Macs to take the new login."),
     ])
     func otherMacsAreCountedWithPlurals(standing: LoginSyncStanding, status: String) {
         let sync = english { SettingsAccountLoginSync(standing: standing, receives: true, spokenName: "codex") }
         #expect(sync.status == status)
+    }
+
+    @Test func theLinesWithoutAKeyAreEnglish() {
+        // 2026-12-20 14:10 UTC: Codex renews five minutes before.
+        let expiry = Date(timeIntervalSince1970: 1_797_775_800)
+        let texts = english {
+            [
+                SettingsAccountLoginSync(standing: .shared(macs: ["Air"], behind: 0), receives: false, spokenName: "codex", usesKey: false).status,
+                SettingsAccountLoginSync(standing: .shared(macs: ["Air", "mini"], behind: 0), receives: false, spokenName: "codex", usesKey: false).status,
+                SettingsAccountLoginSync(standing: .behind(macID: "m", macName: "Air"), receives: false, spokenName: "codex", usesKey: false,
+                                         takeBy: expiry.addingTimeInterval(-CodexTokenRefresh.margin), timeZone: Self.gmt).status,
+            ]
+        }
+        #expect(texts == [
+            #"Air has this login too. Unless "Share Codex login" is on in Settings, one Mac renewing it can end the login on the other."#,
+            #"2 other Macs have this login too. Unless "Share Codex login" is on in Settings, one Mac renewing it can end the login on the others."#,
+            #"Air renewed this login. Turn on "Share Codex login" in Settings and use the same key to take it. If it isn't taken by Dec 20, 14:05, the login can end."#,
+        ])
+    }
+
+    @Test func theICloudSyncCardNamesTheFingerprintsInEnglish() {
+        english {
+            #expect(SettingsMacTotals.confirmDetails == [
+                "Uploaded: token counts, Mac name, app version, whether it's a laptop, Codex login fingerprints (one-way hashes)",
+                #"Never uploaded: logins (except encrypted ones passed between Macs with "Share Codex login" on), emails, prompts, paths"#,
+            ])
+        }
     }
 
     @Test func theCopiedKeyNoteNamesTheButtonInTheSameLanguage() {
@@ -177,6 +204,9 @@ import Testing
                 MenuBarAccessibility.label(snapshot: Snapshot(accounts: [stale, expired]), now: Self.now, usageShown: .used),
                 String(describing: SettingsAccountLoginSync(standing: .behind(macID: "m", macName: "Desk"), receives: true, spokenName: "codex")),
                 String(describing: SettingsAccountLoginSync(standing: .split, receives: false, spokenName: "codex")),
+                String(describing: SettingsAccountLoginSync(standing: .shared(macs: ["Air"], behind: 0), receives: false, spokenName: "codex", usesKey: false)),
+                String(describing: SettingsAccountLoginSync(standing: .behind(macID: "m", macName: "Air"), receives: false, spokenName: "codex", usesKey: false, takeBy: Self.now, timeZone: Self.gmt)),
+                String(describing: SettingsAccountLoginSync(standing: .behind(macID: "m", macName: "Air"), receives: false, spokenName: "codex", usesKey: false)),
                 SettingsLoginSync.title, SettingsLoginSync.explainText, SettingsLoginSync.notAKeyText,
                 SettingsAccountLoginSync.receivesHelp, AddAccountScreens.servicesGuide, AddAccountScreens.nameTitle(.codex),
                 PanelTokenTable.title, PanelTokenTable.columns.joined(), PanelFooter.refreshName,

@@ -84,6 +84,36 @@ final class SyncMac: @unchecked Sendable {
     func standing(_ snapshot: Snapshot) -> LoginSyncStanding? {
         snapshot.accounts.first { $0.home == home }?.loginSync
     }
+
+    /// "iCloud Sync" on and "Share Codex login" off; `key` left in the key file from before.
+    func detectOnly(keyLeft key: LoginSyncKey? = nil) throws {
+        if let key { try LoginSyncKeyStore(environment: machine.environment).save(key) }
+        _ = try SettingsStore(environment: machine.environment).update {
+            $0.macTotals = true
+            $0.codexLoginSync = false
+        }
+    }
+
+    /// This Mac's file as JSON, to see which keys it holds at all.
+    var rawFile: [String: Any]? {
+        machine.cloud.file(atPath: syncFile).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    }
+
+    /// The fields of a login entry written without a key (ADR 0006).
+    static let fingerprintFields = ["accessExpiresAt", "head", "identity", "lineage", "receives"]
+
+    /// This Mac renewed r1 to r2, and `other`'s file, sealed with `key`, still
+    /// holds r1: with a key, this Mac would seal its login for it.
+    func holdLoginAhead(of other: SyncMac, key: LoginSyncKey) throws {
+        let identity = LoginIdentity.codex(idToken: Self.idToken())!
+        _ = LoginLineage(environment: machine.environment).observe(home: home, identity: identity, head: sha("r1"))
+        login(refresh: "r2", daysLeft: 8)
+        let behind = LoginSyncRecord(
+            macID: other.macID, macName: "노트북", writtenAt: machine.clock.now(), keyCheck: key.check,
+            logins: [LoginSyncEntry(identity: identity, receives: true, head: sha("r1"), lineage: [], accessExpiresAt: nil, sealed: nil)]
+        )
+        machine.cloud.put(try LoginSyncCoding.encode(behind), atPath: LoginSyncKeeper.folder(machine.cloud) + "/" + other.macID + ".json")
+    }
 }
 
 func sha(_ text: String) -> String { LoginCopies.fingerprint(text) }
@@ -155,7 +185,7 @@ func sha(_ text: String) -> String { LoginCopies.fingerprint(text) }
         let entry = try #require(source.record?.logins.first)
         #expect(entry.head == sha("r2"))
         #expect(entry.sealed == nil)
-        #expect(receiver.standing(await receiver.round()) == .shared(macs: 1, behind: 0))
+        #expect(receiver.standing(await receiver.round()) == .shared(macs: ["책상 Mac"], behind: 0))
     }
 
     /// The receiver was off while the source renewed: the first round after it
@@ -285,7 +315,7 @@ func sha(_ text: String) -> String { LoginCopies.fingerprint(text) }
 
         #expect(source.tokenRequests == 0)
         #expect(receiver.tokenRequests == 0)
-        #expect(source.standing(await source.round()) == .shared(macs: 1, behind: 0))
+        #expect(source.standing(await source.round()) == .shared(macs: ["노트북"], behind: 0))
     }
 
     /// Two Macs receive, and the source is off past their two days: one of
@@ -370,13 +400,34 @@ func sha(_ text: String) -> String { LoginCopies.fingerprint(text) }
 
     // MARK: Off
 
-    @Test func turningItOffDeletesThisMacsFile() async throws {
-        source.login(refresh: "r1", daysLeft: 4.5)
+    /// Off, "Share Codex login" takes the key check and the sealed login out of
+    /// this Mac's file, and leaves the fingerprints while iCloud Sync is on.
+    @Test func turningItOffLeavesTheFingerprintsAlone() async throws {
+        try source.holdLoginAhead(of: receiver, key: key)
         try source.turnOn(key: key)
+        await source.round()
+        await source.round()
+        #expect(source.record?.logins.first?.sealed != nil)
+
+        _ = try SettingsStore(environment: source.machine.environment).update { $0.codexLoginSync = false }
+        _ = await source.engine.settingsChanged()
+        let snapshot = await source.engine.waitForLoginSync()
+
+        let file = try #require(source.rawFile)
+        #expect(file["keyCheck"] == nil)
+        let logins = try #require(file["logins"] as? [[String: Any]])
+        #expect(logins.map { $0.keys.sorted() } == [SyncMac.fingerprintFields])
+        #expect(snapshot.loginSync?.key == .off)
+    }
+
+    @Test(arguments: [true, false])
+    func turningICloudSyncOffDeletesThisMacsFile(sharing: Bool) async throws {
+        source.login(refresh: "r1", daysLeft: 4.5)
+        if sharing { try source.turnOn(key: key) } else { try source.detectOnly() }
         await source.round()
         #expect(source.record != nil)
 
-        _ = try SettingsStore(environment: source.machine.environment).update { $0.codexLoginSync = false }
+        _ = try SettingsStore(environment: source.machine.environment).update { $0.macTotals = false }
         _ = await source.engine.settingsChanged()
         let snapshot = await source.engine.waitForLoginSync()
 
@@ -395,22 +446,27 @@ func sha(_ text: String) -> String { LoginCopies.fingerprint(text) }
         #expect(snapshot.loginSync == nil)
     }
 
-    @Test func withoutAKeyNoFileIsWritten() async throws {
-        source.login(refresh: "r1", daysLeft: 4.5)
+    @Test func withoutAKeyTheFileHoldsFingerprintsOnly() async throws {
+        try source.holdLoginAhead(of: receiver, key: key)
         _ = try SettingsStore(environment: source.machine.environment).update {
             $0.macTotals = true
             $0.codexLoginSync = true
         }
 
+        await source.round()
         let snapshot = await source.round()
 
-        #expect(snapshot.loginSync?.status == .noKey)
-        #expect(source.record == nil)
+        #expect(snapshot.loginSync?.key == .missing)
+        #expect(source.standing(snapshot) == .shared(macs: ["노트북"], behind: 1))
+        let file = try #require(source.rawFile)
+        #expect(file["keyCheck"] == nil)
+        let logins = try #require(file["logins"] as? [[String: Any]])
+        #expect(logins.map { $0.keys.sorted() } == [SyncMac.fingerprintFields])
     }
 
     @Test func aSharedLoginIsRemovedWithoutSigningOut() {
         var account = AccountSnapshot(provider: .codex, home: source.home, name: "Codex", isDefault: false)
-        account.loginSync = .shared(macs: 1, behind: 0)
+        account.loginSync = .shared(macs: ["노트북"], behind: 0)
 
         let removal = AccountRemoval(environment: source.machine.environment)
         #expect(removal.treatsAsCopy(account))
@@ -552,8 +608,8 @@ func sha(_ text: String) -> String { LoginCopies.fingerprint(text) }
 
     @Test func standingAgainstTheOtherMacs() {
         #expect(LoginSyncPlan.standing(of: mine, among: []).standing == .alone)
-        #expect(LoginSyncPlan.standing(of: mine, among: [other("1111111111111111", head: "r2", lineage: ["r1"])]).standing == .shared(macs: 1, behind: 0))
-        #expect(LoginSyncPlan.standing(of: mine, among: [other("1111111111111111", head: "r1", lineage: [])]).standing == .shared(macs: 1, behind: 1))
+        #expect(LoginSyncPlan.standing(of: mine, among: [other("1111111111111111", head: "r2", lineage: ["r1"])]).standing == .shared(macs: ["1111111111111111"], behind: 0))
+        #expect(LoginSyncPlan.standing(of: mine, among: [other("1111111111111111", head: "r1", lineage: [])]).standing == .shared(macs: ["1111111111111111"], behind: 1))
         #expect(LoginSyncPlan.standing(of: mine, among: [other("1111111111111111", head: "r3", lineage: ["r1", "r2"])]).standing == .behind(macID: "1111111111111111", macName: "1111111111111111"))
         #expect(LoginSyncPlan.standing(of: mine, among: [other("1111111111111111", head: "r2b", lineage: ["r1"])]).standing == .split)
         #expect(LoginSyncPlan.standing(of: mine, among: [other("1111111111111111", head: "r3", lineage: ["r2"], identity: sha("someone else"))]).standing == .alone)
@@ -571,16 +627,17 @@ func sha(_ text: String) -> String { LoginCopies.fingerprint(text) }
 
     @Test func howEarlyALoginIsRenewed() {
         let me = LoginSyncPlan.ThisMac(id: "0000000000000000", keyCheck: "0123456789abcdef")
+        let shared = LoginSyncStanding.shared(macs: ["1111111111111111"], behind: 0)
         func margin(_ standing: LoginSyncStanding, receives: Bool, settled: Bool) -> TimeInterval? {
-            let holders = standing == .shared(macs: 1, behind: 0) ? ["1111111111111111": me.keyCheck] : [:]
+            let holders: [String: String?] = standing == shared ? ["1111111111111111": me.keyCheck] : [:]
             let survey = LoginSyncPlan.Survey(standing: standing, source: nil, holderKeys: holders, receivers: [])
             return LoginSyncPlan.refreshMargin(survey, mac: me, receives: receives, settled: settled, expiresIn: 1.9 * 86_400)
         }
         #expect(margin(.alone, receives: false, settled: true) == CodexTokenRefresh.margin)
-        #expect(margin(.shared(macs: 1, behind: 0), receives: false, settled: true) == LoginSyncPlan.sourceMargin)
-        #expect(margin(.shared(macs: 1, behind: 0), receives: true, settled: true) == LoginSyncPlan.receiverMargin)
-        #expect(margin(.shared(macs: 1, behind: 0), receives: false, settled: false) == CodexTokenRefresh.margin)
-        #expect(margin(.shared(macs: 1, behind: 0), receives: true, settled: false) == nil)
+        #expect(margin(shared, receives: false, settled: true) == LoginSyncPlan.sourceMargin)
+        #expect(margin(shared, receives: true, settled: true) == LoginSyncPlan.receiverMargin)
+        #expect(margin(shared, receives: false, settled: false) == CodexTokenRefresh.margin)
+        #expect(margin(shared, receives: true, settled: false) == nil)
         #expect(margin(.behind(macID: "", macName: ""), receives: false, settled: true) == nil)
         #expect(margin(.split, receives: false, settled: true) == nil)
         #expect(LoginSyncPlan.notEarly(receives: true) == nil)
@@ -588,7 +645,7 @@ func sha(_ text: String) -> String { LoginCopies.fingerprint(text) }
 
     // MARK: Who renews early
 
-    func holder(_ id: String, keyCheck: String = "0123456789abcdef", receives: Bool = false, head: String = "r2", lineage: [String] = ["r1"], identity: String? = nil) -> LoginSyncRecord {
+    func holder(_ id: String, keyCheck: String? = "0123456789abcdef", receives: Bool = false, head: String = "r2", lineage: [String] = ["r1"], identity: String? = nil) -> LoginSyncRecord {
         LoginSyncRecord(macID: id, macName: id, writtenAt: Date(), keyCheck: keyCheck,
                         logins: [LoginSyncEntry(identity: identity ?? self.identity, receives: receives, head: sha(head), lineage: lineage.map(sha), accessExpiresAt: nil, sealed: nil)])
     }
@@ -613,6 +670,8 @@ func sha(_ text: String) -> String { LoginCopies.fingerprint(text) }
 
         let early = earlyMargin(me, among: [sameKey, holder("2222222222222222")], receives: receives, daysLeft: 1.9)
         #expect(early == (receives ? 2 * 86_400.0 : 5 * 86_400.0))
+        // A Mac that uses no key cannot take the login either.
+        #expect(earlyMargin(me, among: [sameKey, holder("2222222222222222", keyCheck: nil)], receives: receives, daysLeft: 1.9) == withoutLoginSync)
         // A Mac with another key that holds another account's login is no holder.
         #expect(earlyMargin(me, among: [sameKey, holder("2222222222222222", keyCheck: otherKey, identity: sha("someone else"))], receives: receives, daysLeft: 1.9) == early)
     }

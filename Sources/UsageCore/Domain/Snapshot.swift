@@ -19,7 +19,7 @@ public struct Snapshot: Equatable, Sendable {
     public var isFindingAccounts: Bool
     /// Mac Totals as of its last pass; nil while the user has it off.
     public var macTotals: MacTotalsState?
-    /// Login Sync ("Share Codex login"); nil while it is off.
+    /// Login Sync (ADR 0006); nil while Mac Totals is off.
     public var loginSync: LoginSyncState?
 
     public init(accounts: [AccountSnapshot] = [], isRefreshing: Bool = false, lastRefreshAt: Date? = nil, tokenLedger: TokenLedger? = nil, isReadingTokenLedger: Bool = false, priceTable: PriceTable? = nil, priceTableStatus: PriceTableStatus = PriceTableStatus(), isFindingAccounts: Bool = false, macTotals: MacTotalsState? = nil, loginSync: LoginSyncState? = nil) {
@@ -70,8 +70,11 @@ public struct AccountSnapshot: Equatable, Sendable, Identifiable {
     /// The Reset Credit rows and the state of a claim.
     public var resetCreditList = ResetCreditList()
     /// Where this Codex login stands with the other Macs (Login Sync, ADR 0006);
-    /// nil while Login Sync is off or the login was not looked at.
+    /// nil while Mac Totals is off or the login was not looked at.
     public var loginSync: LoginSyncStanding?
+    /// When this Codex login's access token expires, as its last read left it;
+    /// its Codex renews it `CodexTokenRefresh.margin` before. nil when not known.
+    public var accessExpiresAt: Date?
 
     /// Another Mac holds this login too, or did: signing it out here would end it there.
     public var isSharedWithOtherMacs: Bool {

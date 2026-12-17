@@ -89,7 +89,7 @@ A Mac whose **Mac Ledger** this Mac reads, signed in to the same iCloud account 
 _Avoid_: remote, peer, device
 
 **Login Sync**:
-A Codex login copied between Macs kept in step through iCloud Drive (ADR 0006): the Mac that renewed it hands the new login to the others, sealed with the **Login Sync Key**, and a Mac behind on it never renews it. On screen: "Share Codex login" in English, "Codex 로그인 공유" in Korean. Works only while **Mac Totals** is on.
+A Codex login copied between Macs kept in step through iCloud Drive (ADR 0006). With **Mac Totals** on, each Mac publishes fingerprints of its Codex logins, so a copy on another Mac is seen and never signed out; with "Share Codex login" ("Codex 로그인 공유" in Korean) on as well, the Mac that renewed it hands the new login to the others, sealed with the **Login Sync Key**. A Mac behind on it never renews it. Works only while **Mac Totals** is on.
 _Avoid_: token sync, auth sync, sharing
 
 **Login Sync Key**:
