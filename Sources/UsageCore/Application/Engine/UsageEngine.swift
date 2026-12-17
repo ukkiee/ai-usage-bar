@@ -72,6 +72,11 @@ public actor UsageEngine {
     private let loginSyncKeeper = LoginSyncKeeper()
     /// Login Sync as of its last pass; nil while Mac Totals is off (ADR 0006).
     private var loginSync: LoginSyncState?
+    /// Mac Totals on with no pass to run (`loginSyncWorks` false), and a key
+    /// file left there: published in place of `loginSync` so settings can offer
+    /// "Use This Key" and "Remove Key" (ADR 0010). Told the way a pass tells
+    /// it (`LoginSyncKeyUse`), without reading the key file.
+    private var keyLeftWithoutPass = false
     /// Login Sync at work (Mac Totals on), as the settings last read say.
     private var loginSyncOn = false
     /// A key put in too (`AppSettings.codexLoginSync`): this Mac may seal and take logins with its key.
@@ -177,7 +182,8 @@ public actor UsageEngine {
     }
 
     public var snapshot: Snapshot {
-        Snapshot(accounts: accounts.map(shown), isRefreshing: job != nil, lastRefreshAt: lastRefreshAt, tokenLedger: tokenLedger, isReadingTokenLedger: firstLedgerRead != nil, priceTable: priceTable, priceTableStatus: priceTableStatus, isFindingAccounts: !hasDiscovered, macTotals: macTotals, loginSync: loginSync)
+        Snapshot(accounts: accounts.map(shown), isRefreshing: job != nil, lastRefreshAt: lastRefreshAt, tokenLedger: tokenLedger, isReadingTokenLedger: firstLedgerRead != nil, priceTable: priceTable, priceTableStatus: priceTableStatus, isFindingAccounts: !hasDiscovered, macTotals: macTotals,
+                 loginSync: loginSync ?? (keyLeftWithoutPass ? LoginSyncState(status: .checking, key: .unused) : nil))
     }
 
     @discardableResult
@@ -1309,6 +1315,7 @@ public actor UsageEngine {
     /// Mac Totals' pass is not; one asked for while one runs follows it, once.
     private func updateLoginSync() {
         guard loginSyncWorks else {
+            var changed = false
             if loginSync != nil {
                 loginSync = nil
                 loginSyncAgain = false
@@ -1316,10 +1323,18 @@ public actor UsageEngine {
                 let keeper = loginSyncKeeper
                 let environment = environment
                 loginSyncTurnOffs.append(Task.detached(priority: .utility) { await keeper.turnOff(environment: environment) })
-                publish()
+                changed = true
             }
+            // Looks only at the local key file, never at iCloud Drive.
+            let keyLeft = loginSyncOn && LoginSyncKeyUse(sharing: loginSyncShares, environment: environment).state == .unused
+            if keyLeft != keyLeftWithoutPass {
+                keyLeftWithoutPass = keyLeft
+                changed = true
+            }
+            if changed { publish() }
             return
         }
+        keyLeftWithoutPass = false
         let key = LoginSyncKeyUse(sharing: loginSyncShares, environment: environment)
         if loginSync == nil {
             loginSync = LoginSyncState(status: .checking, key: key.state)

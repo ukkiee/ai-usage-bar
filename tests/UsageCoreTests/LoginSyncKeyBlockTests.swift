@@ -127,6 +127,35 @@ import Testing
         #expect(reads.count == 0)
     }
 
+    /// A Mac with no Codex login runs no pass, yet a key file left there shows
+    /// with its buttons, and "Remove Key" takes it away. Neither touches the
+    /// Login Sync folder nor reads the key.
+    @Test(arguments: [false, true])
+    func aKeyLeftOnAMacWithoutACodexLoginCanBeRemoved(left: Bool) async throws {
+        try source.detectOnly(keyLeft: left ? key : nil)
+        let keyPath = LoginSyncKeyStore(environment: source.machine.environment).path
+        let reads = KeyReads()
+        source.machine.files.beforeRead { if $0 == keyPath { reads.add() } }
+
+        let snapshot = await source.round()
+
+        #expect(!snapshot.accounts.contains { $0.provider == .codex })
+        let shown = block(source, snapshot)
+        #expect(shown.stage == (left ? .keyLeft : nil))
+        #expect(shown.buttons == (left ? [.useKeptKey, .removeKey] : []))
+
+        if left {
+            _ = try LoginSyncConsent(environment: source.machine.environment, settings: SettingsStore(environment: source.machine.environment)).remove()
+            _ = await source.engine.settingsChanged()
+            let after = await source.engine.waitForLoginSync()
+
+            #expect(!LoginSyncKeyStore(environment: source.machine.environment).mayExist)
+            #expect(!block(source, after).isShown)
+        }
+        #expect(!source.machine.cloud.calls.contains { $0.contains(LoginSyncKeeper.folderName) })
+        #expect(reads.count == 0)
+    }
+
     @Test func removeKeyTakesTheKeyAndTheConsentOutOfTheNextPass() async throws {
         try source.holdLoginAhead(of: receiver, key: key)
         try source.turnOn(key: key)

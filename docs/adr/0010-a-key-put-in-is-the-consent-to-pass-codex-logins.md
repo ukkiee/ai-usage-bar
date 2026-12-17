@@ -10,7 +10,7 @@ This replaces the part of ADR 0006 where the user turns sealing on with a switch
 
 ## How it works
 
-- **The block shows** while "iCloud 동기화" is on and (a) another Mac holds one of this Mac's Codex logins (`AccountSnapshot.isSharedWithOtherMacs`), (b) this Mac uses a key, or (c) a key file is left that this Mac does not use. Otherwise nothing shows: a Mac with no Codex login, or the same account signed in on its own on each Mac.
+- **The block shows** while "iCloud 동기화" is on and (a) another Mac holds one of this Mac's Codex logins (`AccountSnapshot.isSharedWithOtherMacs`), (b) this Mac uses a key, or (c) a key file is left that this Mac does not use, on a Mac with no Codex login too, where only that the file is there is looked at and nothing in iCloud Drive is touched. Otherwise nothing shows: a Mac with no Codex login and no key file, or the same account signed in on its own on each Mac.
 - **What it offers:**
   - No key here and none on the Macs holding the login: "새 키 만들기" and "붙여넣은 키 쓰기", naming the other Mac and what a key does.
   - No key here, but a Mac holding the login has one: "붙여넣은 키 쓰기", naming the Mac to copy it from. "새 키 만들기" stays, drawn as a link: a new key would part this Mac from that one, but a Mac that is gone keeps its file for 30 days, and without the button a user who cannot reach it could not start over.
