@@ -43,7 +43,7 @@ public struct LatestRelease: Equatable, Sendable {
     /// The tag as written ("v1.2.0"): the asset names carry it so.
     public let tag: String
     public let page: URL
-    /// What "Install and Relaunch" fetches; nil when the release does not
+    /// What "Update" fetches; nil when the release does not
     /// offer it as `UpdatePackage.select` requires, and the page is the way.
     public let package: UpdatePackage?
 

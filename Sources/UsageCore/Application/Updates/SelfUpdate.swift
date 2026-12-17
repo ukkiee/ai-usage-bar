@@ -224,7 +224,7 @@ public enum UpdateBusy: Equatable, Sendable {
     /// An Account's removal is signing out or moving its folder.
     case removal
 
-    /// Asked when "Install and Relaunch" is pressed and again right before
+    /// Asked when "Update" is pressed and again right before
     /// the app quits. A login comes first: it is the one the user sees.
     public static func of(loginRunning: Bool, removalRunning: Bool) -> UpdateBusy? {
         if loginRunning { return .login }

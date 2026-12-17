@@ -119,7 +119,7 @@ public struct PanelUpdateLine: Equatable, Sendable, Identifiable {
     public var buttons: [Button]
 
     public static var skipTitle: String { localized("건너뛰기", en: "Skip") }
-    public static var installTitle: String { localized("설치하고 다시 열기", en: "Install and Relaunch") }
+    public static var installTitle: String { localized("업데이트", en: "Update") }
     public static var downloadTitle: String { localized("내려받기", en: "Download") }
 
     public static func lines(_ status: UpdateStatus) -> [PanelUpdateLine] {
@@ -132,7 +132,7 @@ public struct PanelUpdateLine: Equatable, Sendable, Identifiable {
             let skip = Button(title: skipTitle, name: localized("\(version) 버전 건너뛰기", en: "Skip version \(version)"), press: .skip(version))
             let installs = notice.package != nil && status.problem?.leavesInstall ?? true
             let next = installs
-                ? Button(title: installTitle, name: localized("\(version) 버전 설치하고 다시 열기", en: "Install version \(version) and relaunch"), press: .install)
+                ? Button(title: installTitle, name: localized("\(version) 버전으로 업데이트", en: "Update to version \(version)"), press: .install)
                 : download(notice.page, version: version)
             lines.append(PanelUpdateLine(id: .notice, text: availableText(version), buttons: [skip, next]))
         }

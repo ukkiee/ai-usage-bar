@@ -24,7 +24,7 @@ Download `AI-Usage-Bar-<version>.dmg` from [the latest release](https://github.c
 
 **Not notarized.** macOS blocks the first launch of a downloaded copy. Allow it under **System Settings > Privacy & Security**, or run `xattr -dr com.apple.quarantine /Applications/"AI Usage Bar.app"`. 
 
-**Updates.** Once a day the app asks GitHub which release is the latest. This check cannot be turned off. To ask now, click **Check Now** beside the version at the bottom of the settings; it also brings back a version you skipped. When a newer one is out, a line above the panel's footer offers **Install and Relaunch**: the app downloads the disk image, checks its signature, puts the new copy in place of the old one and opens it. A release without a signature file offers **Download** instead, which opens the release page; install that one the same way as above.
+**Updates.** Once a day the app asks GitHub which release is the latest. This check cannot be turned off. To ask now, click **Check Now** beside the version at the bottom of the settings; it also brings back a version you skipped. When a newer one is out, a line above the panel's footer offers **Update**: the app downloads the disk image, checks its signature, puts the new copy in place of the old one and opens it. A release without a signature file offers **Download** instead, which opens the release page; install that one the same way as above.
 
 ### Build from source
 
@@ -152,7 +152,7 @@ Copying `auth.json` to another Mac makes both Macs hold one refresh token. Codex
 
 **The update check sends nothing about you.** Once a day, after a refresh round, the app requests `https://api.github.com/repos/ukkiee/ai-usage-bar/releases/latest` with no cookies or cache, a `User-Agent` of only the app's name and version, and an empty `Accept-Language`. It reads at most 256 KiB and gives up after 15 seconds. After a failure it waits an hour, then a day, or as long as GitHub asks. There is no setting to stop this request. **Check Now** sends the same request at once, except while GitHub's wait lasts.
 
-**Installing starts only when you press Install and Relaunch**, and runs in this order. Why the signature is what it trusts: [ADR 0009](docs/adr/0009-install-trusts-a-release-signature.md).
+**Installing starts only when you press Update**, and runs in this order. Why the signature is what it trusts: [ADR 0009](docs/adr/0009-install-trusts-a-release-signature.md).
 
 1. The app must be a `.app` that macOS did not move to a temporary location (App Translocation), and both it and its folder must be writable.
 2. It downloads the disk image and its `.sig` from this repository's release, and checks their sizes, the sha256 digests GitHub lists, and the Ed25519 signature against the public key built into the app.
@@ -189,8 +189,8 @@ It does not start while an account sign-in or removal is running, and waits up t
 - **Settings that fail to save.** If saving fails after the folder went to the Trash, the card shows "Couldn't save settings", and the old name and badge may stay with a new account made under the same name.
 - **A removed account's shared logs move.** Its sessions in a log folder shared with another account now count for the account that owns that folder (usually `~/.claude`).
 - **Copies across a restart.** If the app cannot write its state folder when it finds a copy, and quits before it can, it may refresh that copy's old token after a restart.
-- **Permissions after an update.** The app is ad-hoc signed, so macOS may ask again for permissions it gave the old copy after Install and Relaunch. This has not been confirmed either way.
-- **Install and Relaunch needs a writable app folder.** An app that cannot be replaced where it runs (opened from the disk image or a translocated copy, or in a folder you cannot write) stops with a line saying why; install that release by hand.
+- **Permissions after an update.** The app is ad-hoc signed, so macOS may ask again for permissions it gave the old copy after **Update** replaced it. This has not been confirmed either way.
+- **Update needs a writable app folder.** An app that cannot be replaced where it runs (opened from the disk image or a translocated copy, or in a folder you cannot write) stops with a line saying why; install that release by hand.
 - **A full menu bar** can hide the item.
 
 ## Development
@@ -228,4 +228,4 @@ scripts/release.sh <version> <private-key-file>
 3. `scripts/release-sign.swift` signs it and checks the signature the way the app does.
 4. `gh release create --verify-tag` publishes the disk image and its `.sig`. An existing release is never replaced.
 
-**Sign only a disk image you built yourself, never one downloaded from a release or built by CI.** The signature is what Install and Relaunch trusts. Anyone who can change a release's files or the CI workflow could swap those bytes, and signing them would vouch for the swap ([ADR 0009](docs/adr/0009-install-trusts-a-release-signature.md)). `sign` refuses a key that does not pair with the public key in `Sources/UsageCore/Application/Updates/UpdatePackage.swift` and writes nothing. A release without a `.sig` still works: the app offers **Download** (the release page) instead of **Install and Relaunch**.
+**Sign only a disk image you built yourself, never one downloaded from a release or built by CI.** The signature is what **Update** trusts. Anyone who can change a release's files or the CI workflow could swap those bytes, and signing them would vouch for the swap ([ADR 0009](docs/adr/0009-install-trusts-a-release-signature.md)). `sign` refuses a key that does not pair with the public key in `Sources/UsageCore/Application/Updates/UpdatePackage.swift` and writes nothing. A release without a `.sig` still works: the app offers **Download** (the release page) instead of **Update**.
