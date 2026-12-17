@@ -442,10 +442,11 @@ public struct PanelWindowRow: Equatable, Sendable, Identifiable {
 
 /// What VoiceOver reads for the Menu-Bar Item, which shows only logos and
 /// numbers: each shown Account by name with its Weekly share, left or used as
-/// the menu bar shows it.
+/// the menu bar shows it, and last the update badge, which is drawn only.
 public enum MenuBarAccessibility {
-    public static func label(snapshot: Snapshot, now: Date, usageShown: UsageShown = .left) -> String {
-        let entries = MenuBarModel(snapshot: snapshot, now: now, usageShown: usageShown).items
+    public static func label(snapshot: Snapshot, now: Date, usageShown: UsageShown = .left, updates: UpdateStatus = UpdateStatus()) -> String {
+        let model = MenuBarModel(snapshot: snapshot, now: now, usageShown: usageShown, updates: updates)
+        let entries = model.items
         let parts = entries.compactMap { entry -> String? in
             guard let account = snapshot.accounts.first(where: { $0.id == entry.accountID }) else { return nil }
             var part: String
@@ -463,8 +464,12 @@ public enum MenuBarAccessibility {
             if account.problem == .loginExpired { part += localized(" 로그인 만료", en: " login expired") }
             return part
         }
-        return ([localized("AI 사용량", en: "AI usage")] + parts).joined(separator: ", ")
+        let update = model.showsUpdateBadge ? [updateAvailable] : []
+        return ([localized("AI 사용량", en: "AI usage")] + parts + update).joined(separator: ", ")
     }
+
+
+    static var updateAvailable: String { localized("업데이트 있음", en: "update available") }
 
     /// What follows a spoken share: "72% left", "28% used".
     static func word(_ usageShown: UsageShown) -> String {

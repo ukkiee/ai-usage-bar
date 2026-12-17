@@ -24,7 +24,7 @@ Download `AI-Usage-Bar-<version>.dmg` from [the latest release](https://github.c
 
 **Not notarized.** macOS blocks the first launch of a downloaded copy. Allow it under **System Settings > Privacy & Security**, or run `xattr -dr com.apple.quarantine /Applications/"AI Usage Bar.app"`. 
 
-**Updates.** Once a day the app asks GitHub which release is the latest. This check cannot be turned off. To ask now, click **Check Now** beside the version at the bottom of the settings; it also brings back a version you skipped. When a newer one is out, a line above the panel's footer offers **Update**, and the button beside the version in the settings turns into **Update** too. Both do the same thing, and the progress or the reason an install stopped shows in both places. **Skip** is only on the panel. On **Update** the app downloads the disk image, checks its signature, puts the new copy in place of the old one and opens it. A release without a signature file offers **Download** instead, which opens the release page; install that one the same way as above.
+**Updates.** Once a day the app asks GitHub which release is the latest. This check cannot be turned off. To ask now, click **Check Now** beside the version at the bottom of the settings; it also brings back a version you skipped. When a newer one is out, the menu bar shows the update badge, a line above the panel's footer offers **Update to 1.3.0** (with the new version's number), and the button beside the version in the settings turns into the same button. Both do the same thing, and the progress or the reason an install stopped shows in both places. **Skip** is only on the panel. On **Update** the app downloads the disk image, checks its signature, puts the new copy in place of the old one and opens it. A release without a signature file offers **Download** instead, which opens the release page; install that one the same way as above.
 
 ### Build from source
 
@@ -49,6 +49,7 @@ A build opens as is on the Mac that built it. To update, pull and run `scripts/b
 - Grey with `~` (`~72%`) when the last successful reading is more than 15 minutes old.
 - Grey without `~` (`72%`) as soon as a login expires; the panel says which.
 - `–` before the first reading, or for an account with no weekly limit.
+- A small circle with an up arrow on the first logo's bottom right corner (the top right when that logo has a one-letter badge, on the app icon when no account is shown) while a newer version you have not skipped is out. It goes away once the new version runs.
 
 **Usage panel** (click the item). Per account: name, login email, plan, and every limit (5-hour session, weekly, per-model weekly, Codex windows of other lengths) with the share left and reset time. Below: tokens and API-equivalent cost for today, 7 and 30 days (with a total row for two or more accounts), and a 30-day chart in dollars or tokens.
 

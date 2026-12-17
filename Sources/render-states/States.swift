@@ -12,7 +12,9 @@ struct RenderState {
         /// window offscreen.
         case screen(Screen)
         /// Rows of Menu-Bar Items; a snapshot with no Account shown draws the app icon.
-        case menuBar([Snapshot], usageShown: UsageShown = .left)
+        /// `updates`: the update line's state, which sets the update badge.
+        /// `zoom`: drawn this many times larger, to see the badge's pixels.
+        case menuBar([Snapshot], usageShown: UsageShown = .left, updates: UpdateStatus = UpdateStatus(), zoom: CGFloat = 1)
     }
 
     enum Screen {
@@ -225,6 +227,18 @@ extension RenderState {
                 Fixed.snapshot(noWeekly),
                 Fixed.snapshot([]),
             ])),
+            // The update badge: on the first logo's free corner, moved up past an
+            // Account Badge, and on the app icon alone.
+            RenderState(number: 14, slug: "menu-bar-update", content: .menuBar([
+                Fixed.snapshot(Fixed.four()),
+                Fixed.snapshot(Array(Fixed.four()[1...])),
+                Fixed.snapshot([]),
+            ], updates: UpdateStatus(notice: Fixed.release()))),
+            RenderState(number: 14, slug: "menu-bar-update-zoomed", content: .menuBar([
+                Fixed.snapshot([Fixed.four()[0]]),
+                Fixed.snapshot([Fixed.four()[1]]),
+                Fixed.snapshot([]),
+            ], updates: UpdateStatus(notice: Fixed.release()), zoom: 8)),
             RenderState(number: 14, slug: "menu-bar-used", content: .menuBar([
                 Fixed.snapshot(Fixed.four()),
                 Fixed.snapshot(stale),

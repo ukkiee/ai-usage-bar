@@ -11,6 +11,8 @@ enum MenuBarTitle {
     static let logoInset: CGFloat = 1.5
 
     /// Each Account's logo with its Account Badge, then its text, as one image.
+    /// The update badge goes on the first logo, inside its square, so the
+    /// title keeps its width when the badge comes or goes.
     ///
     /// An image, not the button's title: the menu bar sets a title on its text
     /// baseline, which leaves digits and logos above the middle of the item and
@@ -30,7 +32,8 @@ enum MenuBarTitle {
             let logoX = x
             x += logoSide + space
             let text = NSAttributedString(string: entry.text, attributes: [.font: font, .foregroundColor: color(for: entry.tone)])
-            pieces.append((BadgeIcon.image(for: entry.provider, badge: entry.badge).map(tinted), logoX, text, x))
+            let update = model.showsUpdateBadge && index == 0
+            pieces.append((BadgeIcon.image(for: entry.provider, badge: entry.badge, update: update).map(tinted), logoX, text, x))
             if index == model.items.count - 1 {
                 // Glyphs can end short of their advance ("–" by about a point).
                 let unbounded = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
@@ -51,12 +54,26 @@ enum MenuBarTitle {
     }
 
     /// Shown alone when no Account is shown. Set as the button's image, where
-    /// the menu bar tints a template itself.
-    static func appIcon() -> NSImage? {
-        let image = NSImage(systemSymbolName: "gauge.with.dots.needle.33percent", accessibilityDescription: localized("AI 사용량", en: "AI usage"))
-        image?.isTemplate = true
-        return image
+    /// the menu bar tints a template itself, also under the press highlight.
+    /// With `update` the badge is cut into the symbol's own bounds, so the
+    /// item keeps its width; the symbol's alignment rect is kept so it sits
+    /// where the bare symbol does.
+    @MainActor
+    static func appIcon(update: Bool = false) -> NSImage? {
+        guard let symbol = NSImage(systemSymbolName: "gauge.with.dots.needle.33percent", accessibilityDescription: localized("AI 사용량", en: "AI usage")) else {
+            return nil
+        }
+        symbol.isTemplate = true
+        guard update else { return symbol }
+        if let badged = badgedAppIcon { return badged }
+        guard let badged = BadgeIcon.render(symbol, size: symbol.size, scales: [1, 2, 3], marks: [(.update, .bottomRight)]) else { return symbol }
+        badged.alignmentRect = symbol.alignmentRect
+        badged.accessibilityDescription = symbol.accessibilityDescription
+        badgedAppIcon = badged
+        return badged
     }
+
+    @MainActor private static var badgedAppIcon: NSImage?
 
     /// A template image filled with `labelColor` each time it is drawn.
     ///

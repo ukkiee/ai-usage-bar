@@ -633,9 +633,11 @@ private struct UpdateLineView: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            icon
-            Text(line.text).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if line.showsIcon { icon }
+            if let text = line.text {
+                Text(text).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Spacer(minLength: 0)
             ForEach(line.buttons) { button in
                 Button { onPress(button.press) } label: {
