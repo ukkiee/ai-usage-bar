@@ -116,23 +116,25 @@ The app only **shows** reset credits, never spends them. Each account ends with 
 
 - **macOS asks for iCloud Drive access** when you turn it on. Allow it: reports say a denial may not be undone in System Settings. Each new build may ask again, since the app is ad-hoc signed.
 - **One file per Mac:** `iCloud Drive/AI Usage Bar/<mac id>.json`, written only by that Mac, read by the others. It holds token counts by day, login and model for 31 days, the Mac's computer name, app version and whether it is a laptop, and account names. No credential, email, prompt or path; a login is a SHA-256 of its user and organization ids.
+- **Codex login fingerprints:** a Mac with a Codex account also writes `iCloud Drive/AI Usage Bar/codex-logins/<mac id>.json`: for each Codex login, one-way SHA-256 hashes of its refresh token now and before, and when its access token expires. No token. This is how a login copied to another Mac is seen (next section). The login itself goes to iCloud Drive only encrypted, between Macs with "Share Codex login" on.
 - **Accounts match by login,** not email: Claude's account and organization ids in `.claude.json`, Codex's user and workspace ids in its `auth.json` id token. A personal and a team login under one email stay apart. A login found only on another Mac gets its own row, with that Mac's name under it.
 - **Values are as old as the other Mac's last write.** A Mac writes when its counts change, and at least hourly. A line under the chart names each Mac and how long ago it wrote (a MacBook Air 4 minutes ago, for example). Settings lists every Mac with its app version and when it last wrote. A Mac that is off keeps its last values.
 - **Files iCloud has not downloaded** ("Optimize Mac Storage") are not read; the app asks iCloud for them and keeps that Mac's last values meanwhile. That Mac shows as "Syncing" (one never read yet as "Another Mac"), and the app checks again every 10 seconds instead of waiting for the next refresh. A file still not there 15 minutes after it was first asked for shows as a warning, "Sync delayed".
-- **Turning it off deletes this Mac's file,** so the other Macs drop it.
+- **Turning it off deletes this Mac's files,** so the other Macs drop it.
 
 ### Sharing one Codex login between Macs
 
-Copying `auth.json` to another Mac makes both Macs hold one refresh token. Codex spends it on every renewal, so the Mac that renews second presents a spent token and the server can end the login for both. "Share Codex login" (settings, General, under "iCloud Sync") keeps such a copy in step. It is **off by default** and works only while "iCloud Sync" is on. Design: [ADR 0006](docs/adr/0006-codex-login-sync-through-icloud-drive.md).
+Copying `auth.json` to another Mac makes both Macs hold one refresh token. Codex spends it on every renewal, so the Mac that renews second presents a spent token and the server can end the login for both. With "iCloud Sync" on, the app sees such a copy by itself: the Codex account's screen names the other Mac and warns of the risk, removing the account skips `codex logout`, and neither Mac renews the login early. "Share Codex login" (settings, General, under "iCloud Sync") also keeps the copy in step, handing a renewed login to the other Mac. It is **off by default** and works only while "iCloud Sync" is on. Design: [ADR 0006](docs/adr/0006-codex-login-sync-through-icloud-drive.md).
 
 1. Turn it on on the Mac where you run `codex login` and press "Make New Key". The key goes to the clipboard.
 2. On the other Mac, copy the key there, turn it on and press "Use Pasted Key". Then open the Codex account's screen and turn on "Receive login from other Macs".
 
 - **The Mac where you sign in renews at 5 days left,** and the other Mac takes the new login within a round or two of iCloud bringing it. A receiving Mac renews by itself only from 2 days left, when the other Mac has not (it is off). Several receiving Macs take 12-hour turns in a fixed order, so only one of them renews. Early renewal waits for an hour of rounds after a launch or a sleep, so a Mac never acts on old files.
-- **No early renewal while a Mac with another key holds the login.** It could not open the new login, so the copies renew at Codex's 5 minutes, as without login sharing. Settings names that Mac.
-- **A Mac behind never renews.** Its token is spent; it waits for the new login, and its account screen says so.
+- **No early renewal while a Mac with another key, or none, holds the login.** It could not open the new login, so the copies renew at Codex's 5 minutes, as without login sharing. Settings names that Mac.
+- **A Mac behind never renews.** Its token is spent; it waits for the new login, and its account screen says so. Without the key it cannot take it: the screen says by when it must be taken before Codex there presents the spent token.
+- **Turning "Share Codex login" off** writes this Mac's file again with the fingerprints alone. A key left on the Mac is not used until it is turned on again.
 - **The login is in iCloud Drive only while another Mac is behind on it,** encrypted with the key (AES-GCM). The key never goes to iCloud Drive: it stays in the app's state folder, mode 0600. `iCloud Drive/AI Usage Bar/codex-logins/<mac id>.json` otherwise holds SHA-256 fingerprints of the refresh tokens, not the tokens.
-- **No sign-out revokes a shared login:** removing it skips `codex logout`, and "Sign In Again" moves `auth.json` aside to `auth.json.before-login` before `codex login` (which revokes the login it finds).
+- **No sign-out revokes a shared login,** key or not: removing it skips `codex logout`, and "Sign In Again" moves `auth.json` aside to `auth.json.before-login` before `codex login` (which revokes the login it finds).
 - **Set only one Mac as the source.** Two source Macs can renew in the same window and split the login; then sign in on one and copy `auth.json` again.
 
 ## Credentials and safety

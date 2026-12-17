@@ -837,8 +837,10 @@ struct AccountScreenView: View {
             }
             if let sync = row.loginSync {
                 SettingsSection(title: SettingsAccountLoginSync.sectionTitle) {
-                    SwitchRow(title: SettingsAccountLoginSync.receivesTitle, isOn: sync.receives, name: sync.receivesSwitchName) { actions.setReceivesLogin(row.id, $0) }
-                    Text(SettingsAccountLoginSync.receivesHelp).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if sync.offersReceives {
+                        SwitchRow(title: SettingsAccountLoginSync.receivesTitle, isOn: sync.receives, name: sync.receivesSwitchName) { actions.setReceivesLogin(row.id, $0) }
+                        Text(SettingsAccountLoginSync.receivesHelp).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                     if let status = sync.status {
                         if sync.isWarning {
                             WarningText(text: status)

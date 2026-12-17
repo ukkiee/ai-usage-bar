@@ -302,10 +302,11 @@ extension RenderState {
             RenderState(number: 17, slug: "settings-mac-totals-confirm", content: .screen(.settings(Fixed.settings(), confirmingMacTotals: true))),
             RenderState(number: 17, slug: "settings-mac-totals-on", content: .screen(.settings(Fixed.settings(macTotals: Fixed.macTotalsState)))),
             RenderState(number: 17, slug: "settings-mac-totals-denied", content: .screen(.settings(Fixed.settings(macTotals: MacTotalsState(status: .accessDenied))))),
-            RenderState(number: 18, slug: "settings-login-sync-no-key", content: .screen(.settings(Fixed.settings(macTotals: Fixed.macTotalsState, loginSync: LoginSyncState(status: .noKey))))),
+            RenderState(number: 18, slug: "settings-login-sync-no-key", content: .screen(.settings(Fixed.settings(macTotals: Fixed.macTotalsState, loginSync: LoginSyncState(status: .ready, key: .missing))))),
             RenderState(number: 18, slug: "settings-login-sync-other-key", content: .screen(.settings(Fixed.settings(macTotals: Fixed.macTotalsState, loginSync: LoginSyncState(status: .ready, otherKeys: ["MacBook Air"]))))),
-            RenderState(number: 18, slug: "account-login-sync-receives", content: .screen(.account(Fixed.loginSyncAccount(standing: .shared(macs: 1, behind: 0), receives: true)))),
+            RenderState(number: 18, slug: "account-login-sync-receives", content: .screen(.account(Fixed.loginSyncAccount(standing: .shared(macs: ["MacBook Air"], behind: 0), receives: true)))),
             RenderState(number: 18, slug: "account-login-sync-split", content: .screen(.account(Fixed.loginSyncAccount(standing: .split, receives: false)))),
+            RenderState(number: 18, slug: "account-login-sync-behind-no-key", content: .screen(.account(Fixed.loginSyncAccount(standing: .behind(macID: "0123456789abcdef", macName: "MacBook Air"), receives: false, sharing: false)))),
             RenderState(number: 19, slug: "update-available", content: .panel(Fixed.snapshot(Fixed.four()), updates: UpdateStatus(notice: Fixed.release()))),
             RenderState(number: 19, slug: "update-page-only", content: .panel(Fixed.snapshot(Fixed.four()), updates: UpdateStatus(notice: Fixed.release(signed: false)))),
             RenderState(number: 19, slug: "update-downloading", content: .panel(Fixed.snapshot(Fixed.four()), updates: UpdateStatus(
@@ -432,7 +433,7 @@ extension Fixed {
     }
 
     static func settings(display: PanelDisplay = PanelDisplay(), addedByHand: Bool = false, fableOff: Bool = false, macTotals: MacTotalsState? = nil,
-                         loginSync: LoginSyncState? = nil, standing: LoginSyncStanding? = nil, receives: Bool = false,
+                         loginSync: LoginSyncState? = nil, standing: LoginSyncStanding? = nil, receives: Bool = false, sharing: Bool = true,
                          checkByHand: UpdateCheckByHand? = nil) -> SettingsModel {
         var accounts = four()
         accounts[2].isCopy = true
@@ -443,21 +444,23 @@ extension Fixed {
         accounts.append(backup)
         for index in accounts.indices where accounts[index].provider == .codex && !accounts[index].isCopy {
             accounts[index].loginSync = standing
+            accounts[index].accessExpiresAt = Fixed.now.addingTimeInterval(3 * 86_400)
         }
         var snapshot = snapshot(accounts)
         snapshot.macTotals = macTotals
         snapshot.loginSync = loginSync
-        var settings = AppSettings(display: display, macTotals: macTotals != nil, codexLoginSync: loginSync != nil)
+        var settings = AppSettings(display: display, macTotals: macTotals != nil, codexLoginSync: loginSync != nil && sharing)
         settings.accounts[backup.id] = AccountSettings(badge: "W", isHidden: true)
         for account in accounts where account.provider == .codex && receives { settings.accounts[account.id, default: AccountSettings()].receivesLogin = true }
         if addedByHand { settings.addFolder(backup.id) }
         if fableOff { settings.setModelLimit(UsageWindow.modelScopedID("Fable"), on: false, for: accounts[0].id) }
-        return SettingsModel(snapshot: snapshot, settings: settings, launchAtLogin: true, version: "0.1.0", homeDirectory: "/fixed", now: Fixed.now, checkByHand: checkByHand)
+        return SettingsModel(snapshot: snapshot, settings: settings, launchAtLogin: true, version: "0.1.0", homeDirectory: "/fixed", now: Fixed.now, checkByHand: checkByHand,
+                             timeZone: Fixed.timeZone)
     }
 
     /// The first Codex Account's screen with Login Sync at work.
-    static func loginSyncAccount(standing: LoginSyncStanding, receives: Bool) -> SettingsAccountRow {
-        settings(macTotals: macTotalsState, loginSync: LoginSyncState(status: .ready), standing: standing, receives: receives)
+    static func loginSyncAccount(standing: LoginSyncStanding, receives: Bool, sharing: Bool = true) -> SettingsAccountRow {
+        settings(macTotals: macTotalsState, loginSync: LoginSyncState(status: .ready, key: sharing ? .ready : .off), standing: standing, receives: receives, sharing: sharing)
             .accounts.first { $0.loginSync != nil }!
     }
 }

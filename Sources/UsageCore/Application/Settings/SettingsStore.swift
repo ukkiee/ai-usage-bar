@@ -87,9 +87,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Mac Totals ("iCloud Sync", ADR 0005). Off until the user turns it on:
     /// while off, nothing touches iCloud Drive.
     public var macTotals: Bool
-    /// Login Sync ("Share Codex login", ADR 0006). Off until the user turns it on,
-    /// and at work only while `macTotals` is on too: it goes through the same
-    /// iCloud Drive folder.
+    /// "Share Codex login" (ADR 0006): this Mac seals and takes Codex logins
+    /// with its key. Off until the user turns it on, and of use only while
+    /// `macTotals` is on too: it goes through the same iCloud Drive folder.
     public var codexLoginSync: Bool
 
     public init(accounts: [String: AccountSettings] = [:], order: [String] = [], chartUnit: ChartUnit = .cost, display: PanelDisplay = PanelDisplay(), launchAtLoginSet: Bool = false, addedFolders: [String] = [], removedFolders: [String] = [], macTotals: Bool = false, codexLoginSync: Bool = false) {
@@ -104,8 +104,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.codexLoginSync = codexLoginSync
     }
 
-    /// Whether Login Sync is at work: on, with the iCloud Drive access it goes through.
-    public var loginSyncAtWork: Bool { macTotals && codexLoginSync }
+    /// Whether Login Sync is at work: it writes and reads login fingerprints
+    /// whenever Mac Totals is on, through the iCloud Drive access granted for it.
+    public var loginSyncAtWork: Bool { macTotals }
+    /// Whether this Mac may seal and take logins with its key.
+    public var loginSyncShares: Bool { loginSyncAtWork && codexLoginSync }
 
     enum CodingKeys: String, CodingKey {
         case accounts, order, chartUnit, display, launchAtLoginSet, addedFolders, removedFolders, macTotals, codexLoginSync
@@ -606,9 +609,10 @@ public struct SettingsModel: Equatable, Sendable {
     public var display: PanelDisplay
 
     /// `now` ages the Other Macs in the "iCloud Sync" list. `checkByHand`:
-    /// "Check Now" (`UpdateStatus.byHand`).
+    /// "Check Now" (`UpdateStatus.byHand`). `timeZone` writes the moments on
+    /// an Account's "Other Macs" line.
     public init(snapshot: Snapshot, settings: AppSettings, launchAtLogin: Bool, version: String, homeDirectory: String, now: Date,
-                checkByHand: UpdateCheckByHand? = nil) {
+                checkByHand: UpdateCheckByHand? = nil, timeZone: TimeZone = .current) {
         general = SettingsGeneral(launchAtLogin: launchAtLogin, version: version, macTotals: settings.macTotals, macTotalsState: snapshot.macTotals,
                                   loginSync: settings.codexLoginSync, loginSyncState: snapshot.loginSync,
                                   checkByHand: checkByHand, now: now)
@@ -621,8 +625,15 @@ public struct SettingsModel: Equatable, Sendable {
                 homeDirectory: homeDirectory, spokenName: spoken[account.id] ?? account.name
             )
             // A local copy is never renewed nor shared, so it has nothing to receive.
-            if settings.loginSyncAtWork, account.provider == .codex, !account.isCopy, !account.isCopyUnconfirmed {
-                row.loginSync = SettingsAccountLoginSync(standing: account.loginSync, receives: settings.accounts[account.id]?.receivesLogin ?? false, spokenName: row.spokenName)
+            // Without "Share Codex login" the section is there only for a login
+            // another Mac holds too: one alone there has nothing to warn of.
+            if settings.loginSyncAtWork, account.provider == .codex, !account.isCopy, !account.isCopyUnconfirmed,
+               settings.loginSyncShares || account.isSharedWithOtherMacs {
+                row.loginSync = SettingsAccountLoginSync(
+                    standing: account.loginSync, receives: settings.accounts[account.id]?.receivesLogin ?? false, spokenName: row.spokenName,
+                    offersReceives: settings.loginSyncShares, usesKey: settings.loginSyncShares && snapshot.loginSync?.key == .ready,
+                    takeBy: account.accessExpiresAt.map { $0.addingTimeInterval(-CodexTokenRefresh.margin) }, timeZone: timeZone
+                )
             }
             return row
         }
@@ -672,8 +683,10 @@ public struct SettingsMacTotals: Equatable, Sendable {
     /// What goes to iCloud Drive and what never does, a line each.
     public static var confirmDetails: [String] {
         [
-            localized("올리는 것: 토큰 수, Mac 이름·앱 버전·노트북 여부", en: "Uploaded: token counts, Mac name, app version, whether it's a laptop"),
-            localized("올리지 않는 것: 로그인 정보, 이메일, 프롬프트, 경로", en: "Never uploaded: logins, emails, prompts, paths"),
+            localized("올리는 것: 토큰 수, Mac 이름·앱 버전·노트북 여부, Codex 로그인 지문(되돌릴 수 없는 해시)",
+                      en: "Uploaded: token counts, Mac name, app version, whether it's a laptop, Codex login fingerprints (one-way hashes)"),
+            localized("올리지 않는 것: 로그인 정보(\"\(SettingsLoginSync.title)\"를 켠 Mac끼리 주고받는 암호화된 로그인 제외), 이메일, 프롬프트, 경로",
+                      en: "Never uploaded: logins (except encrypted ones passed between Macs with \"\(SettingsLoginSync.title)\" on), emails, prompts, paths"),
         ]
     }
     public static var confirmTitle: String { localized("켜기", en: "Turn On") }

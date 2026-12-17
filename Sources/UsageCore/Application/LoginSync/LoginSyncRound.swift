@@ -4,7 +4,9 @@ import Foundation
 /// engine before the Accounts are read: the other Macs' files as last read,
 /// and whether an early renewal is safe now.
 struct LoginSyncRound: Sendable {
-    var key: LoginSyncKey
+    /// The key logins are taken with; nil when this Mac may use none, and then
+    /// it takes nothing and renews nothing early.
+    var key: LoginSyncKey?
     /// This Mac's id; nil when the hardware UUID could not be read, and then
     /// no pass is fresh either.
     var macID: String?
@@ -38,7 +40,7 @@ struct LoginSyncRound: Sendable {
               let line = LoginLineage(environment: environment).observe(home: account.home, identity: identity, head: LoginCopies.fingerprint(refresh)) else { return unknown }
         var auth = auth
         var survey = LoginSyncPlan.survey(of: line, among: others)
-        if mayWrite, let source = survey.source, let taken = take(source, into: account.home, replacing: refresh, line: line, environment: environment) {
+        if mayWrite, let key, let source = survey.source, let taken = take(source, with: key, into: account.home, replacing: refresh, line: line, environment: environment) {
             auth = taken
             if let newHead = taken.refreshToken.map(LoginCopies.fingerprint),
                let moved = LoginLineage(environment: environment).observe(home: account.home, identity: identity, head: newHead) {
@@ -54,7 +56,7 @@ struct LoginSyncRound: Sendable {
         }
         guard fresh, let macID else { return Prepared(auth: auth, standing: standing, margin: unknown.margin) }
         let expiresIn = CodexTokenRefresh.expiry(of: auth.accessToken).map { $0.timeIntervalSince(environment.clock.now()) }
-        let margin = LoginSyncPlan.refreshMargin(survey, mac: .init(id: macID, keyCheck: key.check), receives: receives, settled: settled, expiresIn: expiresIn)
+        let margin = LoginSyncPlan.refreshMargin(survey, mac: .init(id: macID, keyCheck: key?.check), receives: receives, settled: settled, expiresIn: expiresIn)
         return Prepared(auth: auth, standing: standing, margin: margin)
     }
 
@@ -69,7 +71,7 @@ struct LoginSyncRound: Sendable {
     /// The login `source` sealed, written over `spent`; nil when it was not
     /// sealed (yet), does not open with this Mac's key, is of another account,
     /// or could not be written. A login Codex wrote meanwhile is kept and returned.
-    private func take(_ source: (record: LoginSyncRecord, entry: LoginSyncEntry), into home: String, replacing spent: String, line: LoginLineage.Line, environment: Environment) -> CodexAuth? {
+    private func take(_ source: (record: LoginSyncRecord, entry: LoginSyncEntry), with key: LoginSyncKey, into home: String, replacing spent: String, line: LoginLineage.Line, environment: Environment) -> CodexAuth? {
         let name = source.record.macName
         guard let sealed = source.entry.sealed else {
             environment.log.log("login sync: \(home) is behind \(name), which has not shared its login yet")

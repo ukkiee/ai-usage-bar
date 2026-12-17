@@ -4,15 +4,19 @@ import Foundation
 /// One Mac's Login Sync file in iCloud Drive, `AI Usage Bar/codex-logins/<mac id>.json`,
 /// written by that Mac alone (ADR 0006). It names the Codex logins the Mac holds by
 /// refresh-token fingerprints, and carries a login, sealed, only while another
-/// Mac is behind on it.
+/// Mac is behind on it. A Mac that may not use a key ("Share Codex login" off,
+/// or no key) writes the fingerprints alone, so the other Macs still see which
+/// logins it holds.
 struct LoginSyncRecord: Equatable, Sendable {
     static let format = 1
 
     var macID: String
     var macName: String
     var writtenAt: Date
-    /// `LoginSyncKey.check` of the key this Mac seals with.
-    var keyCheck: String
+    /// `LoginSyncKey.check` of the key this Mac seals with; nil when it uses
+    /// none. Left out of the file then: an app that requires it reads no such
+    /// file, and takes that Mac for one without Login Sync.
+    var keyCheck: String?
     var logins: [LoginSyncEntry]
 }
 
@@ -68,7 +72,7 @@ enum LoginSyncCoding {
         guard MacLedgerCoding.isMacID(file.macID) else { return .unreadable("mac id") }
         guard file.macName.count <= longestText else { return .unreadable("mac name") }
         guard file.writtenAt.isFinite, abs(file.writtenAt) < 1e11 else { return .unreadable("writtenAt") }
-        guard file.keyCheck.count == 16, file.keyCheck.allSatisfy(isLowerHex) else { return .unreadable("key check") }
+        if let check = file.keyCheck { guard check.count == 16, check.allSatisfy(isLowerHex) else { return .unreadable("key check") } }
         guard file.logins.count <= mostLogins else { return .unreadable("too many logins") }
         var logins: [LoginSyncEntry] = []
         for login in file.logins {
@@ -101,7 +105,7 @@ enum LoginSyncCoding {
         var macID: String
         var macName: String
         var writtenAt: Double
-        var keyCheck: String
+        var keyCheck: String?
         var logins: [Login]
 
         struct Login: Codable {

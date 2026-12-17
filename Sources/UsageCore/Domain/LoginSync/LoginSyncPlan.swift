@@ -4,9 +4,9 @@ import Foundation
 public enum LoginSyncStanding: Equatable, Sendable {
     /// No other Mac holds this login.
     case alone
-    /// `macs` other Macs hold it and none is ahead; `behind` of them are
-    /// behind this Mac and wait for its login.
-    case shared(macs: Int, behind: Int)
+    /// The other Macs named in `macs` hold it and none is ahead; `behind` of
+    /// them are behind this Mac and wait for its login.
+    case shared(macs: [String], behind: Int)
     /// Another Mac renewed it since: its login is to be taken, and the refresh
     /// token here is spent.
     case behind(macID: String, macName: String)
@@ -24,8 +24,8 @@ enum LoginSyncPlan {
         /// The Mac to take the login from, when this one is behind.
         var source: (record: LoginSyncRecord, entry: LoginSyncEntry)?
         /// Key checks of the other Macs that hold this login (the same head, or
-        /// behind this one), by mac id.
-        var holderKeys: [String: String]
+        /// behind this one), by mac id; a nil check is a Mac that uses no key.
+        var holderKeys: [String: String?]
         /// Other Macs set to receive a login of this Login Identity, whatever
         /// head they hold, so every Mac reading the same files counts the same Macs.
         var receivers: Set<String>
@@ -34,8 +34,8 @@ enum LoginSyncPlan {
     /// This Mac as the other Macs' files know it.
     struct ThisMac: Equatable, Sendable {
         var id: String
-        /// `LoginSyncKey.check` of this Mac's key.
-        var keyCheck: String
+        /// `LoginSyncKey.check` of this Mac's key; nil when it may use none.
+        var keyCheck: String?
     }
 
     static func standing(of line: LoginLineage.Line, among others: [LoginSyncRecord]) -> (standing: LoginSyncStanding, source: (record: LoginSyncRecord, entry: LoginSyncEntry)?) {
@@ -47,7 +47,8 @@ enum LoginSyncPlan {
     /// whose lineage has the most fingerprints after this head. An entry of
     /// another identity is never matched, even by fingerprint.
     static func survey(of line: LoginLineage.Line, among others: [LoginSyncRecord]) -> Survey {
-        var holderKeys: [String: String] = [:]
+        var holderKeys: [String: String?] = [:]
+        var holderNames: [String: String] = [:]
         var behindMe: Set<String> = []
         var receivers: Set<String> = []
         var ahead: (record: LoginSyncRecord, entry: LoginSyncEntry, distance: Int)?
@@ -57,12 +58,15 @@ enum LoginSyncPlan {
             for entry in record.logins where entry.identity == line.identity {
                 if entry.receives { receivers.insert(record.macID) }
                 if entry.head == line.head {
-                    holderKeys[record.macID] = record.keyCheck
+                    // updateValue keeps a nil check as a holder; `= nil` would remove the entry.
+                    holderKeys.updateValue(record.keyCheck, forKey: record.macID)
+                    holderNames[record.macID] = record.macName
                 } else if let index = entry.lineage.firstIndex(of: line.head) {
                     let distance = entry.lineage.count - index
                     if distance > ahead?.distance ?? 0 { ahead = (record, entry, distance) }
                 } else if line.lineage.contains(entry.head) {
-                    holderKeys[record.macID] = record.keyCheck
+                    holderKeys.updateValue(record.keyCheck, forKey: record.macID)
+                    holderNames[record.macID] = record.macName
                     behindMe.insert(record.macID)
                 } else if !mine.isDisjoint(with: entry.lineage) {
                     split = true
@@ -77,7 +81,7 @@ enum LoginSyncPlan {
         } else if split {
             standing = .split
         } else if !holderKeys.isEmpty {
-            standing = .shared(macs: holderKeys.count, behind: behindMe.count)
+            standing = .shared(macs: holderNames.values.sorted(), behind: behindMe.count)
         } else {
             standing = .alone
         }
@@ -116,10 +120,11 @@ enum LoginSyncPlan {
             return nil
         case .shared:
             guard settled else { return notEarly(receives: receives) }
-            // A Mac with another key cannot open the login renewed here. Renewed
-            // early, it is left behind for days, and its Codex presents the spent
-            // token at its own five minutes.
-            guard survey.holderKeys.values.allSatisfy({ $0 == mac.keyCheck }) else { return notEarly(receives: receives) }
+            // A Mac with another key, or none, cannot open the login renewed
+            // here. Renewed early, it is left behind for days, and its Codex
+            // presents the spent token at its own five minutes. Without a key
+            // of its own this Mac hands the renewed login to no one.
+            guard let mine = mac.keyCheck, survey.holderKeys.values.allSatisfy({ $0 == mine }) else { return notEarly(receives: receives) }
             guard receives else { return sourceMargin }
             let order = survey.receivers.union([mac.id]).sorted()
             guard let rank = order.firstIndex(of: mac.id), let turn = receiverTurn(rank: rank),

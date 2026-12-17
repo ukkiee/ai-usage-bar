@@ -70,11 +70,20 @@ public actor UsageEngine {
     /// Deletions of this Mac's Mac Ledger not yet awaited by `waitForMacTotals`.
     private var macTotalsTurnOffs: [Task<Void, Never>] = []
     private let loginSyncKeeper = LoginSyncKeeper()
-    /// Login Sync as of its last pass; nil while it is off (ADR 0006).
+    /// Login Sync as of its last pass; nil while Mac Totals is off (ADR 0006).
     private var loginSync: LoginSyncState?
-    /// Login Sync on with Mac Totals, as the settings last read say.
+    /// Login Sync at work (Mac Totals on), as the settings last read say.
     private var loginSyncOn = false
-    /// Homes whose login comes from another Mac, as the settings last read say.
+    /// "Share Codex login" on too: this Mac may seal and take logins with its key.
+    private var loginSyncShares = false
+    /// Login Sync has something to do here: Mac Totals on, with a Codex login
+    /// to write about or "Share Codex login" on. A Mac with no Codex login and
+    /// no key in use writes no file and reads none, as before Login Sync.
+    private var loginSyncWorks: Bool {
+        loginSyncOn && (loginSyncShares || accounts.contains { $0.provider == .codex })
+    }
+    /// Homes whose login comes from another Mac, as the settings last read say;
+    /// none while "Share Codex login" is off.
     private var receivesLogin: Set<String> = []
     private var loginSyncPass: Task<Void, Never>?
     private var loginSyncAgain = false
@@ -387,6 +396,7 @@ public actor UsageEngine {
             if fresh.provider == .codex {
                 accounts[index].resetCredits = fresh.resetCredits
                 accounts[index].loginSync = result.loginSync
+                accounts[index].accessExpiresAt = result.accessExpiresAt
             }
         }
         beingRead.subtract(ids)
@@ -401,6 +411,8 @@ public actor UsageEngine {
         let account: AccountSnapshot?
         /// Where a Codex login stands with the other Macs once renewed or taken.
         var loginSync: LoginSyncStanding? = nil
+        /// When that login's access token expires.
+        var accessExpiresAt: Date? = nil
     }
 
     /// Asked right before every request for an Account (token refresh,
@@ -431,6 +443,7 @@ public actor UsageEngine {
         // 2. credentials
         guard let account = await mayAsk(id) else { return AccountRead(id: id, login: login, account: nil) }
         var standing: LoginSyncStanding?
+        var accessExpiresAt: Date?
         switch login {
         case .codex(var auth):
             var refresh = CodexTokenRefresh(environment: environment)
@@ -445,6 +458,7 @@ public actor UsageEngine {
                 standing = sync.standing(of: account, after: resolved, environment: environment)
             }
             login = .codex(resolved)
+            accessExpiresAt = CodexTokenRefresh.expiry(of: resolved.accessToken)
         case .claude(.found(let oauth)) where !oauth.isValid(at: environment.clock.now()) && !account.isCopy:
             if let renewed = await renew({ await DelegatedRefresh(environment: environment).run(account, replacing: oauth, mayAsk: mayAskNow) }) {
                 login = .claude(.found(renewed))
@@ -470,7 +484,7 @@ public actor UsageEngine {
                 read = await ClaudeLimitReader(environment: environment).read(shown, credential: .found(renewed))
             }
         }
-        return AccountRead(id: id, login: login, account: read, loginSync: standing)
+        return AccountRead(id: id, login: login, account: read, loginSync: standing, accessExpiresAt: accessExpiresAt)
     }
 
     /// Every login renewal of a round goes through here: the Codex token
@@ -540,6 +554,7 @@ public actor UsageEngine {
                 fresh.resetCredits = known.resetCredits
                 fresh.resetCreditList = known.resetCreditList
                 fresh.loginSync = known.loginSync
+                fresh.accessExpiresAt = known.accessExpiresAt
             } else {
                 fresh.reading = storedReading(of: found)
             }
@@ -1257,13 +1272,14 @@ public actor UsageEngine {
 
     private func noteLoginSyncSettings(_ settings: AppSettings) {
         loginSyncOn = settings.loginSyncAtWork
-        receivesLogin = Set(settings.accounts.filter(\.value.receivesLogin).keys)
+        loginSyncShares = settings.loginSyncShares
+        receivesLogin = loginSyncShares ? Set(settings.accounts.filter(\.value.receivesLogin).keys) : []
     }
 
-    /// What the credential step of this round knows of Login Sync; nil while it
-    /// is off or this Mac has no key.
+    /// What the credential step of this round knows of Login Sync; nil while it is off.
     private func loginSyncRound() -> LoginSyncRound? {
-        guard loginSyncOn, case .key(let key) = LoginSyncKeyStore(environment: environment).load() else { return nil }
+        guard loginSyncWorks else { return nil }
+        let key = LoginSyncKeyUse(sharing: loginSyncShares, environment: environment).key
         let now = environment.clock.now()
         let fresh = loginSync.map { state in
             guard state.status == .ready, !state.writeFailed, let readAt = state.readAt else { return false }
@@ -1279,18 +1295,20 @@ public actor UsageEngine {
     /// spent one. It waits on no download: a file iCloud has not brought is
     /// asked for and skipped (`LoginSyncKeeper`).
     private func readLoginSyncIfStale() async {
-        guard loginSyncOn else { return }
+        guard loginSyncWorks else { return }
         let now = environment.clock.now()
         if let readAt = loginSync?.readAt, now >= readAt, now.timeIntervalSince(readAt) <= LoginSyncPlan.fresh { return }
         updateLoginSync()
         if let pass = loginSyncPass { await pass.value }
     }
 
-    /// Starts a pass while Login Sync is on, or deletes this Mac's file once it
-    /// was turned off, so no sealed login of it stays in iCloud Drive. Never
-    /// awaited, as Mac Totals' pass is not; one asked for while one runs follows it, once.
+    /// Starts a pass while Login Sync is at work, or deletes this Mac's file
+    /// once Mac Totals was turned off (or the last Codex login went). With
+    /// "Share Codex login" turned off the pass writes the file again with
+    /// fingerprints alone, no key check and no sealed login. Never awaited, as
+    /// Mac Totals' pass is not; one asked for while one runs follows it, once.
     private func updateLoginSync() {
-        guard loginSyncOn else {
+        guard loginSyncWorks else {
             if loginSync != nil {
                 loginSync = nil
                 loginSyncAgain = false
@@ -1302,18 +1320,12 @@ public actor UsageEngine {
             }
             return
         }
-        let loaded = LoginSyncKeyStore(environment: environment).load()
-        guard case .key(let key) = loaded else {
-            let status: LoginSyncState.Status = loaded == .missing ? .noKey : .keyUnreadable
-            if loginSync?.status != status {
-                loginSync = LoginSyncState(status: status)
-                for index in accounts.indices { accounts[index].loginSync = nil }
-                publish()
-            }
-            return
-        }
-        if loginSync == nil || loginSync?.status == .noKey || loginSync?.status == .keyUnreadable {
-            loginSync = LoginSyncState(status: .checking)
+        let key = LoginSyncKeyUse(sharing: loginSyncShares, environment: environment)
+        if loginSync == nil {
+            loginSync = LoginSyncState(status: .checking, key: key.state)
+            publish()
+        } else if loginSync?.key != key.state {
+            loginSync?.key = key.state
             publish()
         }
         guard loginSyncPass == nil else {
