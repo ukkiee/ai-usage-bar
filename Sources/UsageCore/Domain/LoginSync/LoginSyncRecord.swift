@@ -40,11 +40,28 @@ public struct LoginSyncConsentMark: Codable, Equatable, Sendable {
         self.at = at
     }
 
-    /// The later of two; a tie goes to off, the safer side.
-    static func latest(_ marks: [LoginSyncConsentMark?]) -> LoginSyncConsentMark? {
-        let all = marks.compactMap { $0 }
+    /// Dated further ahead of `now` than a Mac's clock is let be off
+    /// (`LoginSyncPlan.clockSkew`). Such a mark is neither taken nor kept: the
+    /// latest wins, so one dated years ahead would win over every press until then.
+    func isAhead(of now: Date) -> Bool {
+        at.timeIntervalSince(now) > LoginSyncPlan.clockSkew
+    }
+
+    /// The latest of `marks` not ahead of `now`; a tie goes to off, the safer side.
+    static func latest(_ marks: [LoginSyncConsentMark?], now: Date) -> LoginSyncConsentMark? {
+        let all = marks.compactMap { $0 }.filter { !$0.isAhead(of: now) }
         guard let at = all.map(\.at).max() else { return nil }
         return LoginSyncConsentMark(on: all.filter { $0.at == at }.allSatisfy(\.on), at: at)
+    }
+
+    /// A press at `now`, dated after `latest`, the latest mark seen, when that
+    /// one is ahead of this Mac's clock by no more than `isAhead` lets in:
+    /// a press on a Mac whose clock is a little behind still wins. Files carry
+    /// whole seconds, so it is dated at least a whole second after.
+    static func press(_ on: Bool, now: Date, after latest: LoginSyncConsentMark?) -> LoginSyncConsentMark {
+        guard let latest, !latest.isAhead(of: now) else { return LoginSyncConsentMark(on: on, at: now) }
+        let after = Date(timeIntervalSince1970: latest.at.timeIntervalSince1970.rounded(.down) + 1)
+        return LoginSyncConsentMark(on: on, at: max(now, after))
     }
 }
 

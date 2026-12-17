@@ -52,11 +52,12 @@ import Testing
     }
 
     @Test func theOnBlockNamesMacsToUpdateOrToCopyThisMacsLoginTo() {
-        let state = LoginSyncState(status: .ready, consent: on, peers: [LoginSyncPeer(name: "Mac mini", knowsChain: false)], cannotReach: ["MacBook Air"])
+        let peers = [LoginSyncPeer(name: "Mac mini", knowsChain: false)]
+        let state = LoginSyncState(status: .ready, consent: on, peers: peers, logins: ["/h/.codex": LoginSyncLogin(peers: peers, cannotReach: ["MacBook Air"])])
         #expect(model(.shared(macs: ["Mac mini"], behind: 1), pressed: true, state: state).general.loginSync.lines.map(\.text) == [
             "동기화하고 있어요.",
             "Mac mini의 앱을 업데이트해 주세요. 그때까지 로그인을 미리 갱신하지 않아요.",
-            "MacBook Air에는 로그인을 넘겨줄 수 없어요. 이 Mac의 auth.json을 그 Mac에 다시 복사해 주세요.",
+            "MacBook Air에는 codex 계정의 로그인을 넘겨줄 수 없어요. 이 Mac에 있는 codex 계정의 auth.json을 그 Mac에 다시 복사해 주세요.",
         ])
         #expect(SettingsLoginSync.footer == "이 앱이 없는 기기의 사본은 지킬 수 없어요. 그 기기에서는 auth.json을 치워 주세요.")
     }
@@ -65,12 +66,38 @@ import Testing
     /// copy, are mended by copying a newer auth.json, not by signing in again:
     /// the account screen says which file goes where.
     @Test func theAccountLinesAskForAnAuthJSONCopyWhereOneMends() {
-        let state = LoginSyncState(status: .ready, consent: on, cannotReach: ["MacBook Air"])
+        let state = LoginSyncState(status: .ready, consent: on, logins: ["/h/.codex": LoginSyncLogin(cannotReach: ["MacBook Air"])])
         let ahead = model(.shared(macs: ["MacBook Air"], behind: 1), pressed: true, state: state).accounts.first?.loginSync
         #expect(ahead?.status == "MacBook Air에는 로그인을 넘겨줄 수 없어요. 이 Mac의 auth.json을 그 Mac에 다시 복사해 주세요.")
         #expect(ahead?.isWarning == true)
         #expect(row(.rewound, consent: true)?.status
             == "이 Mac의 로그인이 예전 것으로 돌아갔어요. 새 로그인이 있는 Mac의 auth.json을 이 Mac에 다시 복사해 주세요. 그런 Mac이 없으면 codex login을 다시 해 주세요.")
+    }
+
+    /// Two Codex logins: what the files say of one is never said on the
+    /// other's screen, and the block names whose auth.json to copy.
+    @Test func eachAccountSpeaksOnlyOfTheMacsHoldingItsLogin() {
+        var work = account(.shared(macs: ["Mac mini", "MacBook Air"], behind: 1))
+        work.home = "/h/.codex-work"
+        work.name = "codex-work"
+        work.isDefault = false
+        let personal = account(.shared(macs: ["MacBook Air"], behind: 0))
+        let old = LoginSyncPeer(name: "Mac mini", knowsChain: false)
+        let air = LoginSyncPeer(name: "MacBook Air")
+        let state = LoginSyncState(status: .ready, consent: on, peers: [old, air], logins: [
+            work.home: LoginSyncLogin(peers: [old, air], cannotReach: ["MacBook Air"]),
+            personal.home: LoginSyncLogin(peers: [air]),
+        ])
+        let model = SettingsModel(snapshot: Snapshot(accounts: [personal, work], loginSync: state), settings: AppSettings(macTotals: true, codexLoginSync: true),
+                                  launchAtLogin: false, version: "", homeDirectory: "/h", now: .now, timeZone: Self.seoul)
+
+        #expect(model.account(personal.home)?.loginSync?.status == "다른 Mac 1대와 동기화하고 있어요.")
+        #expect(model.account(work.home)?.loginSync?.status == "Mac mini의 앱을 업데이트해 주세요. 그때까지 로그인을 미리 갱신하지 않아요.")
+        #expect(model.general.loginSync.lines.map(\.text) == [
+            "동기화하고 있어요.",
+            "Mac mini의 앱을 업데이트해 주세요. 그때까지 로그인을 미리 갱신하지 않아요.",
+            "MacBook Air에는 codex-work 계정의 로그인을 넘겨줄 수 없어요. 이 Mac에 있는 codex-work 계정의 auth.json을 그 Mac에 다시 복사해 주세요.",
+        ])
     }
 
     func row(_ standing: LoginSyncStanding, consent: Bool, expiresAt: Date? = nil) -> SettingsAccountLoginSync? {

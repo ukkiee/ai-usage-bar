@@ -498,7 +498,11 @@ extension Fixed {
     /// Sync on, here or from `pressedOn`.
     static func loginSyncSettings(standing: LoginSyncStanding = .shared(macs: ["MacBook Air"], behind: 0), pressed: Bool = false, consentOn: Bool = false,
                                   peers: [LoginSyncPeer] = [], pressedOn: [String] = [], cannotReach: [String] = []) -> SettingsModel {
-        let state = LoginSyncState(status: .ready, consent: consentOn ? LoginSyncConsentMark(on: true, at: Fixed.now) : nil, peers: peers, pressedOn: pressedOn, cannotReach: cannotReach)
+        var state = LoginSyncState(status: .ready, consent: consentOn ? LoginSyncConsentMark(on: true, at: Fixed.now) : nil, peers: peers, pressedOn: pressedOn)
+        // The Macs out of reach are on the first Codex login with a Login Sync section only.
+        if !cannotReach.isEmpty, let first = settings(macTotals: macTotalsState, loginSync: state, standing: standing, syncOn: pressed).accounts.first(where: { $0.loginSync != nil }) {
+            state.logins[first.id] = LoginSyncLogin(peers: peers, cannotReach: cannotReach)
+        }
         return settings(macTotals: macTotalsState, loginSync: state, standing: standing, syncOn: pressed)
     }
 

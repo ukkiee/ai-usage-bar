@@ -64,12 +64,34 @@ import Testing
     }
 
     @Test func theLatestConsentWinsAndATieIsOff() {
+        let now = Date(timeIntervalSince1970: 300)
         let early = LoginSyncConsentMark(on: true, at: Date(timeIntervalSince1970: 100))
         let late = LoginSyncConsentMark(on: false, at: Date(timeIntervalSince1970: 200))
-        #expect(LoginSyncConsentMark.latest([early, late, nil]) == late)
-        #expect(LoginSyncConsentMark.latest([nil, early]) == early)
-        #expect(LoginSyncConsentMark.latest([nil]) == nil)
-        #expect(LoginSyncConsentMark.latest([early, LoginSyncConsentMark(on: false, at: early.at)])?.on == false)
+        #expect(LoginSyncConsentMark.latest([early, late, nil], now: now) == late)
+        #expect(LoginSyncConsentMark.latest([nil, early], now: now) == early)
+        #expect(LoginSyncConsentMark.latest([nil], now: now) == nil)
+        #expect(LoginSyncConsentMark.latest([early, LoginSyncConsentMark(on: false, at: early.at)], now: now)?.on == false)
+    }
+
+    /// A mark from a clock up to 4 hours 15 minutes ahead is taken, one further
+    /// ahead is not (ADR 0011), and a press is dated after the latest taken,
+    /// by whole seconds as the files carry them.
+    @Test func aConsentFarAheadIsNotTakenAndAPressComesAfterTheLatest() {
+        let now = Date(timeIntervalSince1970: 1_796_000_000)
+        let off = LoginSyncConsentMark(on: false, at: now)
+        let near = LoginSyncConsentMark(on: true, at: now.addingTimeInterval((4 * 60 + 14) * 60))
+        let far = LoginSyncConsentMark(on: true, at: now.addingTimeInterval((4 * 60 + 16) * 60))
+        #expect(LoginSyncConsentMark.latest([off, near], now: now) == near)
+        #expect(LoginSyncConsentMark.latest([off, far], now: now) == off)
+        #expect(LoginSyncConsentMark.latest([far], now: now) == nil)
+
+        let stop = LoginSyncConsentMark.press(false, now: now, after: near)
+        #expect(LoginSyncConsentMark.latest([near, stop], now: now) == stop)
+        #expect(LoginSyncConsentMark.press(false, now: now, after: far) == off)
+        #expect(LoginSyncConsentMark.press(true, now: now, after: LoginSyncConsentMark(on: false, at: now.addingTimeInterval(-60))).at == now)
+        let fraction = LoginSyncConsentMark(on: true, at: now.addingTimeInterval(0.2))
+        let pressed = LoginSyncConsentMark.press(false, now: now.addingTimeInterval(0.7), after: fraction)
+        #expect(pressed.at.timeIntervalSince1970.rounded(.down) > fraction.at.timeIntervalSince1970.rounded(.down))
     }
 
     // MARK: The file

@@ -608,10 +608,10 @@ public struct SettingsModel: Equatable, Sendable {
     /// line draws. `timeZone` writes the moments on an Account's "Other Macs" line.
     public init(snapshot: Snapshot, settings: AppSettings, launchAtLogin: Bool, version: String, homeDirectory: String, now: Date,
                 updates: UpdateStatus = UpdateStatus(), timeZone: TimeZone = .current) {
+        let spoken = AccountSpokenName.names(snapshot.accounts, homeDirectory: homeDirectory)
         general = SettingsGeneral(launchAtLogin: launchAtLogin, version: version, macTotals: settings.macTotals, macTotalsState: snapshot.macTotals,
                                   loginSyncOnHere: settings.loginSyncOnHere, loginSyncState: snapshot.loginSync, accounts: snapshot.accounts,
-                                  updates: updates, now: now)
-        let spoken = AccountSpokenName.names(snapshot.accounts, homeDirectory: homeDirectory)
+                                  spokenNames: spoken, updates: updates, now: now)
         accounts = snapshot.accounts.map { account in
             let twins = snapshot.accounts.filter { $0.provider == account.provider && $0.badge != nil && $0.badge == account.badge }
             var row = SettingsAccountRow(
@@ -625,10 +625,11 @@ public struct SettingsModel: Equatable, Sendable {
             let synced = snapshot.loginSync?.consent?.on ?? settings.loginSyncOnHere
             if settings.loginSyncAtWork, account.provider == .codex, !account.isCopy, !account.isCopyUnconfirmed,
                synced || account.isSharedWithOtherMacs {
+                let login = snapshot.loginSync?.logins[account.id]
                 row.loginSync = SettingsAccountLoginSync(
                     standing: account.loginSync, synced: synced,
-                    outdated: snapshot.loginSync?.peers.filter { !$0.knowsChain }.map(\.name) ?? [],
-                    cannotReach: snapshot.loginSync?.cannotReach ?? [],
+                    outdated: login?.peers.filter { !$0.knowsChain }.map(\.name) ?? [],
+                    cannotReach: login?.cannotReach ?? [],
                     takeBy: account.accessExpiresAt.map { $0.addingTimeInterval(-CodexTokenRefresh.codexMargin) }, timeZone: timeZone
                 )
             }
@@ -662,12 +663,13 @@ public struct SettingsGeneral: Equatable, Sendable {
     public var loginSync: SettingsLoginSync
 
     init(launchAtLogin: Bool, version: String, macTotals: Bool = false, macTotalsState: MacTotalsState? = nil, loginSyncOnHere: Bool = false,
-         loginSyncState: LoginSyncState? = nil, accounts: [AccountSnapshot] = [], updates: UpdateStatus = UpdateStatus(), now: Date) {
+         loginSyncState: LoginSyncState? = nil, accounts: [AccountSnapshot] = [], spokenNames: [String: String] = [:], updates: UpdateStatus = UpdateStatus(),
+         now: Date) {
         self.launchAtLogin = launchAtLogin
         update = SettingsVersionUpdate(updates)
         versionText = version
         self.macTotals = SettingsMacTotals(isOn: macTotals, state: macTotalsState, now: now)
-        loginSync = SettingsLoginSync(macTotals: macTotals, syncOn: loginSyncOnHere, state: loginSyncState, accounts: accounts)
+        loginSync = SettingsLoginSync(macTotals: macTotals, syncOn: loginSyncOnHere, state: loginSyncState, accounts: accounts, spokenNames: spokenNames)
     }
 }
 

@@ -168,33 +168,47 @@ public struct LoginSyncConsent: Sendable {
     /// kept here when it is newer. Read, compared and written under the lock
     /// `press` takes, so a consent read before a press can never be written
     /// over it. With none kept, a Mac where "Sync" was pressed before ADR 0011
-    /// consented then, earlier than any consent with a time.
+    /// consented then, earlier than any consent with a time. A mark ahead of
+    /// this Mac's clock (`LoginSyncConsentMark.isAhead`) is never taken, and
+    /// one kept here is dropped as if none were kept, so it does not come back
+    /// once the clock reaches it.
     func merge(_ seen: [LoginSyncConsentMark?], pressed: Bool) -> LoginSyncConsentMark? {
-        LoginKeyRing.lock.withLock {
+        let now = environment.clock.now()
+        return LoginKeyRing.lock.withLock {
             let local: LoginSyncConsentMark?
+            var dropped = false
             switch load() {
-            case .mark(let mark): local = mark
+            case .mark(let mark) where !mark.isAhead(of: now): local = mark
+            case .mark:
+                dropped = true
+                local = pressed ? LoginSyncConsentMark(on: true, at: Date(timeIntervalSince1970: 0)) : nil
             case .none: local = pressed ? LoginSyncConsentMark(on: true, at: Date(timeIntervalSince1970: 0)) : nil
             case .unreadable: local = nil
             }
-            let latest = LoginSyncConsentMark.latest([local] + seen)
-            if let latest, latest != local {
-                do {
+            let latest = LoginSyncConsentMark.latest([local] + seen, now: now)
+            do {
+                if let latest, latest != local || dropped {
                     try save(latest)
-                } catch {
-                    environment.log.log("login sync: could not keep the consent (\(error))")
+                } else if latest == nil, dropped {
+                    try environment.files.removeFile(atPath: path)
                 }
+            } catch {
+                environment.log.log("login sync: could not keep the consent (\(error))")
             }
             return latest
         }
     }
 
-    /// "Sync" (`on`) or "Stop Syncing" on this Mac: the consent, now, and
+    /// "Sync" (`on`) or "Stop Syncing" on this Mac: the consent, now or just
+    /// after the one kept here (`LoginSyncConsentMark.press`), and
     /// `AppSettings.codexLoginSync`, which says where it was pressed. The caller
     /// has the engine take it up (`UsageEngine.settingsChanged`).
     public func press(_ on: Bool, settings: SettingsStore) throws -> AppSettings {
-        let mark = LoginSyncConsentMark(on: on, at: environment.clock.now())
-        try LoginKeyRing.lock.withLock { try save(mark) }
+        let now = environment.clock.now()
+        try LoginKeyRing.lock.withLock {
+            let kept: LoginSyncConsentMark? = if case .mark(let mark) = load() { mark } else { nil }
+            try save(LoginSyncConsentMark.press(on, now: now, after: kept))
+        }
         return try settings.update { $0.codexLoginSync = on }
     }
 

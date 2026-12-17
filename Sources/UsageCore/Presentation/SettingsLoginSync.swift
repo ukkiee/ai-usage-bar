@@ -53,8 +53,9 @@ public struct SettingsLoginSync: Equatable, Sendable {
 
     /// `syncOn`: "Sync" was pressed on this Mac (`AppSettings.loginSyncOnHere`).
     /// `accounts` say whether another Mac holds a login of this Mac's
-    /// (`AccountSnapshot.isSharedWithOtherMacs`).
-    init(macTotals: Bool, syncOn: Bool, state: LoginSyncState?, accounts: [AccountSnapshot]) {
+    /// (`AccountSnapshot.isSharedWithOtherMacs`). `spokenNames`, by Account id
+    /// (`AccountSpokenName`), say whose auth.json a line asks to copy.
+    init(macTotals: Bool, syncOn: Bool, state: LoginSyncState?, accounts: [AccountSnapshot], spokenNames: [String: String] = [:]) {
         stage = nil
         lines = []
         button = nil
@@ -68,7 +69,12 @@ public struct SettingsLoginSync: Equatable, Sendable {
             lines = [Line(text: Self.passNote(state, isWarning: &isWarning), isWarning: isWarning)]
             let outdated = state?.peers.filter { !$0.knowsChain }.map(\.name) ?? []
             if !outdated.isEmpty { lines.append(Line(text: Self.updateApp(outdated), isWarning: true)) }
-            if let unreachable = state?.cannotReach, !unreachable.isEmpty { lines.append(Line(text: Self.copyAgainThere(unreachable), isWarning: true)) }
+            // Each Codex login is mended by its own auth.json: this block is
+            // for every Account, so each line names the one it speaks of.
+            for account in accounts {
+                guard let unreachable = state?.logins[account.id]?.cannotReach, !unreachable.isEmpty else { continue }
+                lines.append(Line(text: Self.copyAgainThere(unreachable, account: spokenNames[account.id] ?? account.name), isWarning: true))
+            }
         } else {
             guard let state,
                   accounts.contains(where: { $0.provider == .codex && !$0.isCopy && !$0.isCopyUnconfirmed && $0.isSharedWithOtherMacs }) else { return }
@@ -106,11 +112,20 @@ public struct SettingsLoginSync: Equatable, Sendable {
     /// Macs behind that this Mac holds no key for: their token is spent and no
     /// sealed login reaches them. Only a Mac that hands its login on names
     /// them, so this Mac's auth.json is the newest and copying it mends them.
-    static func copyAgainThere(_ macs: [String]) -> String {
+    /// `account`: the Account whose login it is, named where the screen does
+    /// not say; another Account's auth.json copied there would replace that
+    /// Mac's login with a different one.
+    static func copyAgainThere(_ macs: [String], account: String? = nil) -> String {
         let names = macs.joined(separator: ", ")
+        guard let account else {
+            return localized(
+                "\(names)에는 로그인을 넘겨줄 수 없어요. 이 Mac의 auth.json을 그 Mac에 다시 복사해 주세요.",
+                en: "Can't hand the login to \(names). Copy this Mac's auth.json there again."
+            )
+        }
         return localized(
-            "\(names)에는 로그인을 넘겨줄 수 없어요. 이 Mac의 auth.json을 그 Mac에 다시 복사해 주세요.",
-            en: "Can't hand the login to \(names). Copy this Mac's auth.json there again."
+            "\(names)에는 \(account) 계정의 로그인을 넘겨줄 수 없어요. 이 Mac에 있는 \(account) 계정의 auth.json을 그 Mac에 다시 복사해 주세요.",
+            en: "Can't hand the \(account) login to \(names). Copy \(account)'s auth.json from this Mac there again."
         )
     }
 

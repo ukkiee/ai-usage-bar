@@ -20,15 +20,14 @@ public struct LoginSyncState: Equatable, Sendable {
     public var readAt: Date?
     /// The consent to Sync, the latest this Mac has seen (`LoginSyncConsentMark`).
     public var consent: LoginSyncConsentMark?
-    /// The other Macs holding a Codex login this Mac holds, as the last pass
+    /// The other Macs holding any Codex login this Mac holds, as the last pass
     /// that read the files found them, by name.
     public var peers: [LoginSyncPeer]
+    /// What the last pass found for each Codex login, by Account id (its home):
+    /// an Account's screen speaks only of the Macs holding its own login.
+    public var logins: [String: LoginSyncLogin]
     /// Other Macs where "Sync" was pressed and is on, by name.
     public var pressedOn: [String]
-    /// Macs behind on a login of this Mac's that it cannot seal it for: it
-    /// holds no key of the token they hold. Their Codex presents a spent token;
-    /// only signing in again there mends it.
-    public var cannotReach: [String]
     /// This Mac's own file could not be written in the last pass.
     public var writeFailed: Bool
     /// The other Macs' files as last read in this run.
@@ -39,22 +38,37 @@ public struct LoginSyncState: Equatable, Sendable {
     /// for it. A file not changed for `LoginSyncKeeper.forgottenAfter` is not counted.
     var unread: Set<String>
 
-    public init(status: Status, readAt: Date? = nil, consent: LoginSyncConsentMark? = nil, peers: [LoginSyncPeer] = [], pressedOn: [String] = [],
-                cannotReach: [String] = [], writeFailed: Bool = false) {
-        self.init(status: status, readAt: readAt, consent: consent, peers: peers, pressedOn: pressedOn, cannotReach: cannotReach, writeFailed: writeFailed, others: [])
+    public init(status: Status, readAt: Date? = nil, consent: LoginSyncConsentMark? = nil, peers: [LoginSyncPeer] = [], logins: [String: LoginSyncLogin] = [:],
+                pressedOn: [String] = [], writeFailed: Bool = false) {
+        self.init(status: status, readAt: readAt, consent: consent, peers: peers, logins: logins, pressedOn: pressedOn, writeFailed: writeFailed, others: [])
     }
 
-    init(status: Status, readAt: Date? = nil, consent: LoginSyncConsentMark? = nil, peers: [LoginSyncPeer] = [], pressedOn: [String] = [],
-         cannotReach: [String] = [], writeFailed: Bool = false, others: [LoginSyncRecord], unread: Set<String> = []) {
+    init(status: Status, readAt: Date? = nil, consent: LoginSyncConsentMark? = nil, peers: [LoginSyncPeer] = [], logins: [String: LoginSyncLogin] = [:],
+         pressedOn: [String] = [], writeFailed: Bool = false, others: [LoginSyncRecord], unread: Set<String> = []) {
         self.status = status
         self.readAt = readAt
         self.consent = consent
         self.peers = peers
+        self.logins = logins
         self.pressedOn = pressedOn
-        self.cannotReach = cannotReach
         self.writeFailed = writeFailed
         self.others = others
         self.unread = unread
+    }
+}
+
+/// One Codex login of this Mac against the other Macs' files.
+public struct LoginSyncLogin: Equatable, Sendable {
+    /// The other Macs holding this login, by name.
+    public var peers: [LoginSyncPeer]
+    /// Macs behind on this login that this Mac cannot seal it for: it holds no
+    /// key of the token they hold. Their Codex presents a spent token; only
+    /// this login's newest auth.json copied there mends it.
+    public var cannotReach: [String]
+
+    public init(peers: [LoginSyncPeer] = [], cannotReach: [String] = []) {
+        self.peers = peers
+        self.cannotReach = cannotReach
     }
 }
 
@@ -156,10 +170,15 @@ final class LoginSyncKeeper: @unchecked Sendable {
             let made = record(input, consent: consent, mac: mac, now: now, others: records, environment: environment)
             let writeFailed = try write(made.record, folder: folder, now: now, environment: environment)
             let byName: ([LoginSyncRecord]) -> [LoginSyncRecord] = { $0.sorted { ($0.macName, $0.macID) < ($1.macName, $1.macID) } }
-            let peers = byName(records.filter { made.peers.contains($0.macID) }).map { LoginSyncPeer(name: $0.macName, knowsChain: $0.knowsChain) }
+            let peers: (Set<String>) -> [LoginSyncPeer] = { ids in
+                byName(records.filter { ids.contains($0.macID) }).map { LoginSyncPeer(name: $0.macName, knowsChain: $0.knowsChain) }
+            }
+            let logins = made.logins.mapValues { login in
+                LoginSyncLogin(peers: peers(login.peers), cannotReach: byName(records.filter { login.cannotReach.contains($0.macID) }).map(\.macName))
+            }
             let pressedOn = consent?.on == true ? byName(records.filter(\.pressed)).map(\.macName) : []
-            let cannotReach = byName(records.filter { made.cannotReach.contains($0.macID) }).map(\.macName)
-            return LoginSyncState(status: .ready, readAt: environment.clock.now(), consent: consent, peers: peers, pressedOn: pressedOn, cannotReach: cannotReach,
+            return LoginSyncState(status: .ready, readAt: environment.clock.now(), consent: consent,
+                                  peers: peers(made.logins.values.reduce(into: Set()) { $0.formUnion($1.peers) }), logins: logins, pressedOn: pressedOn,
                                   writeFailed: writeFailed, others: records, unread: unreadIDs)
         } catch .denied {
             return LoginSyncState(status: .accessDenied, others: kept, unread: unread)
@@ -176,20 +195,19 @@ final class LoginSyncKeeper: @unchecked Sendable {
         LoginSyncConsent(environment: environment).merge(others.map(\.consent), pressed: pressed)
     }
 
-    /// This Mac's file as it should be now, with the ids of the other Macs
-    /// holding one of its logins and of those it cannot seal one for. The key
+    /// This Mac's file as it should be now, with, by home, the ids of the other
+    /// Macs holding that login and of those it cannot seal it for. The key
     /// of each login's token is kept whatever the consent, and the Macs behind
     /// are kept while it is on. A login goes in sealed for each, with the key
     /// of the token that Mac holds, until a file of it holds this head or one
     /// after it: after the consent is taken back too, for the Macs that were
     /// behind by then.
     private func record(_ input: LoginSyncInput, consent: LoginSyncConsentMark?, mac: MacTotalsMac, now: Date, others: [LoginSyncRecord],
-                        environment: Environment) -> (record: LoginSyncRecord, peers: Set<String>, cannotReach: Set<String>) {
+                        environment: Environment) -> (record: LoginSyncRecord, logins: [String: (peers: Set<String>, cannotReach: Set<String>)]) {
         let lineage = LoginLineage(environment: environment)
         let ring = LoginKeyRing(environment: environment)
         let fresh = freshIDs
-        var peers: Set<String> = []
-        var cannotReach: Set<String> = []
+        var found: [String: (peers: Set<String>, cannotReach: Set<String>)] = [:]
         var logins: [LoginSyncEntry] = []
         for home in input.homes {
             guard let tokens = CodexAuthFile.tokens(home: home, files: environment.files),
@@ -197,7 +215,7 @@ final class LoginSyncKeeper: @unchecked Sendable {
                   let identity = LoginIdentity.codex(idToken: sealed.idToken),
                   let line = lineage.observe(home: home, identity: identity, head: LoginCopies.fingerprint(sealed.refreshToken)) else { continue }
             let survey = LoginSyncPlan.survey(of: line, among: others)
-            peers.formUnion(survey.peers)
+            found[home, default: ([], [])].peers.formUnion(survey.peers)
             if !survey.peers.isEmpty { lineage.noteShared(home: home) }
             var entry = LoginSyncEntry(identity: identity, receives: LoginSyncPlan.rank(survey, macID: mac.id) > 0, head: line.head, lineage: line.lineage,
                                        accessExpiresAt: CodexTokenRefresh.expiry(of: sealed.accessToken))
@@ -222,7 +240,7 @@ final class LoginSyncKeeper: @unchecked Sendable {
                 for from in Set(waiting.values.map(\.head)).sorted() {
                     let macs = waiting.filter { $0.value.head == from }.map(\.key)
                     guard line.lineage.contains(from), let key = ring.key(home: home, identity: identity, head: from) else {
-                        cannotReach.formUnion(macs)
+                        found[home, default: ([], [])].cannotReach.formUnion(macs)
                         continue
                     }
                     do {
@@ -236,7 +254,7 @@ final class LoginSyncKeeper: @unchecked Sendable {
         }
         let record = LoginSyncRecord(macID: mac.id, macName: mac.name, writtenAt: now, loginChain: LoginSyncRecord.chain, consent: consent,
                                      pressed: input.pressed && consent?.on == true, logins: logins)
-        return (record, peers, cannotReach)
+        return (record, found)
     }
 
     private static func handsOn(_ standing: LoginSyncStanding) -> Bool {

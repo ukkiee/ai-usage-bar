@@ -186,6 +186,7 @@ import Testing
             #expect(SettingsLoginSync.SyncButton.sync.title == "Sync")
             #expect(SettingsLoginSync.SyncButton.stopSyncing.title == "Stop Syncing")
             #expect(SettingsLoginSync.copyAgainThere(["Air"]) == "Can't hand the login to Air. Copy this Mac's auth.json there again.")
+            #expect(SettingsLoginSync.copyAgainThere(["Air"], account: "codex-work") == "Can't hand the codex-work login to Air. Copy codex-work's auth.json from this Mac there again.")
             #expect(SettingsLoginSync.footer == "A copy on a device without this app can't be protected. Remove auth.json there.")
             #expect(SettingsAccountLoginSync(standing: .rewound, synced: true).status
                 == "This Mac's login went back to an old one. Copy auth.json here again from a Mac with the newer login, or run codex login again if none has it.")

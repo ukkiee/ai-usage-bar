@@ -36,9 +36,10 @@ final class SyncMac: @unchecked Sendable {
 
     static let identity = LoginIdentity.codex(idToken: idToken())!
 
-    /// The login in `~/.codex`, its access token expiring `daysLeft` from now.
+    /// The login in `~/<folder>`, its access token expiring `daysLeft` from now.
     /// Called again, it is Codex renewing the login on its own.
-    func login(refresh: String, daysLeft: Double, user: String = "user-1") {
+    func login(refresh: String, daysLeft: Double, user: String = "user-1", folder: String = ".codex") {
+        let home = machine.path(folder)
         var auth = Codex.auth(token: Codex.jwt(exp: now + daysLeft * 86_400, tag: refresh), refreshToken: refresh, accountID: "acct-1")
         var tokens = auth["tokens"] as! [String: Any]
         tokens["id_token"] = Self.idToken(user: user)
@@ -643,8 +644,32 @@ func olderAppFile(macID: String, name: String, writtenAt: Double, head: String, 
         if !keyKept {
             #expect(source.entry?.sealed == [])
             #expect(receiver.standing(snapshot) == .behind(macID: source.macID, macName: "책상 Mac"))
-            #expect(sourceSnapshot.loginSync?.cannotReach == ["노트북"])
+            #expect(sourceSnapshot.loginSync?.logins[source.home]?.cannotReach == ["노트북"])
         }
+    }
+
+    /// With two Codex logins on both Macs, a Mac out of reach on one is named
+    /// for that one alone: copying the other's auth.json there would replace
+    /// that Mac's login with a different one.
+    @Test func aMacOutOfReachIsNamedOnlyForTheLoginItIsBehindOn() async throws {
+        try syncedCopies(daysLeft: 8)
+        let work = source.machine.path(".codex-work")
+        for mac in [source, receiver] { mac.login(refresh: "w1", daysLeft: 8, user: "user-2", folder: ".codex-work") }
+        await rounds(2)
+        try FileManager.default.removeItem(atPath: source.ringPath)
+        source.login(refresh: "r2", daysLeft: 10)
+
+        await rounds(3)
+        let snapshot = await source.round()
+
+        #expect(snapshot.loginSync?.logins[source.home]?.cannotReach == ["노트북"])
+        #expect(snapshot.loginSync?.logins[work]?.cannotReach == [])
+        #expect(snapshot.loginSync?.logins[work]?.peers == [LoginSyncPeer(name: "노트북")])
+        let settings = source.settings(snapshot)
+        #expect(settings.account(source.home)?.loginSync?.status == "노트북에는 로그인을 넘겨줄 수 없어요. 이 Mac의 auth.json을 그 Mac에 다시 복사해 주세요.")
+        #expect(settings.account(work)?.loginSync?.status == "다른 Mac 1대와 동기화하고 있어요.")
+        #expect(settings.general.loginSync.lines.map(\.text).filter { $0.contains("auth.json") }
+            == ["노트북에는 codex 계정의 로그인을 넘겨줄 수 없어요. 이 Mac에 있는 codex 계정의 auth.json을 그 Mac에 다시 복사해 주세요."])
     }
 
     // MARK: What holds a sealed login
@@ -843,6 +868,55 @@ func olderAppFile(macID: String, name: String, writtenAt: Double, head: String, 
         receiver.advance(minutes: 5)
         let snapshot = await receiver.round()
         #expect(snapshot.loginSync?.consent == LoginSyncConsentMark(on: false, at: pressedAt))
+    }
+
+    /// A consent dated far ahead of this Mac's clock, as only a forged file or
+    /// a clock off by more than the renewal check lets in would date it, is
+    /// neither taken nor written on.
+    @Test func aConsentDatedFarAheadIsNotTaken() async throws {
+        receiver.login(refresh: "r1", daysLeft: 8)
+        try receiver.iCloudSync()
+        try receiver.putHolder(source, head: sha("r1"), consent: LoginSyncConsentMark(on: true, at: receiver.machine.clock.now().addingTimeInterval(365 * 86_400)))
+
+        let snapshot = await receiver.round()
+
+        #expect(snapshot.loginSync?.consent == nil)
+        #expect(receiver.consent == .none)
+        #expect(receiver.record?.consent == nil)
+    }
+
+    /// One kept here before is dropped at the next pass, and does not come
+    /// back once the clock reaches it.
+    @Test func aConsentKeptFromFarAheadIsDropped() async throws {
+        receiver.login(refresh: "r1", daysLeft: 8)
+        try receiver.iCloudSync()
+        let ahead = receiver.machine.clock.now().addingTimeInterval(30 * 86_400)
+        receiver.machine.writeJSON(["on": true, "at": ahead.timeIntervalSince1970], to: LoginSyncConsent(environment: receiver.machine.environment).path)
+        #expect(receiver.consent == .mark(LoginSyncConsentMark(on: true, at: ahead)))
+
+        var snapshot = await receiver.round()
+        #expect(snapshot.loginSync?.consent == nil)
+        #expect(receiver.consent == .none)
+
+        receiver.advance(minutes: 31 * 1440)
+        snapshot = await receiver.round()
+        #expect(snapshot.loginSync?.consent == nil)
+    }
+
+    /// "Stop Syncing" on a Mac whose clock is an hour behind the Mac that
+    /// turned Sync on still turns it off.
+    @Test func stopSyncingWinsOnAMacWhoseClockIsBehind() async throws {
+        receiver.login(refresh: "r1", daysLeft: 8)
+        try receiver.iCloudSync()
+        let remote = LoginSyncConsentMark(on: true, at: receiver.machine.clock.now().addingTimeInterval(60 * 60))
+        try receiver.putHolder(source, head: sha("r1"), consent: remote)
+        #expect(await receiver.round().loginSync?.consent == remote)
+
+        receiver.advance(minutes: 1)
+        let snapshot = try await receiver.stopSync()
+
+        #expect(snapshot.loginSync?.consent?.on == false)
+        #expect(try #require(receiver.record?.consent).at > remote.at)
     }
 
     /// The block stays on the Mac where Sync was pressed while it is heard
