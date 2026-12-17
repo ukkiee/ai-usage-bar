@@ -128,7 +128,8 @@ Copying `auth.json` to another Mac makes both Macs hold one refresh token. Codex
 1. Turn it on on the Mac where you run `codex login` and press "Make New Key". The key goes to the clipboard.
 2. On the other Mac, copy the key there, turn it on and press "Use Pasted Key". Then open the Codex account's screen and turn on "Receive login from other Macs".
 
-- **The Mac where you sign in renews at 5 days left,** and the other Mac takes the new login within a round or two of iCloud bringing it. A receiving Mac renews by itself only at 2 days left, when the other Mac has not (it is off). Early renewal waits for an hour of rounds after a launch or a sleep, so a Mac never acts on old files.
+- **The Mac where you sign in renews at 5 days left,** and the other Mac takes the new login within a round or two of iCloud bringing it. A receiving Mac renews by itself only from 2 days left, when the other Mac has not (it is off). Several receiving Macs take 12-hour turns in a fixed order, so only one of them renews. Early renewal waits for an hour of rounds after a launch or a sleep, so a Mac never acts on old files.
+- **No early renewal while a Mac with another key holds the login.** It could not open the new login, so the copies renew at Codex's 5 minutes, as without login sharing. Settings names that Mac.
 - **A Mac behind never renews.** Its token is spent; it waits for the new login, and its account screen says so.
 - **The login is in iCloud Drive only while another Mac is behind on it,** encrypted with the key (AES-GCM). The key never goes to iCloud Drive: it stays in the app's state folder, mode 0600. `iCloud Drive/AI Usage Bar/codex-logins/<mac id>.json` otherwise holds SHA-256 fingerprints of the refresh tokens, not the tokens.
 - **No sign-out revokes a shared login:** removing it skips `codex logout`, and "Sign In Again" moves `auth.json` aside to `auth.json.before-login` before `codex login` (which revokes the login it finds).

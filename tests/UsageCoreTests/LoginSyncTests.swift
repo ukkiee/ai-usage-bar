@@ -272,6 +272,49 @@ func sha(_ text: String) -> String { LoginCopies.fingerprint(text) }
         #expect(source.tokenRequests == 0)
     }
 
+    /// The other Mac seals with another key, so it could not take a login
+    /// renewed here: the source waits for Codex's own five minutes.
+    @Test func theSourceDoesNotRenewEarlyForAMacWithAnotherKey() async throws {
+        source.login(refresh: "r1", daysLeft: 4.5)
+        receiver.login(refresh: "r1", daysLeft: 4.5)
+        try source.turnOn(key: key)
+        try receiver.turnOn(key: LoginSyncKey.generate(), receives: true)
+        source.answerRefresh("r2")
+
+        await rounds(20)
+
+        #expect(source.tokenRequests == 0)
+        #expect(receiver.tokenRequests == 0)
+        #expect(source.standing(await source.round()) == .shared(macs: 1, behind: 0))
+    }
+
+    /// Two Macs receive, and the source is off past their two days: one of
+    /// them renews, and the other takes its login instead of renewing too.
+    @Test func ofTwoReceivingMacsOneRenews() async throws {
+        let other = SyncMac(uuid: "CCCCCCCC-0000-0000-0000-000000000003", name: "작은 Mac")
+        let receiving = [receiver, other]
+        source.login(refresh: "r1", daysLeft: 1.9)
+        for mac in receiving { mac.login(refresh: "r1", daysLeft: 1.9) }
+        try source.turnOn(key: key)
+        for mac in receiving { try mac.turnOn(key: key, receives: true) }
+        await source.round()
+        for mac in receiving { source.send(to: mac) }
+        receiver.answerRefresh("r2")
+        other.answerRefresh("r2b")
+
+        for _ in 0..<24 {
+            for mac in receiving {
+                mac.advance(minutes: 5)
+                await mac.round()
+            }
+            receiver.send(to: other)
+            other.send(to: receiver)
+        }
+
+        #expect(receiver.tokenRequests + other.tokenRequests == 1)
+        #expect(receiver.storedRefresh == other.storedRefresh)
+    }
+
     // MARK: A spent token is never sent
 
     /// The other Mac renewed and its file says so, but its login does not open
@@ -527,13 +570,84 @@ func sha(_ text: String) -> String { LoginCopies.fingerprint(text) }
     }
 
     @Test func howEarlyALoginIsRenewed() {
-        #expect(LoginSyncPlan.refreshMargin(.alone, receives: false, settled: true) == CodexTokenRefresh.margin)
-        #expect(LoginSyncPlan.refreshMargin(.shared(macs: 1, behind: 0), receives: false, settled: true) == LoginSyncPlan.sourceMargin)
-        #expect(LoginSyncPlan.refreshMargin(.shared(macs: 1, behind: 0), receives: true, settled: true) == LoginSyncPlan.receiverMargin)
-        #expect(LoginSyncPlan.refreshMargin(.shared(macs: 1, behind: 0), receives: false, settled: false) == CodexTokenRefresh.margin)
-        #expect(LoginSyncPlan.refreshMargin(.shared(macs: 1, behind: 0), receives: true, settled: false) == nil)
-        #expect(LoginSyncPlan.refreshMargin(.behind(macID: "", macName: ""), receives: false, settled: true) == nil)
-        #expect(LoginSyncPlan.refreshMargin(.split, receives: false, settled: true) == nil)
-        #expect(LoginSyncPlan.refreshMargin(nil, receives: true, settled: true) == nil)
+        let me = LoginSyncPlan.ThisMac(id: "0000000000000000", keyCheck: "0123456789abcdef")
+        func margin(_ standing: LoginSyncStanding, receives: Bool, settled: Bool) -> TimeInterval? {
+            let holders = standing == .shared(macs: 1, behind: 0) ? ["1111111111111111": me.keyCheck] : [:]
+            let survey = LoginSyncPlan.Survey(standing: standing, source: nil, holderKeys: holders, receivers: [])
+            return LoginSyncPlan.refreshMargin(survey, mac: me, receives: receives, settled: settled, expiresIn: 1.9 * 86_400)
+        }
+        #expect(margin(.alone, receives: false, settled: true) == CodexTokenRefresh.margin)
+        #expect(margin(.shared(macs: 1, behind: 0), receives: false, settled: true) == LoginSyncPlan.sourceMargin)
+        #expect(margin(.shared(macs: 1, behind: 0), receives: true, settled: true) == LoginSyncPlan.receiverMargin)
+        #expect(margin(.shared(macs: 1, behind: 0), receives: false, settled: false) == CodexTokenRefresh.margin)
+        #expect(margin(.shared(macs: 1, behind: 0), receives: true, settled: false) == nil)
+        #expect(margin(.behind(macID: "", macName: ""), receives: false, settled: true) == nil)
+        #expect(margin(.split, receives: false, settled: true) == nil)
+        #expect(LoginSyncPlan.notEarly(receives: true) == nil)
+    }
+
+    // MARK: Who renews early
+
+    func holder(_ id: String, keyCheck: String = "0123456789abcdef", receives: Bool = false, head: String = "r2", lineage: [String] = ["r1"], identity: String? = nil) -> LoginSyncRecord {
+        LoginSyncRecord(macID: id, macName: id, writtenAt: Date(), keyCheck: keyCheck,
+                        logins: [LoginSyncEntry(identity: identity ?? self.identity, receives: receives, head: sha(head), lineage: lineage.map(sha), accessExpiresAt: nil, sealed: nil)])
+    }
+
+    func earlyMargin(_ me: LoginSyncPlan.ThisMac, among others: [LoginSyncRecord], receives: Bool, daysLeft: Double) -> TimeInterval? {
+        LoginSyncPlan.refreshMargin(LoginSyncPlan.survey(of: mine, among: others), mac: me, receives: receives, settled: true, expiresIn: daysLeft * 86_400)
+    }
+
+    /// A Mac with another key cannot take the login renewed here, so renewing
+    /// days early would leave it holding a spent token. One such Mac among the
+    /// holders is enough to renew as without Login Sync.
+    @Test(arguments: [false, true])
+    func noEarlyRenewalWhileAMacHoldingTheLoginHasAnotherKey(receives: Bool) {
+        let me = LoginSyncPlan.ThisMac(id: "0000000000000000", keyCheck: "0123456789abcdef")
+        let sameKey = holder("1111111111111111")
+        let otherKey = "fedcba9876543210"
+        let withoutLoginSync = receives ? nil : CodexTokenRefresh.margin
+
+        #expect(earlyMargin(me, among: [sameKey, holder("2222222222222222", keyCheck: otherKey)], receives: receives, daysLeft: 1.9) == withoutLoginSync)
+        // Behind this Mac, it holds the login all the same.
+        #expect(earlyMargin(me, among: [sameKey, holder("2222222222222222", keyCheck: otherKey, head: "r1", lineage: [])], receives: receives, daysLeft: 1.9) == withoutLoginSync)
+
+        let early = earlyMargin(me, among: [sameKey, holder("2222222222222222")], receives: receives, daysLeft: 1.9)
+        #expect(early == (receives ? 2 * 86_400.0 : 5 * 86_400.0))
+        // A Mac with another key that holds another account's login is no holder.
+        #expect(earlyMargin(me, among: [sameKey, holder("2222222222222222", keyCheck: otherKey, identity: sha("someone else"))], receives: receives, daysLeft: 1.9) == early)
+    }
+
+    /// Copies expire at the same moment. With the source off, the receiving
+    /// Macs must never be free to renew at once, or both spend one token and
+    /// the login splits. Each Mac decides from the other Macs' files alone.
+    @Test(arguments: [2, 3])
+    func receivingMacsRenewOneAtATime(count: Int) {
+        let ids = (1...count).map { String(repeating: String($0), count: 16) }
+        let records = ids.map { holder($0, receives: true) }
+        let step: TimeInterval = 5 * 60
+        let times = stride(from: 3 * 86_400, through: 0, by: -step).map { $0 }
+        var turns: [String: [TimeInterval]] = [:]
+        for left in times {
+            var free: [String] = []
+            for id in ids {
+                let me = LoginSyncPlan.ThisMac(id: id, keyCheck: "0123456789abcdef")
+                guard let margin = earlyMargin(me, among: records.filter { $0.macID != id }, receives: true, daysLeft: left / 86_400), left <= margin else { continue }
+                free.append(id)
+            }
+            #expect(free.count <= 1, "\(free) free to renew with \(left / 3600) hours left")
+            for id in free { turns[id, default: []].append(left) }
+        }
+        // Every Mac gets a turn, lowest mac id first.
+        let spans = ids.map { id in turns[id].map { (first: $0.max()!, last: $0.min()!) } }
+        #expect(spans.allSatisfy { $0 != nil })
+        let ordered = spans.compactMap { $0 }
+        #expect(ordered.count == count)
+        // A login renewed at the end of one turn has hours, not minutes, to
+        // reach the next Mac (a round or two plus iCloud's delay), and the last
+        // turn ends hours before Codex's own five minutes.
+        for (earlier, later) in zip(ordered, ordered.dropFirst()) {
+            #expect(earlier.last - later.first >= 60 * 60)
+        }
+        #expect((ordered.last?.last ?? 0) >= 60 * 60)
     }
 }

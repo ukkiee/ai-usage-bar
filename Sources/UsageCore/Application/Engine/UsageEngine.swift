@@ -1270,7 +1270,7 @@ public actor UsageEngine {
             return now >= readAt && now.timeIntervalSince(readAt) <= LoginSyncPlan.fresh
         } ?? false
         let settled = roundsSince.map { now.timeIntervalSince($0) >= LoginSyncPlan.settle } ?? false
-        return LoginSyncRound(key: key, others: loginSync?.others ?? [], fresh: fresh, settled: settled, receives: receivesLogin)
+        return LoginSyncRound(key: key, macID: MacTotalsMac.this(environment)?.id, others: loginSync?.others ?? [], fresh: fresh, settled: settled, receives: receivesLogin)
     }
 
     /// Before the credential step, when the other Macs' files were not read

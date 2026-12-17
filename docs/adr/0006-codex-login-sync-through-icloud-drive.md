@@ -19,9 +19,11 @@ What Codex CLI 0.177.4 does, from its source (tag `rust-v0.177.4`):
 - **Fresh before the first round:** when the other Macs' files were not read within 15 minutes (a launch, a wake), the round reads them before its credential step, so a Mac that was off takes the login before Codex there can present the spent one. Files iCloud has not downloaded are asked for and skipped, never waited on.
 - **When a login is renewed:**
   - Alone: 5 minutes before expiry, as without Login Sync.
-  - Shared: the Mac where the user signs in renews at **5 days** left; a Mac set to receive renews at **2 days** left, only when the other has not (it is off). Codex on the other Macs renews at 5 minutes, so a new login reaches them days before they would.
+  - Shared: the Mac where the user signs in renews at **5 days** left; a Mac set to receive renews from **2 days** left, only when the other has not (it is off). Codex on the other Macs renews at 5 minutes, so a new login reaches them days before they would.
+  - Macs set to receive one login **take turns, in mac id order**: the first from 2 days left, each next one **12 hours** later, each only in the first **6 hours** of its turn. Copies expire at the same moment, so without turns every receiver would cross 2 days at once and renew in the same window. The last 6 hours of a turn let a login renewed at its end reach the next Mac before that Mac's turn opens. Each Mac counts every Mac whose file has a login of this Login Identity set to receive, whatever head it holds, so Macs reading the same files agree on the order. A turn must end 6 hours before expiry, so with 2 days only four receivers get one; the rest do not renew early.
   - Behind or split: never. The token here is spent, and presenting it is what ends the login.
   - Early (5 or 2 days) only once this run has gone **60 minutes** without a gap of **15 minutes** between rounds (a launch or a sleep), and the last pass read the other files within **15 minutes** and wrote this Mac's. Until then a source renews at 5 minutes and a receiver not at all.
+  - Early only while **every other Mac holding the login** (the same head, or behind this one) has this Mac's key check. A Mac with another key cannot open the renewed login, so an early renewal would leave it behind for days and its Codex would present the spent token. Otherwise a source renews at 5 minutes and a receiver not at all, as without Login Sync; settings names that Mac.
 - **Never revoked from here:** removing an Account whose login another Mac holds does not run `codex logout` (it is taken off like a copy). "다시 로그인" on one moves `auth.json` to `auth.json.before-login` before `codex login` starts, and back when the login leaves no `auth.json`.
 
 ## Considered options
@@ -32,11 +34,14 @@ What Codex CLI 0.177.4 does, from its source (tag `rust-v0.177.4`):
 - **Copy all of `auth.json`.** Its other fields belong to each Mac's Codex.
 - **Keep the sealed login in iCloud Drive at all times.** It needs to be there only while another Mac is behind; it is left out as soon as every Mac has it.
 - **Renew only on one Mac.** A source that is off for 10 days would let the login expire everywhere; the receiver's 2-day fallback covers that.
+- **Stagger only when each receiver starts renewing.** A receiver that was off through its time would renew on waking, inside the next one's time.
 
 ## Consequences
 
 - **A new login reaches another Mac in one or two rounds** after iCloud brings the file (5 to 10 minutes plus iCloud's delay). The source renews 5 days ahead, far earlier than any Codex would.
 - **Two Macs both set as source** can renew in the same window before seeing each other's file and split the login. Set every Mac but the one where you sign in to receive.
+- **Receiving Macs renew one at a time** while they read the same files. A Mac that has not yet seen another receiver's file (one just set up, or iCloud holding it back) can take that Mac's turn as its own until the file arrives, and a renewal held by iCloud for longer than 6 hours can reach the next Mac after its turn opens. A source back on inside a receiver's turn can still renew beside it.
+- **A Mac with another key holding the login** turns early renewal off for that login on the Macs that see it hold the login: the copies renew at Codex's 5 minutes, as without Login Sync, until that Mac has the same key.
 - **A sealed login is in iCloud Drive** while another Mac is behind, readable only with the key. The key is on each Mac's disk with mode 0600, as `auth.json` is.
 - **The clipboard carries the key** once per Mac. It is marked concealed (`org.nspasteboard.ConcealedType`) so clipboard managers that honour it keep no copy.
 - **A split, or a login revoked elsewhere,** is not mended: settings says so, and the user signs in on one Mac and copies `auth.json` again.
