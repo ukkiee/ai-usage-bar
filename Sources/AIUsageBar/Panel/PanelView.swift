@@ -27,7 +27,13 @@ enum PanelBackground {
 /// root taller than itself, which would push everything up by half the
 /// overflow, so the outer frame never grows past the window.
 struct PanelRoot: View {
-    static let transitionDuration: TimeInterval = 0.25
+    /// As long as the hold (`PanelSlideHold`): the window takes the next
+    /// screen's height only once the leaving one is out.
+    static let transitionDuration = PanelSlideHold.duration
+    /// Fast from the first frame and slowing to a stop, so the screen moves
+    /// as soon as it is clicked. A timing curve, not a spring: it ends at
+    /// `transitionDuration`, when the hold lets the window go.
+    static let slideCurve = Animation.easeOut(duration: transitionDuration)
 
     let screen: PanelScreen
     /// `PanelNavigation.isForward`. The leaving screen takes the transition
@@ -62,7 +68,7 @@ struct PanelRoot: View {
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .modifier(PanelBackgroundModifier(background: background))
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
-        .animation(animatesScreen ? .easeInOut(duration: Self.transitionDuration) : nil, value: screen)
+        .animation(animatesScreen ? Self.slideCurve : nil, value: screen)
     }
 
     private var transition: AnyTransition {
