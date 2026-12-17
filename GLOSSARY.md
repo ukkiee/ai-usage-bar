@@ -133,7 +133,7 @@ The once-a-day request for this app's latest release on GitHub, made after a ref
 _Avoid_: auto-update, update poll, version ping
 
 **Update Line**:
-The line above the **Usage Panel**'s footer that names a newer release, with "건너뛰기" / "Skip" and either "1.3.0 업데이트" / "Update to 1.3.0" (**Install and Relaunch**), which names the version so the line has no text of its own, or "내려받기" / "Download" (the release page) after "1.3.0 버전이 나왔어요" / "Version 1.3.0 is available". While an install runs it shows the step instead, and a line under it says why an install stopped or did not happen. The version line in the settings shows the same text with its one next step beside the version in place of "Check Now"; Skip is only on the panel.
+The line above the **Usage Panel**'s footer that names a newer release, with "건너뛰기" / "Skip" and either "1.3.0 업데이트" / "Update to 1.3.0" (**Install and Relaunch**), which names the version so the line has no text of its own, or "내려받기" / "Download" (the release page) after "1.3.0 버전이 나왔어요" / "Version 1.3.0 is available". While an install runs it shows the step instead, and a line under it says why an install stopped or did not happen. The version line in the settings shows the same text with its one next step beside the version in place of "Check Now"; Skip is only on the panel. Where the panel's line is its Update button alone, the settings say "새 버전이 나왔어요" / "A new version is available" under the version, where "최신 버전이에요" / "You're up to date" goes after a check.
 _Avoid_: banner, update notification, toast
 
 **Install and Relaunch**:

@@ -49,12 +49,14 @@ import Testing
             == Seen(notes: ["Checking…"], tones: [.plain], title: "Check Now", name: "Check for updates now", action: nil))
 
         // A newer version, found by hand or known already: Update, as on the
-        // panel, naming the version, so no line under it says it again.
+        // panel, naming the version, and under it, where "You're up to date"
+        // goes, that one is out, without the number the button gives.
         for status in [UpdateStatus(notice: notice), UpdateStatus(notice: notice, byHand: .newer(version))] {
             #expect(seen(status, in: .korean)
-                == Seen(notes: [], tones: [], title: "1.3.0 업데이트", name: "1.3.0 버전으로 업데이트", action: .press(.install)))
+                == Seen(notes: ["새 버전이 나왔어요"], tones: [.plain], title: "1.3.0 업데이트", name: "1.3.0 버전으로 업데이트", action: .press(.install)))
             #expect(seen(status, in: .english)
-                == Seen(notes: [], tones: [], title: "Update to 1.3.0", name: "Update to version 1.3.0", action: .press(.install)))
+                == Seen(notes: ["A new version is available"], tones: [.plain], title: "Update to 1.3.0", name: "Update to version 1.3.0",
+                        action: .press(.install)))
         }
 
         // Under way: the progress line, and the button drawn but not pressable.
