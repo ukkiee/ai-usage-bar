@@ -112,34 +112,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await scheduler.refreshNow() }
     }
 
-    /// The one way the app changes its settings: through the store's locked
-    /// read-change-write, then the engine applies them to the Accounts (and
-    /// reads an Account shown again at once).
-    /// A key button of "Codex 로그인 사본" (`LoginSyncConsent`); the engine takes
-    /// the key and the consent up at once. False when it failed. After a
-    /// failure too the settings are read again and the engine told: the key
-    /// file may have changed before the setting failed to.
-    private func changeLoginSyncKey(_ change: (LoginSyncConsent) throws -> AppSettings) -> Bool {
+    /// "Sync" and "Stop Syncing" of "Codex 로그인 사본" (ADR 0011); the engine
+    /// takes the change up at once. False when the setting was not saved.
+    private func setLoginSync(_ on: Bool) -> Bool {
         guard let environment, let settings, let engine else { return false }
-        defer { Task { _ = await engine.settingsChanged() } }
         do {
-            state.settings = try change(LoginSyncConsent(environment: environment, settings: settings))
+            state.settings = try LoginSyncConsent(environment: environment).press(on, settings: settings)
+            Task { _ = await engine.settingsChanged() }
             return true
         } catch {
-            NSLog("login sync: \(error)")
-            state.settings = settings.load()
+            NSLog("login sync: could not save the setting: \(error)")
             return false
         }
     }
 
-    /// Marked concealed, so clipboard managers that honour it keep no copy.
-    private static func putOnClipboard(_ key: LoginSyncKey) {
-        let board = NSPasteboard.general
-        board.clearContents()
-        board.setString(key.text, forType: .string)
-        board.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
-    }
-
+    /// The one way the app changes its settings: through the store's locked
+    /// read-change-write, then the engine applies them to the Accounts (and
+    /// reads an Account shown again at once).
     func changeSettings(_ change: (inout AppSettings) -> Void) {
         guard let settings, let engine else { return }
         do {
@@ -242,24 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             setMacTotals: { [weak self] on in self?.changeSettings { $0.macTotals = on } },
             checkUpdatesNow: { [weak self] in self?.updates?.checkNow() },
-            makeLoginSyncKey: { [weak self] in
-                let key = LoginSyncKey.generate()
-                guard self?.changeLoginSyncKey({ try $0.use(key) }) == true else { return false }
-                Self.putOnClipboard(key)
-                return true
-            },
-            copyLoginSyncKey: { [weak self] in
-                guard let environment = self?.environment, case .key(let key) = LoginSyncKeyStore(environment: environment).load() else { return false }
-                Self.putOnClipboard(key)
-                return true
-            },
-            pasteLoginSyncKey: { [weak self] in
-                guard let key = LoginSyncKey(text: NSPasteboard.general.string(forType: .string) ?? "") else { return .notAKey }
-                return self?.changeLoginSyncKey({ try $0.use(key) }) == true ? .used : .notSaved
-            },
-            useKeptLoginSyncKey: { [weak self] in self?.changeLoginSyncKey { try $0.useKept() } == true },
-            removeLoginSyncKey: { [weak self] in self?.changeLoginSyncKey { try $0.remove() } == true },
-            setReceivesLogin: { [weak self] id, on in self?.changeSettings { $0.accounts[id, default: AccountSettings()].receivesLogin = on } },
+            setLoginSync: { [weak self] on in self?.setLoginSync(on) == true },
             move: { [weak self] ids, source, destination in
                 self?.changeSettings { $0.moveAccounts(ids, fromOffsets: source, toOffset: destination) }
             },

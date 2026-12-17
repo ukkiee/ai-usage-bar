@@ -2,42 +2,80 @@ import CryptoKit
 import Foundation
 
 /// One Mac's Login Sync file in iCloud Drive, `AI Usage Bar/codex-logins/<mac id>.json`,
-/// written by that Mac alone (ADR 0006). It names the Codex logins the Mac holds by
-/// refresh-token fingerprints, and carries a login, sealed, only while another
-/// Mac is behind on it. A Mac that may not use a key (none put in, or no key
-/// file) writes the fingerprints alone, so the other Macs still see which
-/// logins it holds.
+/// written by that Mac alone (ADR 0006, ADR 0011). It names the Codex logins the
+/// Mac holds by refresh-token fingerprints, the consent to Sync as this Mac
+/// last knew it, and, only while another Mac is behind on a login, that login
+/// sealed with the key of the token the Mac behind holds.
 struct LoginSyncRecord: Equatable, Sendable {
     static let format = 1
+    /// The `loginChain` this app writes: it seals with token keys.
+    static let chain = 1
 
     var macID: String
     var macName: String
     var writtenAt: Date
-    /// `LoginSyncKey.check` of the key this Mac seals with; nil when it uses
-    /// none. Left out of the file then: an app that requires it reads no such
-    /// file, and takes that Mac for one without Login Sync.
-    var keyCheck: String?
+    /// The token-keyed Login Sync this Mac knows; nil for an app from before
+    /// ADR 0011, which can neither open a login sealed this way nor hand one over.
+    var loginChain: Int?
+    /// The consent to Sync as this Mac last knew it; nil when it never knew one.
+    /// Not signed: what a forged one can and cannot do is in ADR 0011.
+    var consent: LoginSyncConsentMark?
+    /// "Sync" was pressed on this Mac and is on.
+    var pressed: Bool = false
     var logins: [LoginSyncEntry]
+
+    var knowsChain: Bool { (loginChain ?? 0) >= Self.chain }
+}
+
+/// The consent to Sync, with when it was given or taken back. Every Mac keeps
+/// the latest it has seen, its own or in another Mac's file: the latest wins,
+/// so it outlives the Mac it was given on, and taking it back on any Mac
+/// reaches them all.
+public struct LoginSyncConsentMark: Codable, Equatable, Sendable {
+    public var on: Bool
+    public var at: Date
+
+    public init(on: Bool, at: Date) {
+        self.on = on
+        self.at = at
+    }
+
+    /// The later of two; a tie goes to off, the safer side.
+    static func latest(_ marks: [LoginSyncConsentMark?]) -> LoginSyncConsentMark? {
+        let all = marks.compactMap { $0 }
+        guard let at = all.map(\.at).max() else { return nil }
+        return LoginSyncConsentMark(on: all.filter { $0.at == at }.allSatisfy(\.on), at: at)
+    }
 }
 
 /// One Codex login on one Mac.
 struct LoginSyncEntry: Equatable, Sendable {
     /// Its Login Identity (ADR 0005).
     var identity: String
-    /// The user turned on "Receive login from other Macs" for it on that Mac.
+    /// This Mac is not first in mac id order among the Macs holding a login of
+    /// this Login Identity (`LoginSyncPlan.rank`): it renews only in its turn.
     var receives: Bool
     /// The SHA-256 of the refresh token it holds now.
     var head: String
     /// The fingerprints it held before, oldest first (`LoginLineage`).
     var lineage: [String]
     var accessExpiresAt: Date?
-    /// The login itself, sealed with the Login Sync key (`LoginSeal`).
-    var sealed: String?
+    /// The login sealed for each Mac behind on it, one per fingerprint those
+    /// Macs hold (`LoginSeal`).
+    var sealed: [SealedFor] = []
+}
+
+/// The login sealed with the key of `from`, a fingerprint a Mac behind holds.
+struct SealedFor: Codable, Equatable, Sendable {
+    var from: String
+    var login: String
 }
 
 /// How a Login Sync file is written and read. A file is read whole or not at
 /// all: one value out of bounds means it was not written by this app as it should be.
 enum LoginSyncCoding {
+    /// Also the most sealed logins an entry carries and the most keys a login
+    /// keeps (`LoginKeyRing`): one per fingerprint of its lineage.
     static let longestLineage = 20
     static let mostLogins = 200
     static let longestText = 200
@@ -52,10 +90,13 @@ enum LoginSyncCoding {
     static func encode(_ record: LoginSyncRecord) throws -> Data {
         let file = File(
             format: LoginSyncRecord.format, macID: record.macID, macName: record.macName,
-            writtenAt: record.writtenAt.timeIntervalSince1970.rounded(.down), keyCheck: record.keyCheck,
+            writtenAt: record.writtenAt.timeIntervalSince1970.rounded(.down), keyCheck: nil,
+            loginChain: record.loginChain, syncOn: record.consent?.on, syncAt: record.consent.map { $0.at.timeIntervalSince1970.rounded(.down) },
+            syncPressed: record.pressed ? true : nil,
             logins: record.logins.map {
                 File.Login(identity: $0.identity, receives: $0.receives, head: $0.head, lineage: $0.lineage,
-                           accessExpiresAt: $0.accessExpiresAt.map { $0.timeIntervalSince1970.rounded(.down) }, sealed: $0.sealed)
+                           accessExpiresAt: $0.accessExpiresAt.map { $0.timeIntervalSince1970.rounded(.down) }, sealed: nil,
+                           sealedLogins: $0.sealed.isEmpty ? nil : $0.sealed)
             }
         )
         let encoder = JSONEncoder()
@@ -63,6 +104,9 @@ enum LoginSyncCoding {
         return try encoder.encode(file)
     }
 
+    /// A file from an app before ADR 0011 reads too: its key check and a
+    /// login sealed with a pasted key are checked for bounds and set aside,
+    /// since no key here opens them.
     static func decode(_ data: Data) -> Read {
         let decoder = JSONDecoder()
         guard let header = try? decoder.decode(Header.self, from: data) else { return .unreadable("not a Login Sync file") }
@@ -73,19 +117,27 @@ enum LoginSyncCoding {
         guard file.macName.count <= longestText else { return .unreadable("mac name") }
         guard file.writtenAt.isFinite, abs(file.writtenAt) < 1e11 else { return .unreadable("writtenAt") }
         if let check = file.keyCheck { guard check.count == 16, check.allSatisfy(isLowerHex) else { return .unreadable("key check") } }
+        if let chain = file.loginChain { guard chain >= 1 else { return .unreadable("login chain") } }
+        guard (file.syncOn == nil) == (file.syncAt == nil) else { return .unreadable("consent") }
+        if let at = file.syncAt { guard at.isFinite, abs(at) < 1e11 else { return .unreadable("consent") } }
         guard file.logins.count <= mostLogins else { return .unreadable("too many logins") }
         var logins: [LoginSyncEntry] = []
         for login in file.logins {
             guard isFingerprint(login.identity), isFingerprint(login.head) else { return .unreadable("fingerprint") }
             guard login.lineage.count <= longestLineage, login.lineage.allSatisfy(isFingerprint) else { return .unreadable("lineage") }
-            guard (login.sealed?.count ?? 0) <= longestSealed else { return .unreadable("sealed login") }
+            let sealed = login.sealedLogins ?? []
+            guard (login.sealed?.count ?? 0) <= longestSealed, sealed.count <= longestLineage,
+                  sealed.allSatisfy({ isFingerprint($0.from) && $0.login.count <= longestSealed }) else { return .unreadable("sealed login") }
             if let expiry = login.accessExpiresAt { guard expiry.isFinite, abs(expiry) < 1e11 else { return .unreadable("expiry") } }
             logins.append(LoginSyncEntry(
                 identity: login.identity, receives: login.receives, head: login.head, lineage: login.lineage,
-                accessExpiresAt: login.accessExpiresAt.map(Date.init(timeIntervalSince1970:)), sealed: login.sealed
+                accessExpiresAt: login.accessExpiresAt.map(Date.init(timeIntervalSince1970:)), sealed: sealed
             ))
         }
-        return .record(LoginSyncRecord(macID: file.macID, macName: file.macName, writtenAt: Date(timeIntervalSince1970: file.writtenAt), keyCheck: file.keyCheck, logins: logins))
+        var consent: LoginSyncConsentMark?
+        if let on = file.syncOn, let at = file.syncAt { consent = LoginSyncConsentMark(on: on, at: Date(timeIntervalSince1970: at)) }
+        return .record(LoginSyncRecord(macID: file.macID, macName: file.macName, writtenAt: Date(timeIntervalSince1970: file.writtenAt),
+                                       loginChain: file.loginChain, consent: consent, pressed: file.syncPressed ?? false, logins: logins))
     }
 
     static func isFingerprint(_ text: String) -> Bool {
@@ -100,12 +152,18 @@ enum LoginSyncCoding {
         var format: Int
     }
 
+    /// New fields are optional and left out when empty: an app from before
+    /// reads the file with the fields it knows and ignores the rest.
     private struct File: Codable {
         var format: Int
         var macID: String
         var macName: String
         var writtenAt: Double
         var keyCheck: String?
+        var loginChain: Int?
+        var syncOn: Bool?
+        var syncAt: Double?
+        var syncPressed: Bool?
         var logins: [Login]
 
         struct Login: Codable {
@@ -115,6 +173,7 @@ enum LoginSyncCoding {
             var lineage: [String]
             var accessExpiresAt: Double?
             var sealed: String?
+            var sealedLogins: [SealedFor]?
         }
     }
 }
@@ -156,29 +215,56 @@ struct SealedLogin: Codable, Equatable, Sendable {
     }
 }
 
-/// AES-GCM with the Login Sync key. The Mac, the login and the fingerprint the
-/// login is sealed under are bound in as associated data, so a sealed login
-/// copied into another entry or another Mac's file does not open.
+/// The key a refresh token gives (ADR 0011): every Mac holding that token
+/// derives the same one, and only from the token. The Login Identity is bound
+/// in, so the key of one token is not the key of another login's.
+struct LoginTokenKey: Equatable, Sendable {
+    static let byteCount = 32
+
+    let bytes: Data
+
+    init(refreshToken: String, identity: String) {
+        let key = HKDF<SHA256>.deriveKey(
+            inputKeyMaterial: SymmetricKey(data: Data(refreshToken.utf8)),
+            salt: Data("ai-usage-bar codex login sync token key".utf8),
+            info: Data(("1\n" + identity).utf8),
+            outputByteCount: Self.byteCount
+        )
+        bytes = key.withUnsafeBytes { Data($0) }
+    }
+
+    init?(bytes: Data) {
+        guard bytes.count == Self.byteCount else { return nil }
+        self.bytes = bytes
+    }
+
+    var symmetric: SymmetricKey { SymmetricKey(data: bytes) }
+}
+
+/// AES-GCM with the key of the token a Mac behind holds. The Mac sealing it,
+/// the login, the fingerprint it is sealed for (`from`) and the one it leads to
+/// (`to`) are bound in as associated data, so a sealed login copied into
+/// another entry, another Mac's file or under another fingerprint does not open.
 enum LoginSeal {
-    static func seal(_ login: SealedLogin, key: LoginSyncKey, macID: String, identity: String, head: String) throws -> String {
+    static func seal(_ login: SealedLogin, key: LoginTokenKey, macID: String, identity: String, to: String, from: String) throws -> String {
         let data = try JSONEncoder().encode(login)
-        let box = try AES.GCM.seal(data, using: key.symmetric, authenticating: associatedData(macID: macID, identity: identity, head: head))
+        let box = try AES.GCM.seal(data, using: key.symmetric, authenticating: associatedData(macID: macID, identity: identity, to: to, from: from))
         guard let combined = box.combined else { throw CryptoKitError.incorrectParameterSize }
         return combined.base64EncodedString()
     }
 
-    /// nil when it does not open with `key` (another key, or not sealed for this
-    /// entry), or opens to a login whose refresh token is not `head`'s.
-    static func open(_ sealed: String, key: LoginSyncKey, macID: String, identity: String, head: String) -> SealedLogin? {
+    /// nil when it does not open with `key` (another token's, or not sealed for
+    /// this entry), or opens to a login whose refresh token is not `to`'s.
+    static func open(_ sealed: String, key: LoginTokenKey, macID: String, identity: String, to: String, from: String) -> SealedLogin? {
         guard let combined = Data(base64Encoded: sealed),
               let box = try? AES.GCM.SealedBox(combined: combined),
-              let data = try? AES.GCM.open(box, using: key.symmetric, authenticating: associatedData(macID: macID, identity: identity, head: head)),
+              let data = try? AES.GCM.open(box, using: key.symmetric, authenticating: associatedData(macID: macID, identity: identity, to: to, from: from)),
               let login = try? JSONDecoder().decode(SealedLogin.self, from: data),
-              LoginCopies.fingerprint(login.refreshToken) == head else { return nil }
+              LoginCopies.fingerprint(login.refreshToken) == to else { return nil }
         return login
     }
 
-    private static func associatedData(macID: String, identity: String, head: String) -> Data {
-        Data(("ai-usage-bar codex login 1\n" + macID + "\n" + identity + "\n" + head).utf8)
+    private static func associatedData(macID: String, identity: String, to: String, from: String) -> Data {
+        Data(("ai-usage-bar codex login 2\n" + macID + "\n" + identity + "\n" + to + "\n" + from).utf8)
     }
 }

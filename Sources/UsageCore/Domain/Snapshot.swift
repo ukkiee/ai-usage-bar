@@ -73,13 +73,13 @@ public struct AccountSnapshot: Equatable, Sendable, Identifiable {
     /// nil while Mac Totals is off or the login was not looked at.
     public var loginSync: LoginSyncStanding?
     /// When this Codex login's access token expires, as its last read left it;
-    /// its Codex renews it `CodexTokenRefresh.margin` before. nil when not known.
+    /// its Codex renews it `CodexTokenRefresh.codexMargin` before. nil when not known.
     public var accessExpiresAt: Date?
 
     /// Another Mac holds this login too, or did: signing it out here would end it there.
     public var isSharedWithOtherMacs: Bool {
         switch loginSync {
-        case .shared, .behind, .split: true
+        case .shared, .behind, .split, .rewound: true
         case .alone, nil: false
         }
     }

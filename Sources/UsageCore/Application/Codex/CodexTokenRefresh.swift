@@ -8,8 +8,14 @@ import Foundation
 struct CodexTokenRefresh {
     static let url = URL(string: "https://auth.openai.com/oauth/token")!
     static let clientID = "app_EMoamEEZ73f0CkXaXp7hrann"
-    /// Refresh when the token has this long or less left.
-    static let margin: TimeInterval = 5 * 60
+    /// Codex CLI renews this long before its access token expires (ADR 0006).
+    static let codexMargin: TimeInterval = 5 * 60
+    /// Refresh when the token has this long or less left: one round
+    /// (`RefreshScheduler.interval`) before Codex, so a round falls between the
+    /// two and a running app renews first. Codex re-reads `auth.json` under its
+    /// commit lock before it renews and uses the login it finds, instead of
+    /// sending the same refresh token beside the app's.
+    static let margin: TimeInterval = codexMargin + RefreshScheduler.interval
     /// The token request's whole time limit, not only between packets.
     static let requestTimeout: TimeInterval = 15
     /// How long to wait for Codex to let go of each of its commit locks
@@ -26,6 +32,11 @@ struct CodexTokenRefresh {
     /// How long before its expiry the token is refreshed; nil: not at all.
     /// Login Sync sets it for a login shared with other Macs (`LoginSyncPlan`).
     var refreshMargin: TimeInterval? = Self.margin
+    /// Called with the new refresh token before it is written to `auth.json`:
+    /// Login Sync keeps its key first (`LoginKeyRing`), so the key of a token
+    /// on disk is never missing. The answer is saved whatever it returns:
+    /// the old token is spent by then.
+    var beforeSave: (@Sendable (String) -> Bool)?
 
     /// The login the limit read should use. A copy is never refreshed:
     /// refreshing a copy rotates the real login out from under it. `mayAsk` is
@@ -122,7 +133,10 @@ struct CodexTokenRefresh {
     /// (`CodexAuthFile.replace`), so a rotation Codex made meanwhile is kept.
     private func save(_ answer: Answer, home: String, spent: String) -> Saved {
         var tokens = ["access_token": answer.accessToken]
-        if let refresh = answer.refreshToken, !refresh.isEmpty { tokens["refresh_token"] = refresh }
+        if let refresh = answer.refreshToken, !refresh.isEmpty {
+            tokens["refresh_token"] = refresh
+            _ = beforeSave?(refresh)
+        }
         if let id = answer.idToken, !id.isEmpty { tokens["id_token"] = id }
         let file = CodexAuthFile(environment: environment, lockWait: lockWait)
         switch file.replace(home: home, basedOn: spent, tokens: tokens, lastRefresh: CodexAuthFile.lastRefreshText(environment.clock.now())) {

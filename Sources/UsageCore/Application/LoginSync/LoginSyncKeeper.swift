@@ -2,7 +2,7 @@ import Foundation
 
 /// What Login Sync knows from its passes. nil in the snapshot while Mac Totals
 /// is off: Login Sync writes and reads fingerprints whenever Mac Totals is on,
-/// and seals logins only with a key the user put in (ADR 0010).
+/// and seals logins only while Sync is on for them (ADR 0011).
 public struct LoginSyncState: Equatable, Sendable {
     public enum Status: Equatable, Sendable {
         /// No pass has ended yet.
@@ -15,50 +15,46 @@ public struct LoginSyncState: Equatable, Sendable {
         case failed(String)
     }
 
-    /// The key this Mac seals and takes logins with.
-    public enum Key: Equatable, Sendable {
-        /// No key put in (`AppSettings.codexLoginSync` off) and no key file.
-        case off
-        /// No key put in, and a key file is there from before: not read, not used.
-        case unused
-        /// Put in, but the key file is gone.
-        case missing
-        /// Put in, and the key file is there but does not read.
-        case unreadable
-        case ready
-    }
-
     public var status: Status
-    public var key: Key
     /// When the last pass that read the other Macs' files ended.
     public var readAt: Date?
-    /// Other Macs that seal with another key, by name: their logins do not open
-    /// here. A Mac that uses no key is not one of them.
-    public var otherKeys: [String]
-    /// How many other Macs seal with this Mac's key.
-    public var sameKey: Int
+    /// The consent to Sync, the latest this Mac has seen (`LoginSyncConsentMark`).
+    public var consent: LoginSyncConsentMark?
     /// The other Macs holding a Codex login this Mac holds, as the last pass
     /// that read the files found them, by name.
     public var peers: [LoginSyncPeer]
+    /// Other Macs where "Sync" was pressed and is on, by name.
+    public var pressedOn: [String]
+    /// Macs behind on a login of this Mac's that it cannot seal it for: it
+    /// holds no key of the token they hold. Their Codex presents a spent token;
+    /// only signing in again there mends it.
+    public var cannotReach: [String]
     /// This Mac's own file could not be written in the last pass.
     public var writeFailed: Bool
     /// The other Macs' files as last read in this run.
     var others: [LoginSyncRecord]
+    /// Other Macs whose file is in the folder but the last pass could not read
+    /// as it is now (not downloaded, from a newer app, does not read), read
+    /// earlier in this run or never: their last good read, if any, stands in
+    /// for it. A file not changed for `LoginSyncKeeper.forgottenAfter` is not counted.
+    var unread: Set<String>
 
-    public init(status: Status, key: Key = .ready, readAt: Date? = nil, otherKeys: [String] = [], sameKey: Int = 0, peers: [LoginSyncPeer] = [], writeFailed: Bool = false) {
-        self.init(status: status, key: key, readAt: readAt, otherKeys: otherKeys, sameKey: sameKey, peers: peers, writeFailed: writeFailed, others: [])
+    public init(status: Status, readAt: Date? = nil, consent: LoginSyncConsentMark? = nil, peers: [LoginSyncPeer] = [], pressedOn: [String] = [],
+                cannotReach: [String] = [], writeFailed: Bool = false) {
+        self.init(status: status, readAt: readAt, consent: consent, peers: peers, pressedOn: pressedOn, cannotReach: cannotReach, writeFailed: writeFailed, others: [])
     }
 
-    init(status: Status, key: Key, readAt: Date? = nil, otherKeys: [String] = [], sameKey: Int = 0, peers: [LoginSyncPeer] = [],
-         writeFailed: Bool = false, others: [LoginSyncRecord]) {
+    init(status: Status, readAt: Date? = nil, consent: LoginSyncConsentMark? = nil, peers: [LoginSyncPeer] = [], pressedOn: [String] = [],
+         cannotReach: [String] = [], writeFailed: Bool = false, others: [LoginSyncRecord], unread: Set<String> = []) {
         self.status = status
-        self.key = key
         self.readAt = readAt
-        self.otherKeys = otherKeys
-        self.sameKey = sameKey
+        self.consent = consent
         self.peers = peers
+        self.pressedOn = pressedOn
+        self.cannotReach = cannotReach
         self.writeFailed = writeFailed
         self.others = others
+        self.unread = unread
     }
 }
 
@@ -66,65 +62,22 @@ public struct LoginSyncState: Equatable, Sendable {
 /// of its lineage, ahead of this Mac or behind it.
 public struct LoginSyncPeer: Equatable, Sendable {
     public var name: String
-    /// Its file carries a key check: it seals with a key, this Mac's or another.
-    public var hasKey: Bool
+    /// Its app knows token-keyed Login Sync (`LoginSyncRecord.loginChain`).
+    /// One from before can neither take a login renewed here nor hand one over.
+    public var knowsChain: Bool
 
-    public init(name: String, hasKey: Bool) {
+    public init(name: String, knowsChain: Bool = true) {
         self.name = name
-        self.hasKey = hasKey
+        self.knowsChain = knowsChain
     }
 }
 
 /// What a pass writes: this Mac's Codex logins, read from their `auth.json` as
 /// the pass runs, so a login Codex renewed since the round is what goes out.
 struct LoginSyncInput: Sendable {
-    struct Login: Sendable {
-        var home: String
-        var receives: Bool
-    }
-
-    var key: LoginSyncKeyUse
-    var logins: [Login]
-}
-
-/// The key this Mac may seal and take logins with, from the setting and the key file.
-enum LoginSyncKeyUse: Equatable, Sendable {
-    case off
-    case unused
-    case missing
-    case unreadable
-    case key(LoginSyncKey)
-
-    /// `sharing`: the user put a key in (`AppSettings.loginSyncShares`). Without
-    /// it the key file is not even read, so a key left there from before is
-    /// never used; only whether one is there is looked at.
-    init(sharing: Bool, environment: Environment) {
-        let store = LoginSyncKeyStore(environment: environment)
-        guard sharing else {
-            self = store.mayExist ? .unused : .off
-            return
-        }
-        switch store.load() {
-        case .missing: self = .missing
-        case .unreadable: self = .unreadable
-        case .key(let key): self = .key(key)
-        }
-    }
-
-    var key: LoginSyncKey? {
-        guard case .key(let key) = self else { return nil }
-        return key
-    }
-
-    var state: LoginSyncState.Key {
-        switch self {
-        case .off: .off
-        case .unused: .unused
-        case .missing: .missing
-        case .unreadable: .unreadable
-        case .key: .ready
-        }
-    }
+    /// "Sync" was pressed on this Mac (`AppSettings.loginSyncOnHere`).
+    var pressed: Bool
+    var homes: [String]
 }
 
 /// Writes this Mac's Login Sync file and reads every other Mac's (ADR 0006).
@@ -144,6 +97,10 @@ final class LoginSyncKeeper: @unchecked Sendable {
     private let queue = DispatchQueue(label: "io.github.ukkiee.ai-usage-bar.login-sync")
     private var lastWritten: LoginSyncRecord?
     private var others: [String: LoginSyncRecord] = [:]
+    /// Mac ids whose file the last pass read as it is now.
+    private var freshIDs: Set<String> = []
+    /// Mac ids whose file the last pass found but could not read as it is now.
+    private var unreadIDs: Set<String> = []
 
     static func folder(_ drive: any CloudDrive) -> String { MacTotalsKeeper.folder(drive) + "/" + folderName }
 
@@ -154,12 +111,19 @@ final class LoginSyncKeeper: @unchecked Sendable {
     }
 
     /// Deletes this Mac's own file once Mac Totals is off, so nothing of it
-    /// stays in iCloud Drive, and forgets what was read.
+    /// stays in iCloud Drive, and the keys kept for links, and forgets what was read.
     func turnOff(environment: Environment) async {
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             queue.async {
                 self.lastWritten = nil
                 self.others = [:]
+                self.freshIDs = []
+                self.unreadIDs = []
+                do {
+                    try LoginKeyRing(environment: environment).remove()
+                } catch {
+                    environment.log.log("login sync: could not delete the login keys: \(error)")
+                }
                 if let mac = MacTotalsMac.this(environment) {
                     let drive = environment.cloudDrive
                     do {
@@ -175,70 +139,154 @@ final class LoginSyncKeeper: @unchecked Sendable {
 
     private func runPass(_ input: LoginSyncInput, environment: Environment) -> LoginSyncState {
         let drive = environment.cloudDrive
-        let key = input.key.state
-        guard let mac = MacTotalsMac.this(environment) else { return LoginSyncState(status: .noMacID, key: key) }
+        guard let mac = MacTotalsMac.this(environment) else { return LoginSyncState(status: .noMacID) }
         let now = environment.clock.now()
         // What was read before stays known through a pass that fails: a login
         // known to be behind must not be renewed for want of a fresh read.
         var kept: [LoginSyncRecord] { Array(others.values) }
+        var unread: Set<String> { Set(others.keys).union(unreadIDs) }
         do throws(CloudDriveError) {
-            guard let root = try drive.item(atPath: drive.root), root.isFolder else { return LoginSyncState(status: .iCloudDriveOff, key: key, others: kept) }
+            guard let root = try drive.item(atPath: drive.root), root.isFolder else { return LoginSyncState(status: .iCloudDriveOff, others: kept, unread: unread) }
             try drive.createFolder(atPath: MacTotalsKeeper.folder(drive))
             let folder = Self.folder(drive)
             try drive.createFolder(atPath: folder)
             try readOthers(in: folder, except: mac.id, now: now, environment: environment)
             let records = Array(others.values)
-            let (mine, peerIDs) = record(input, mac: mac, now: now, others: records, environment: environment)
-            let writeFailed = try write(mine, folder: folder, now: now, environment: environment)
-            let check = input.key.key?.check
-            let otherKeys = check.map { mine in records.filter { $0.keyCheck != nil && $0.keyCheck != mine }.map(\.macName).sorted() } ?? []
-            let sameKey = check.map { mine in records.filter { $0.keyCheck == mine }.count } ?? 0
-            let peers = records.filter { peerIDs.contains($0.macID) }
-                .sorted { ($0.macName, $0.macID) < ($1.macName, $1.macID) }
-                .map { LoginSyncPeer(name: $0.macName, hasKey: $0.keyCheck != nil) }
-            return LoginSyncState(status: .ready, key: key, readAt: environment.clock.now(), otherKeys: otherKeys, sameKey: sameKey, peers: peers,
-                                  writeFailed: writeFailed, others: records)
+            let consent = mergeConsent(pressed: input.pressed, others: records, environment: environment)
+            let made = record(input, consent: consent, mac: mac, now: now, others: records, environment: environment)
+            let writeFailed = try write(made.record, folder: folder, now: now, environment: environment)
+            let byName: ([LoginSyncRecord]) -> [LoginSyncRecord] = { $0.sorted { ($0.macName, $0.macID) < ($1.macName, $1.macID) } }
+            let peers = byName(records.filter { made.peers.contains($0.macID) }).map { LoginSyncPeer(name: $0.macName, knowsChain: $0.knowsChain) }
+            let pressedOn = consent?.on == true ? byName(records.filter(\.pressed)).map(\.macName) : []
+            let cannotReach = byName(records.filter { made.cannotReach.contains($0.macID) }).map(\.macName)
+            return LoginSyncState(status: .ready, readAt: environment.clock.now(), consent: consent, peers: peers, pressedOn: pressedOn, cannotReach: cannotReach,
+                                  writeFailed: writeFailed, others: records, unread: unreadIDs)
         } catch .denied {
-            return LoginSyncState(status: .accessDenied, key: key, others: kept)
+            return LoginSyncState(status: .accessDenied, others: kept, unread: unread)
         } catch .absent {
-            return LoginSyncState(status: .iCloudDriveOff, key: key, others: kept)
+            return LoginSyncState(status: .iCloudDriveOff, others: kept, unread: unread)
         } catch {
             environment.log.log("login sync: iCloud Drive failed: \(error)")
-            return LoginSyncState(status: .failed(String(describing: error)), key: key, others: kept)
+            return LoginSyncState(status: .failed(String(describing: error)), others: kept, unread: unread)
         }
     }
 
-    /// This Mac's file as it should be now, and the ids of the other Macs
-    /// holding one of its logins. A login goes in sealed only with a key, while
-    /// another Mac is behind on it, and only when `auth.json` still holds the
-    /// head the lineage names.
-    private func record(_ input: LoginSyncInput, mac: MacTotalsMac, now: Date, others: [LoginSyncRecord], environment: Environment) -> (LoginSyncRecord, Set<String>) {
+    /// The latest consent of this Mac's and the other Macs' files, kept here
+    /// when it is newer than what this Mac had. A Mac where a key was put in
+    /// before ADR 0011 consented then, earlier than any consent with a time.
+    private func mergeConsent(pressed: Bool, others: [LoginSyncRecord], environment: Environment) -> LoginSyncConsentMark? {
+        let store = LoginSyncConsent(environment: environment)
+        var local: LoginSyncConsentMark?
+        switch store.load() {
+        case .mark(let mark): local = mark
+        case .none: local = pressed ? LoginSyncConsentMark(on: true, at: Date(timeIntervalSince1970: 0)) : nil
+        case .unreadable: local = nil
+        }
+        let latest = LoginSyncConsentMark.latest([local] + others.map(\.consent))
+        if let latest, latest != local {
+            do {
+                try store.save(latest)
+            } catch {
+                environment.log.log("login sync: could not keep the consent (\(error))")
+            }
+        }
+        return latest
+    }
+
+    /// This Mac's file as it should be now, with the ids of the other Macs
+    /// holding one of its logins and of those it cannot seal one for. The key
+    /// of each login's token is kept whatever the consent, and the Macs behind
+    /// are kept while it is on. A login goes in sealed for each, with the key
+    /// of the token that Mac holds, until a file of it holds this head or one
+    /// after it: after the consent is taken back too, for the Macs that were
+    /// behind by then.
+    private func record(_ input: LoginSyncInput, consent: LoginSyncConsentMark?, mac: MacTotalsMac, now: Date, others: [LoginSyncRecord],
+                        environment: Environment) -> (record: LoginSyncRecord, peers: Set<String>, cannotReach: Set<String>) {
         let lineage = LoginLineage(environment: environment)
+        let ring = LoginKeyRing(environment: environment)
+        let fresh = freshIDs
         var peers: Set<String> = []
-        let logins = input.logins.compactMap { login -> LoginSyncEntry? in
-            guard let tokens = CodexAuthFile.tokens(home: login.home, files: environment.files),
+        var cannotReach: Set<String> = []
+        var logins: [LoginSyncEntry] = []
+        for home in input.homes {
+            guard let tokens = CodexAuthFile.tokens(home: home, files: environment.files),
                   let sealed = SealedLogin(tokens: tokens),
                   let identity = LoginIdentity.codex(idToken: sealed.idToken),
-                  let line = lineage.observe(home: login.home, identity: identity, head: LoginCopies.fingerprint(sealed.refreshToken)) else { return nil }
-            var entry = LoginSyncEntry(identity: identity, receives: login.receives, head: line.head, lineage: line.lineage,
-                                       accessExpiresAt: CodexTokenRefresh.expiry(of: sealed.accessToken))
+                  let line = lineage.observe(home: home, identity: identity, head: LoginCopies.fingerprint(sealed.refreshToken)) else { continue }
             let survey = LoginSyncPlan.survey(of: line, among: others)
-            peers.formUnion(survey.holderKeys.keys)
-            if let source = survey.source { peers.insert(source.record.macID) }
-            guard let key = input.key.key, case .shared(_, let behind) = survey.standing, behind > 0 else { return entry }
+            peers.formUnion(survey.peers)
+            if !survey.peers.isEmpty { lineage.noteShared(home: home) }
+            var entry = LoginSyncEntry(identity: identity, receives: LoginSyncPlan.rank(survey, macID: mac.id) > 0, head: line.head, lineage: line.lineage,
+                                       accessExpiresAt: CodexTokenRefresh.expiry(of: sealed.accessToken))
+            let waiting: [String: LoginKeyRing.Waiting]
             do {
-                entry.sealed = try LoginSeal.seal(sealed, key: key, macID: mac.id, identity: entry.identity, head: entry.head)
+                try ring.keep(home: home, identity: identity, head: line.head, key: LoginTokenKey(refreshToken: sealed.refreshToken, identity: identity),
+                              keep: line.rewound ? nil : line.lineage)
+                waiting = try ring.update { entries in
+                    var kept = entries[home] ?? LoginKeyRing.Entry(identity: identity)
+                    kept.waiting = Self.waiting(kept.waiting, line: line, others: others, fresh: fresh, consented: consent?.on == true, now: now)
+                    entries[home] = kept
+                    return kept.waiting
+                }
             } catch {
-                environment.log.log("login sync: could not seal \(login.home): \(error)")
+                environment.log.log("login sync: could not keep the login keys of \(home) (\(error))")
+                logins.append(entry)
+                continue
             }
-            return entry
+            // Behind, split or rewound, the login here is spent: never handed on.
+            // Alone, the Mac behind may only be out of sight for now.
+            if Self.handsOn(survey.standing), !line.rewound {
+                for from in Set(waiting.values.map(\.head)).sorted() {
+                    let macs = waiting.filter { $0.value.head == from }.map(\.key)
+                    guard line.lineage.contains(from), let key = ring.key(home: home, identity: identity, head: from) else {
+                        cannotReach.formUnion(macs)
+                        continue
+                    }
+                    do {
+                        entry.sealed.append(SealedFor(from: from, login: try LoginSeal.seal(sealed, key: key, macID: mac.id, identity: identity, to: line.head, from: from)))
+                    } catch {
+                        environment.log.log("login sync: could not seal \(home): \(error)")
+                    }
+                }
+            }
+            logins.append(entry)
         }
-        return (LoginSyncRecord(macID: mac.id, macName: mac.name, writtenAt: now, keyCheck: input.key.key?.check, logins: logins), peers)
+        let record = LoginSyncRecord(macID: mac.id, macName: mac.name, writtenAt: now, loginChain: LoginSyncRecord.chain, consent: consent,
+                                     pressed: input.pressed && consent?.on == true, logins: logins)
+        return (record, peers, cannotReach)
+    }
+
+    private static func handsOn(_ standing: LoginSyncStanding) -> Bool {
+        switch standing {
+        case .alone, .shared: true
+        case .behind, .split, .rewound: false
+        }
+    }
+
+    /// The Macs behind on `line`. Only a file read as it is now moves one on
+    /// or lets it go, and only by holding this head or one after it; a file
+    /// gone, not downloaded or not readable keeps it. While Sync is on a Mac
+    /// found behind is added. A Mac whose last file is older than
+    /// `forgottenAfter` is gone; a file dated ahead of this Mac's clock is
+    /// counted from when it was first seen, so it is forgotten as well.
+    static func waiting(_ waiting: [String: LoginKeyRing.Waiting], line: LoginLineage.Line, others: [LoginSyncRecord], fresh: Set<String>,
+                        consented: Bool, now: Date) -> [String: LoginKeyRing.Waiting] {
+        var waiting = waiting
+        for record in others where fresh.contains(record.macID) {
+            guard let entry = record.logins.first(where: { $0.identity == line.identity }) else { continue }
+            if entry.head == line.head || entry.lineage.contains(line.head) {
+                waiting[record.macID] = nil
+            } else if line.lineage.contains(entry.head), record.knowsChain, consented || waiting[record.macID] != nil {
+                let writtenAt = record.writtenAt <= now ? record.writtenAt : min(waiting[record.macID]?.writtenAt ?? now, now)
+                waiting[record.macID] = LoginKeyRing.Waiting(head: entry.head, writtenAt: writtenAt)
+            }
+        }
+        return waiting.filter { now.timeIntervalSince($0.value.writtenAt) <= forgottenAfter }
     }
 
     /// Whether the write failed; a denial is thrown, since nothing else will work either.
     private func write(_ mine: LoginSyncRecord, folder: String, now: Date, environment: Environment) throws(CloudDriveError) -> Bool {
-        if let last = lastWritten, last.logins == mine.logins, last.keyCheck == mine.keyCheck, last.macName == mine.macName,
+        if let last = lastWritten, last.logins == mine.logins, last.consent == mine.consent, last.pressed == mine.pressed, last.macName == mine.macName,
            now >= last.writtenAt, now.timeIntervalSince(last.writtenAt) < Self.heartbeat {
             return false
         }
@@ -256,43 +304,61 @@ final class LoginSyncKeeper: @unchecked Sendable {
     }
 
     /// Reads every other Mac's file. One that cannot be read now keeps its last
-    /// good read in this run; one gone from the folder is dropped.
+    /// good read in this run and is unread; one gone from the folder is dropped.
     private func readOthers(in folder: String, except own: String, now: Date, environment: Environment) throws(CloudDriveError) {
         let drive = environment.cloudDrive
         var seen: [String: LoginSyncRecord] = [:]
+        var fresh: Set<String> = []
+        var unread: Set<String> = []
+        defer {
+            freshIDs = fresh
+            unreadIDs = unread
+        }
         for name in try drive.fileNames(inFolder: folder) where name.hasSuffix(".json") {
             let id = String(name.dropLast(5))
             // An iCloud conflict copy ("<id> 2.json") is not a Mac's file.
             guard MacLedgerCoding.isMacID(id), id != own else { continue }
             let path = folder + "/" + name
             guard let item = try drive.item(atPath: path), !item.isFolder else { continue }
+            // Its content is not known, so its age is the file's: one left
+            // broken or never downloaded stops counting once it is a month old.
+            let notRead = {
+                if let kept = self.others[id] { seen[id] = kept }
+                if now.timeIntervalSince(item.modifiedAt) <= Self.forgottenAfter { unread.insert(id) }
+            }
             if item.isDataless {
                 requestDownload(path, environment: environment)
-                if let kept = others[id] { seen[id] = kept }
+                notRead()
                 continue
             }
             do {
                 switch LoginSyncCoding.decode(try drive.contents(atPath: path, maxBytes: Self.largestFile)) {
                 case .record(let record):
-                    guard record.macID == id, now.timeIntervalSince(record.writtenAt) <= Self.forgottenAfter else { continue }
+                    guard now.timeIntervalSince(record.writtenAt) <= Self.forgottenAfter else { continue }
+                    guard record.macID == id else {
+                        environment.log.log("login sync: \(name) holds another Mac's id")
+                        notRead()
+                        continue
+                    }
                     seen[id] = record
+                    fresh.insert(id)
                 case .newerFormat:
                     environment.log.log("login sync: \(name) is from a newer version of the app")
-                    if let kept = others[id] { seen[id] = kept }
+                    notRead()
                 case .unreadable(let reason):
                     environment.log.log("login sync: \(name) does not read (\(reason))")
-                    if let kept = others[id] { seen[id] = kept }
+                    notRead()
                 }
             } catch .notDownloaded {
                 requestDownload(path, environment: environment)
-                if let kept = others[id] { seen[id] = kept }
+                notRead()
             } catch .denied {
                 throw .denied
             } catch .absent {
                 continue
             } catch {
                 environment.log.log("login sync: could not read \(name): \(error)")
-                if let kept = others[id] { seen[id] = kept }
+                notRead()
             }
         }
         others = seen

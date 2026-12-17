@@ -36,6 +36,11 @@ public final class RenewalGate: @unchecked Sendable {
         lock.withLock { closed[home] != nil }
     }
 
+    /// A renewal of `home` holds a place now (`enter`).
+    func isRenewing(_ home: String) -> Bool {
+        lock.withLock { running[home] != nil }
+    }
+
     /// Takes a place for a renewal of `home`, or false while it is closed.
     /// Checked and taken at once, so a removal closing it meanwhile either
     /// refuses this renewal or waits for it.

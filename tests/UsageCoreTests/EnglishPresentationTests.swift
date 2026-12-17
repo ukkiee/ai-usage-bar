@@ -140,31 +140,33 @@ import Testing
     // MARK: Login Sync
 
     @Test(arguments: [
-        (LoginSyncStanding.shared(macs: ["Air"], behind: 0), "Sharing this login with 1 other Mac."),
-        (.shared(macs: ["Air", "mini"], behind: 0), "Sharing this login with 2 other Macs."),
+        (LoginSyncStanding.shared(macs: ["Air"], behind: 0), "Syncing with 1 other Mac."),
+        (.shared(macs: ["Air", "mini"], behind: 0), "Syncing with 2 other Macs."),
         (.shared(macs: ["Air", "mini", "Studio"], behind: 1), "Waiting for 1 other Mac to take the new login."),
         (.shared(macs: ["Air", "mini", "Studio"], behind: 2), "Waiting for 2 other Macs to take the new login."),
     ])
     func otherMacsAreCountedWithPlurals(standing: LoginSyncStanding, status: String) {
-        let sync = english { SettingsAccountLoginSync(standing: standing, receives: true, spokenName: "codex") }
+        let sync = english { SettingsAccountLoginSync(standing: standing, synced: true) }
         #expect(sync.status == status)
     }
 
-    @Test func theLinesWithoutAKeyAreEnglish() {
+    @Test func theLinesWithoutSyncAreEnglish() {
         // 2026-12-20 14:10 UTC: Codex renews five minutes before.
         let expiry = Date(timeIntervalSince1970: 1_797_775_800)
         let texts = english {
             [
-                SettingsAccountLoginSync(standing: .shared(macs: ["Air"], behind: 0), receives: false, spokenName: "codex", usesKey: false).status,
-                SettingsAccountLoginSync(standing: .shared(macs: ["Air", "mini"], behind: 0), receives: false, spokenName: "codex", usesKey: false).status,
-                SettingsAccountLoginSync(standing: .behind(macID: "m", macName: "Air"), receives: false, spokenName: "codex", usesKey: false,
-                                         takeBy: expiry.addingTimeInterval(-CodexTokenRefresh.margin), timeZone: Self.gmt).status,
+                SettingsAccountLoginSync(standing: .shared(macs: ["Air"], behind: 0), synced: false).status,
+                SettingsAccountLoginSync(standing: .shared(macs: ["Air", "mini"], behind: 0), synced: false).status,
+                SettingsAccountLoginSync(standing: .behind(macID: "m", macName: "Air"), synced: false,
+                                         takeBy: expiry.addingTimeInterval(-CodexTokenRefresh.codexMargin), timeZone: Self.gmt).status,
+                SettingsAccountLoginSync(standing: .shared(macs: ["Air", "mini"], behind: 0), synced: true, outdated: ["mini"]).status,
             ]
         }
         #expect(texts == [
-            "Air has this login too. Put the same key in (Settings).",
-            "2 other Macs have this login too. Put the same key in (Settings).",
-            "To take the login Air renewed, put the same key in (Settings). If it isn't taken by Dec 20, 14:05, the login can end.",
+            "Air has this login too. Turn on Sync in Settings.",
+            "2 other Macs have this login too. Turn on Sync in Settings.",
+            "To take the login Air renewed, turn on Sync in Settings. If it isn't taken by Dec 20, 14:05, the login can end.",
+            "Update the app on mini. Until then the login isn't renewed early.",
         ])
     }
 
@@ -172,14 +174,21 @@ import Testing
         english {
             #expect(SettingsMacTotals.confirmDetails == [
                 "Uploaded: token counts, Mac name, app version, whether it's a laptop, Codex login fingerprints (one-way hashes)",
-                "Never uploaded: logins (except encrypted ones passed between Macs that hold the same key), emails, prompts, paths",
+                "Never uploaded: logins (except encrypted ones passed between Macs that sync them), emails, prompts, paths",
             ])
         }
     }
 
-    @Test func theCopiedKeyNoteNamesTheButtonInTheSameLanguage() {
+    @Test func theSyncBlockIsEnglish() {
         english {
-            #expect(SettingsLoginSync.keyCopiedText == "Key copied. On the other Mac, click 'Use Pasted Key'.")
+            #expect(SettingsLoginSync.sameLogin(["Air"]) == "Air has the same login. Sync to keep it from ending.")
+            #expect(SettingsLoginSync.sameLogin(["Air", "mini"]) == "2 other Macs have the same login. Sync to keep it from ending.")
+            #expect(SettingsLoginSync.SyncButton.sync.title == "Sync")
+            #expect(SettingsLoginSync.SyncButton.stopSyncing.title == "Stop Syncing")
+            #expect(SettingsLoginSync.copyAgainThere(["Air"]) == "Can't hand the login to Air. Copy this Mac's auth.json there again.")
+            #expect(SettingsLoginSync.footer == "A copy on a device without this app can't be protected. Remove auth.json there.")
+            #expect(SettingsAccountLoginSync(standing: .rewound, synced: true).status
+                == "This Mac's login went back to an old one. Copy auth.json here again from a Mac with the newer login, or run codex login again if none has it.")
         }
     }
 
@@ -202,16 +211,17 @@ import Testing
                 String(describing: Self.panel([stale, expired], lastRefreshAt: Self.now.addingTimeInterval(-120))),
                 String(describing: Self.panel([])),
                 MenuBarAccessibility.label(snapshot: Snapshot(accounts: [stale, expired]), now: Self.now, usageShown: .used),
-                String(describing: SettingsAccountLoginSync(standing: .behind(macID: "m", macName: "Desk"), receives: true, spokenName: "codex")),
-                String(describing: SettingsAccountLoginSync(standing: .split, receives: false, spokenName: "codex")),
-                String(describing: SettingsAccountLoginSync(standing: .shared(macs: ["Air"], behind: 0), receives: false, spokenName: "codex", usesKey: false)),
-                String(describing: SettingsAccountLoginSync(standing: .behind(macID: "m", macName: "Air"), receives: false, spokenName: "codex", usesKey: false, takeBy: Self.now, timeZone: Self.gmt)),
-                String(describing: SettingsAccountLoginSync(standing: .behind(macID: "m", macName: "Air"), receives: false, spokenName: "codex", usesKey: false)),
-                SettingsLoginSync.title, SettingsLoginSync.footer, SettingsLoginSync.notAKeyText, SettingsLoginSync.removeConfirmText,
-                SettingsLoginSync.keyNotSavedText, SettingsLoginSync.keyNotRemovedText, SettingsLoginSync.cancelTitle,
-                SettingsLoginSync.sameLogin(["Air"]), SettingsLoginSync.sameLogin(["Air", "mini"]), SettingsLoginSync.copyFrom(["Air"]),
-                SettingsLoginSync.noKeyYet(["Air"]),
-                SettingsAccountLoginSync.receivesHelp, AddAccountScreens.servicesGuide, AddAccountScreens.nameTitle(.codex),
+                String(describing: SettingsAccountLoginSync(standing: .behind(macID: "m", macName: "Desk"), synced: true)),
+                String(describing: SettingsAccountLoginSync(standing: .split, synced: true)),
+                String(describing: SettingsAccountLoginSync(standing: .shared(macs: ["Air"], behind: 0), synced: false)),
+                String(describing: SettingsAccountLoginSync(standing: .behind(macID: "m", macName: "Air"), synced: false, takeBy: Self.now, timeZone: Self.gmt)),
+                String(describing: SettingsAccountLoginSync(standing: .behind(macID: "m", macName: "Air"), synced: false)),
+                String(describing: SettingsLoginSync(macTotals: true, syncOn: true, state: LoginSyncState(status: .ready, peers: [LoginSyncPeer(name: "Air", knowsChain: false)]), accounts: [])),
+                SettingsLoginSync.title, SettingsLoginSync.footer, SettingsLoginSync.notSavedText,
+                SettingsLoginSync.sameLogin(["Air"]), SettingsLoginSync.sameLogin(["Air", "mini"]), SettingsLoginSync.updateApp(["Air"]),
+                SettingsLoginSync.copyAgainThere(["Air"]), String(describing: SettingsAccountLoginSync(standing: .rewound, synced: true)),
+                SettingsLoginSync.SyncButton.sync.title, SettingsLoginSync.SyncButton.stopSyncing.title,
+                AddAccountScreens.servicesGuide, AddAccountScreens.nameTitle(.codex),
                 PanelTokenTable.title, PanelTokenTable.columns.joined(), PanelFooter.refreshName,
             ] + ResetClaimOutcome.allOutcomes.compactMap { PanelResetCredits.text($0, at: Self.now, now: Self.now) }
         }

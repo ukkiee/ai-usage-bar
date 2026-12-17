@@ -13,29 +13,33 @@ public enum LoginSyncStanding: Equatable, Sendable {
     /// This Mac and another each renewed it from the same login: the server
     /// refused one of the two, and only a new login (`codex login`) mends it.
     case split
+    /// This Mac's login went back to one it held before (`LoginLineage.Line.rewound`),
+    /// and no other Mac holds a newer one to take: its token is spent.
+    case rewound
 }
 
-/// The decisions of Login Sync (ADR 0006), apart from any file or request.
+/// The decisions of Login Sync (ADR 0006, ADR 0011), apart from any file or request.
 enum LoginSyncPlan {
-    /// Where a login stands, with what an early renewal of it must know of the
-    /// other Macs.
+    /// Where a login stands, with what Sync and an early renewal of it must
+    /// know of the other Macs.
     struct Survey: Sendable {
         var standing: LoginSyncStanding
-        /// The Mac to take the login from, when this one is behind.
-        var source: (record: LoginSyncRecord, entry: LoginSyncEntry)?
-        /// Key checks of the other Macs that hold this login (the same head, or
-        /// behind this one), by mac id; a nil check is a Mac that uses no key.
-        var holderKeys: [String: String?]
-        /// Other Macs set to receive a login of this Login Identity, whatever
-        /// head they hold, so every Mac reading the same files counts the same Macs.
-        var receivers: Set<String>
-    }
+        /// The Macs ahead of this one on it, furthest first: a login sealed for
+        /// this Mac's head is taken from the first that has one.
+        var ahead: [(record: LoginSyncRecord, entry: LoginSyncEntry)]
+        /// The other Macs that hold this login (the same head, or behind this
+        /// one), by mac id: whether each knows token-keyed Login Sync.
+        var holders: [String: Bool]
+        /// When each holder last wrote its file, by mac id.
+        var holdersWrittenAt: [String: Date]
+        /// Other Macs related to this login, ahead of this one, holding it, or
+        /// behind it, by mac id.
+        var peers: Set<String>
+        /// Other Macs holding a login of this Login Identity, whatever head, so
+        /// every Mac reading the same files ranks the same Macs.
+        var sameIdentity: Set<String>
 
-    /// This Mac as the other Macs' files know it.
-    struct ThisMac: Equatable, Sendable {
-        var id: String
-        /// `LoginSyncKey.check` of this Mac's key; nil when it may use none.
-        var keyCheck: String?
+        var source: (record: LoginSyncRecord, entry: LoginSyncEntry)? { ahead.first }
     }
 
     static func standing(of line: LoginLineage.Line, among others: [LoginSyncRecord]) -> (standing: LoginSyncStanding, source: (record: LoginSyncRecord, entry: LoginSyncEntry)?) {
@@ -47,45 +51,61 @@ enum LoginSyncPlan {
     /// whose lineage has the most fingerprints after this head. An entry of
     /// another identity is never matched, even by fingerprint.
     static func survey(of line: LoginLineage.Line, among others: [LoginSyncRecord]) -> Survey {
-        var holderKeys: [String: String?] = [:]
+        var holders: [String: Bool] = [:]
+        var holdersWrittenAt: [String: Date] = [:]
         var holderNames: [String: String] = [:]
         var behindMe: Set<String> = []
-        var receivers: Set<String> = []
-        var ahead: (record: LoginSyncRecord, entry: LoginSyncEntry, distance: Int)?
+        var peers: Set<String> = []
+        var sameIdentity: Set<String> = []
+        var ahead: [(record: LoginSyncRecord, entry: LoginSyncEntry, distance: Int)] = []
         var split = false
         let mine = Set(line.lineage + [line.head])
         for record in others {
             for entry in record.logins where entry.identity == line.identity {
-                if entry.receives { receivers.insert(record.macID) }
+                sameIdentity.insert(record.macID)
+                // A rewound Mac never goes back to a login it moved past.
+                if line.movedPast.contains(entry.head) { continue }
                 if entry.head == line.head {
-                    // updateValue keeps a nil check as a holder; `= nil` would remove the entry.
-                    holderKeys.updateValue(record.keyCheck, forKey: record.macID)
+                    holders[record.macID] = record.knowsChain
+                    holdersWrittenAt[record.macID] = record.writtenAt
                     holderNames[record.macID] = record.macName
+                    peers.insert(record.macID)
                 } else if let index = entry.lineage.firstIndex(of: line.head) {
-                    let distance = entry.lineage.count - index
-                    if distance > ahead?.distance ?? 0 { ahead = (record, entry, distance) }
+                    ahead.append((record, entry, entry.lineage.count - index))
+                    peers.insert(record.macID)
                 } else if line.lineage.contains(entry.head) {
-                    holderKeys.updateValue(record.keyCheck, forKey: record.macID)
+                    holders[record.macID] = record.knowsChain
+                    holdersWrittenAt[record.macID] = record.writtenAt
                     holderNames[record.macID] = record.macName
                     behindMe.insert(record.macID)
+                    peers.insert(record.macID)
                 } else if !mine.isDisjoint(with: entry.lineage) {
                     split = true
                 }
             }
         }
+        ahead.sort { ($0.distance, $1.record.macID) > ($1.distance, $0.record.macID) }
         let standing: LoginSyncStanding
-        var source: (record: LoginSyncRecord, entry: LoginSyncEntry)?
-        if let ahead {
-            standing = .behind(macID: ahead.record.macID, macName: ahead.record.macName)
-            source = (ahead.record, ahead.entry)
+        if let first = ahead.first {
+            standing = .behind(macID: first.record.macID, macName: first.record.macName)
+        } else if line.rewound {
+            standing = .rewound
         } else if split {
             standing = .split
-        } else if !holderKeys.isEmpty {
+        } else if !holders.isEmpty {
             standing = .shared(macs: holderNames.values.sorted(), behind: behindMe.count)
         } else {
             standing = .alone
         }
-        return Survey(standing: standing, source: source, holderKeys: holderKeys, receivers: receivers)
+        return Survey(standing: standing, ahead: ahead.map { ($0.record, $0.entry) }, holders: holders, holdersWrittenAt: holdersWrittenAt,
+                      peers: peers, sameIdentity: sameIdentity)
+    }
+
+    /// This Mac's place in mac id order among every Mac holding a login of this
+    /// Login Identity (ADR 0011): 0 renews early as the source, the rest take
+    /// turns. Every Mac reading the same files counts the same Macs.
+    static func rank(_ survey: Survey, macID: String) -> Int {
+        survey.sameIdentity.union([macID]).sorted().firstIndex(of: macID) ?? 0
     }
 
     /// A Mac that sees the other Macs' files out of date could renew a login
@@ -110,25 +130,66 @@ enum LoginSyncPlan {
     /// not given, and that Mac does not renew early.
     static let receiverTurn: TimeInterval = 12 * 60 * 60
 
+    /// What an early renewal must know beyond the survey.
+    struct Early: Sendable {
+        /// Sync is on (`LoginSyncConsentMark`).
+        var consented: Bool
+        /// The key of this login's token is kept (`LoginKeyRing`): without it a
+        /// Mac left behind by this renewal could not open the login sealed for it.
+        var keyKept: Bool
+        /// This run has gone `settle` without a launch or a sleep.
+        var settled: Bool
+        /// Macs whose file is in the folder but the last pass could not read as
+        /// it is now (not downloaded, from a newer app, does not read), whether
+        /// read earlier in this run or never (`LoginSyncState.unread`).
+        var unread: Set<String> = []
+        var now: Date
+    }
+
+    /// A login renewed at the end of one window has at least this long to
+    /// reach the next Mac before that Mac's window opens.
+    static let delivery: TimeInterval = 60 * 60
+    /// How old another Mac's file can be when an early renewal acts on it: it
+    /// rewrites its file a heartbeat apart, and the read is up to `fresh` old.
+    static let oldestFile: TimeInterval = LoginSyncKeeper.heartbeat + fresh
+    /// A Mac whose file was written further ahead of this Mac's clock than
+    /// this has a clock off by enough to bring two windows closer than
+    /// `delivery`. Windows are half a turn apart, and a file `oldestFile` old
+    /// hides that much of the offset.
+    static let clockSkew: TimeInterval = receiverTurn / 2 - delivery - oldestFile
+
     /// How long before its expiry the app renews this login itself; nil: never.
     /// `expiresIn`: what its access token has left now, nil when not known.
-    static func refreshMargin(_ survey: Survey, mac: ThisMac, receives: Bool, settled: Bool, expiresIn: TimeInterval?) -> TimeInterval? {
+    static func refreshMargin(_ survey: Survey, macID: String, early: Early, expiresIn: TimeInterval?) -> TimeInterval? {
+        let rank = rank(survey, macID: macID)
         switch survey.standing {
         case .alone:
             return CodexTokenRefresh.margin
-        case .behind, .split:
+        case .behind, .split, .rewound:
             return nil
         case .shared:
-            guard settled else { return notEarly(receives: receives) }
-            // A Mac with another key, or none, cannot open the login renewed
-            // here. Renewed early, it is left behind for days, and its Codex
-            // presents the spent token at its own five minutes. Without a key
-            // of its own this Mac hands the renewed login to no one.
-            guard let mine = mac.keyCheck, survey.holderKeys.values.allSatisfy({ $0 == mine }) else { return notEarly(receives: receives) }
-            guard receives else { return sourceMargin }
-            let order = survey.receivers.union([mac.id]).sorted()
-            guard let rank = order.firstIndex(of: mac.id), let turn = receiverTurn(rank: rank),
-                  let expiresIn, expiresIn > turn.lowerBound else { return nil }
+            // With Sync off the renewed login goes to no one, so every copy
+            // renews as without Login Sync.
+            guard early.consented else { return CodexTokenRefresh.margin }
+            guard early.settled, early.keyKept,
+                  // A Mac with an app from before cannot open the renewed login:
+                  // renewed early, it is left behind for days, and its Codex
+                  // presents the spent token at its own five minutes.
+                  survey.holders.values.allSatisfy({ $0 }),
+                  // A Mac whose file is not read as it is now may hold this
+                  // login, ahead, behind or as a source of its own: the Macs
+                  // ranked here are not the ones it ranks, and it may not take
+                  // what is renewed here.
+                  early.unread.isEmpty,
+                  survey.holdersWrittenAt.values.allSatisfy({ $0.timeIntervalSince(early.now) <= clockSkew }) else { return notEarly(rank: rank) }
+            guard rank > 0 else {
+                // The source stops half a turn before the first receiver's turn
+                // opens, as each turn does before the next: a login renewed at
+                // the last moment has that long to reach the receivers.
+                guard let expiresIn, expiresIn > receiverMargin + receiverTurn / 2 else { return CodexTokenRefresh.margin }
+                return sourceMargin
+            }
+            guard let turn = receiverTurn(rank: rank - 1), let expiresIn, expiresIn > turn.lowerBound else { return nil }
             return turn.upperBound
         }
     }
@@ -143,9 +204,9 @@ enum LoginSyncPlan {
     }
 
     /// The margin when renewing early is not safe or where the login stands is
-    /// not known: a source renews as without Login Sync, and a receiver does
-    /// not renew, its Codex doing so at its own five minutes.
-    static func notEarly(receives: Bool) -> TimeInterval? {
-        receives ? nil : CodexTokenRefresh.margin
+    /// not known: the source renews as without Login Sync, and the others do
+    /// not renew, their Codex doing so at its own five minutes.
+    static func notEarly(rank: Int) -> TimeInterval? {
+        rank == 0 ? CodexTokenRefresh.margin : nil
     }
 }
