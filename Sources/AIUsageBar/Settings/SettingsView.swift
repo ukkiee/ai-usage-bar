@@ -10,6 +10,9 @@ struct SettingsActions {
     var setMacTotals: (Bool) -> Void = { _ in }
     /// "Check Now" beside the version.
     var checkUpdatesNow: () -> Void = {}
+    /// The version line's button while the panel has an update line: the
+    /// panel's own `onUpdatePress`, set by `PanelController`.
+    var pressUpdate: (PanelUpdateLine.Press) -> Void = { _ in }
     /// "Make New Key": a new key saved, put in (`LoginSyncConsent`) and put
     /// on the clipboard. False when it was not saved.
     var makeLoginSyncKey: () -> Bool = { false }
@@ -103,7 +106,7 @@ struct SettingsScreenView: View {
                 LoginSyncRow(model: model.general.loginSync, actions: actions, confirmingRemoval: keyRemovalConfirming)
                 ValueRow(title: model.general.refreshTitle, value: model.general.refreshText)
                 if model.general.offersCheckNow {
-                    VersionRow(general: model.general, checkNow: actions.checkUpdatesNow)
+                    VersionRow(general: model.general, actions: actions)
                 } else {
                     ValueRow(title: model.general.versionTitle, value: model.general.versionText)
                 }
@@ -401,29 +404,46 @@ private struct ValueRow: View {
     }
 }
 
-/// The version, "Check Now", and what the last press found, until the panel
-/// opens again. A newer version also shows as the update line on the usage screen.
+/// The version with one button beside it (`SettingsVersionUpdate`): "Check
+/// Now" and what the last press found, until the panel opens again, or the
+/// usage screen's update line with its next step.
 private struct VersionRow: View {
     let general: SettingsGeneral
-    let checkNow: () -> Void
+    let actions: SettingsActions
 
     var body: some View {
+        let update = general.update
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
                 Text(general.versionLine)
                 Spacer(minLength: 8)
-                Button(UpdateCheckByHand.buttonTitle, action: checkNow)
+                Button(update.button.title) { press(update.button.action) }
                     .controlSize(.small)
-                    .disabled(general.checkByHand == .checking)
-                    .accessibilityLabel(UpdateCheckByHand.buttonName)
+                    .disabled(update.button.action == nil)
+                    .accessibilityLabel(update.button.name)
             }
-            if let result = general.checkByHand {
-                if result.isProblem {
-                    WarningText(text: result.text)
-                } else {
-                    Text(result.text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            ForEach(update.notes, id: \.self) { note in
+                switch note.tone {
+                case .warning:
+                    WarningText(text: note.text)
+                case .progress:
+                    HStack(spacing: 5) {
+                        ProgressView().controlSize(.mini)
+                        Text(note.text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                case .plain:
+                    Text(note.text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
+        }
+    }
+
+    private func press(_ action: SettingsVersionUpdate.Action?) {
+        switch action {
+        case .checkNow: actions.checkUpdatesNow()
+        case .press(let press): actions.pressUpdate(press)
+        case nil: break
         }
     }
 }

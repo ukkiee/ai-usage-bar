@@ -37,14 +37,16 @@ final class UpdateController {
     }
 
     /// "Check Now" in the settings. Its line says what it found; a newer
-    /// version also comes up as the notice.
+    /// version comes up as the notice, which the version line then draws.
     func checkNow() {
         guard state.updates.byHand != .checking else { return }
         state.updates.byHand = .checking
         Task {
             let run = await keeper.checkNow()
-            state.updates.byHand = UpdateCheckByHand(run)
+            // The notice first: a newer version found would otherwise leave
+            // the line blank until it lands.
             await showNotice()
+            state.updates.byHand = UpdateCheckByHand(run)
         }
     }
 
