@@ -214,8 +214,6 @@ swift scripts/render-icon.swift assets    # assets/icon.png, assets/AppIcon.icns
 - `UsageCoreTests`: 가짜 `Environment`로 core를 `swift test`에서 돌립니다. core 코드가 OS를 직접 부르면 `ArchitectureGuardTests`가 실패합니다.
 - 설계 결정 기록은 [`docs/adr`](docs/adr), 코드 용어 정의는 [GLOSSARY.md](GLOSSARY.md)에 있습니다.
 
-`LedgerMemoryTests`, `LedgerFirstReadTests`는 테스트 프로세스 전체의 메모리를 재므로, 함께 도는 다른 테스트 때문에 한도를 넘을 수 있습니다. 전체 실행에서 이 둘이 실패하면 따로 실행하세요: `swift test --no-parallel --filter 'LedgerMemoryTests|LedgerFirstReadTests'`. CI도 이렇게 나눠 실행합니다.
-
 ### 릴리스
 
 **릴리스는 개인키가 있는 Mac에서 한 번에 빌드하고 서명합니다.** CI는 디스크 이미지를 만들지 않습니다. `tag-tests.yml`은 `v*` 태그에서 테스트만 돌립니다. 커밋하고 태그를 달아 푸시한 뒤, 그 태그를 꺼낸 깨끗한 작업 트리에서 실행하세요.

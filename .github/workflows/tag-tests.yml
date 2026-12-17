@@ -17,11 +17,6 @@ env:
 jobs:
   test:
     runs-on: xcode-27
-    env:
-      # These suites measure the memory of the whole test process, so tests
-      # running beside them add to their figures: they run on their own.
-      MEMORY_SUITES: LedgerMemoryTests|LedgerFirstReadTests
     steps:
       - uses: actions/checkout@v7
-      - run: swift test --skip "$MEMORY_SUITES"
-      - run: swift test --no-parallel --filter "$MEMORY_SUITES"
+      - run: swift test

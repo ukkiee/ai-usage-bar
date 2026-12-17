@@ -8,11 +8,9 @@ import Testing
 /// reader holds a few megabytes of a file at a time, and what it reads and
 /// parses from one chunk is let go before the next, so it never piles up.
 @Suite(.serialized) struct LedgerMemoryTests {
-    let machine = FakeMachine(now: iso("2026-12-01T03:00:00Z"))
-
     /// About 160 MB of counted answers in one transcript, written in batches so
     /// the test itself never holds the file.
-    func writeLargeTranscript(_ folder: String) {
+    static func writeLargeTranscript(_ folder: String, on machine: FakeMachine) {
         let path = machine.path(folder)
         try! FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         FileManager.default.createFile(atPath: path, contents: nil)
@@ -28,24 +26,30 @@ import Testing
         handle.closeFile()
     }
 
+    /// The footprint is the whole process's: the read runs in a process of its
+    /// own, so no test running beside it adds to the figures.
     @Test func theFirstReadHoldsAChunkAtATime() async {
-        writeLargeTranscript(".claude/projects/-w/a.jsonl")
-        let files = LargestReadFiles(base: machine.files)
-        var environment = machine.environment
-        environment.files = files
-        let before = physFootprint()
-        let peak = FootprintPeak()
+        await #expect(processExitsWith: .success) {
+            let machine = FakeMachine(now: iso("2026-12-01T03:00:00Z"))
+            LedgerMemoryTests.writeLargeTranscript(".claude/projects/-w/a.jsonl", on: machine)
+            let files = LargestReadFiles(base: machine.files)
+            var environment = machine.environment
+            environment.files = files
+            let before = physFootprint()
+            let peak = FootprintPeak()
 
-        let ledger = await TokenLedgerReader().update([.claude(machine.path(".claude"))], environment: environment)
-        let highest = peak.stop()
-        let after = physFootprint()
+            let ledger = await TokenLedgerReader().update([.claude(machine.path(".claude"))], environment: environment)
+            let highest = peak.stop()
+            let after = physFootprint()
 
-        #expect(ledger.usage(account: machine.path(".claude"), period: .last7Days).tokenUsage == 40000)
-        // The ledger keeps one row and 40,000 duplicate keys, a few MB. Other
-        // suites share the process, hence the margins.
-        #expect(after < before + 40 * 1024 * 1024, "footprint after the read: +\((after - min(after, before)) >> 20) MB")
-        #expect(highest < before + 100 * 1024 * 1024, "footprint at its highest: +\((highest - min(highest, before)) >> 20) MB")
-        #expect(files.largest() <= 4 * 1024 * 1024, "largest read: \(files.largest() >> 20) MB")
+            #expect(ledger.usage(account: machine.path(".claude"), period: .last7Days).tokenUsage == 40000)
+            // The ledger keeps one row and 40,000 duplicate keys, a few MB. The
+            // margins stay well under the file's size, so a reader that keeps the
+            // file or what it parsed from it fails.
+            #expect(after < before + 40 * 1024 * 1024, "footprint after the read: +\((after - min(after, before)) >> 20) MB")
+            #expect(highest < before + 100 * 1024 * 1024, "footprint at its highest: +\((highest - min(highest, before)) >> 20) MB")
+            #expect(files.largest() <= 4 * 1024 * 1024, "largest read: \(files.largest() >> 20) MB")
+        }
     }
 }
 
