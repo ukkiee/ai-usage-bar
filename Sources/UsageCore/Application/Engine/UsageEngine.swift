@@ -74,16 +74,16 @@ public actor UsageEngine {
     private var loginSync: LoginSyncState?
     /// Login Sync at work (Mac Totals on), as the settings last read say.
     private var loginSyncOn = false
-    /// "Share Codex login" on too: this Mac may seal and take logins with its key.
+    /// A key put in too (`AppSettings.codexLoginSync`): this Mac may seal and take logins with its key.
     private var loginSyncShares = false
     /// Login Sync has something to do here: Mac Totals on, with a Codex login
-    /// to write about or "Share Codex login" on. A Mac with no Codex login and
+    /// to write about or a key put in. A Mac with no Codex login and
     /// no key in use writes no file and reads none, as before Login Sync.
     private var loginSyncWorks: Bool {
         loginSyncOn && (loginSyncShares || accounts.contains { $0.provider == .codex })
     }
     /// Homes whose login comes from another Mac, as the settings last read say;
-    /// none while "Share Codex login" is off.
+    /// none while no key is put in.
     private var receivesLogin: Set<String> = []
     private var loginSyncPass: Task<Void, Never>?
     private var loginSyncAgain = false
@@ -1304,7 +1304,7 @@ public actor UsageEngine {
 
     /// Starts a pass while Login Sync is at work, or deletes this Mac's file
     /// once Mac Totals was turned off (or the last Codex login went). With
-    /// "Share Codex login" turned off the pass writes the file again with
+    /// the key taken back ("Remove Key") the pass writes the file again with
     /// fingerprints alone, no key check and no sealed login. Never awaited, as
     /// Mac Totals' pass is not; one asked for while one runs follows it, once.
     private func updateLoginSync() {

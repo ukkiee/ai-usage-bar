@@ -151,9 +151,9 @@ func windowPicture(_ state: RenderState, _ scheme: ColorScheme, actions: Setting
     let title: String
     let content: AnyView
     switch screen {
-    case let .settings(model, confirmingMacTotals):
+    case let .settings(model, confirmingMacTotals, confirmingKeyRemoval):
         title = SettingsModel.title
-        content = AnyView(SettingsScreenView(model: model, logo: logo, macTotalsConfirming: confirmingMacTotals))
+        content = AnyView(SettingsScreenView(model: model, logo: logo, macTotalsConfirming: confirmingMacTotals, keyRemovalConfirming: confirmingKeyRemoval))
     case let .settingsDragging(model, drag, draggingBackground):
         background = draggingBackground
         title = SettingsModel.title

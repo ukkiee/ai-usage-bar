@@ -85,7 +85,7 @@ final class SyncMac: @unchecked Sendable {
         snapshot.accounts.first { $0.home == home }?.loginSync
     }
 
-    /// "iCloud Sync" on and "Share Codex login" off; `key` left in the key file from before.
+    /// "iCloud Sync" on and no key put in; `key` left in the key file from before.
     func detectOnly(keyLeft key: LoginSyncKey? = nil) throws {
         if let key { try LoginSyncKeyStore(environment: machine.environment).save(key) }
         _ = try SettingsStore(environment: machine.environment).update {
@@ -400,7 +400,7 @@ func sha(_ text: String) -> String { LoginCopies.fingerprint(text) }
 
     // MARK: Off
 
-    /// Off, "Share Codex login" takes the key check and the sealed login out of
+    /// The consent taken back takes the key check and the sealed login out of
     /// this Mac's file, and leaves the fingerprints while iCloud Sync is on.
     @Test func turningItOffLeavesTheFingerprintsAlone() async throws {
         try source.holdLoginAhead(of: receiver, key: key)
@@ -417,7 +417,8 @@ func sha(_ text: String) -> String { LoginCopies.fingerprint(text) }
         #expect(file["keyCheck"] == nil)
         let logins = try #require(file["logins"] as? [[String: Any]])
         #expect(logins.map { $0.keys.sorted() } == [SyncMac.fingerprintFields])
-        #expect(snapshot.loginSync?.key == .off)
+        // The key file is still there, seen and not used.
+        #expect(snapshot.loginSync?.key == .unused)
     }
 
     @Test(arguments: [true, false])

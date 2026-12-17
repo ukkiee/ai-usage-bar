@@ -33,9 +33,9 @@ import Testing
 
     // MARK: The file
 
-    /// A key file left from before is not used once "Share Codex login" is
-    /// off: the file has no key check and no sealed login, as one written with
-    /// no key file at all. With it on, the same Macs get both.
+    /// A key file left from before is not used without the consent: the file
+    /// has no key check and no sealed login, as one written with no key file
+    /// at all. With it, the same Macs get both.
     @Test(arguments: [false, true])
     func theFileCarriesTheKeyOnlyWithSharingOn(sharing: Bool) async throws {
         try source.holdLoginAhead(of: receiver, key: key)
@@ -81,7 +81,7 @@ import Testing
 
     /// Behind, with no key to use, a Mac renews nothing, even minutes before
     /// expiry: its token is spent. A key file left from before takes nothing
-    /// while "Share Codex login" is off; with it on, the same file is taken.
+    /// without the consent; with it, the same file is taken.
     @Test(arguments: [false, true])
     func aMacBehindWithoutAKeyNeverRenewsAndTakesOnlyWithSharingOn(sharing: Bool) async throws {
         receiver.login(refresh: "r1", daysLeft: 3 / 1440)
@@ -140,7 +140,17 @@ import Testing
 
         #expect(source.tokenRequests == 0)
         #expect(source.standing(snapshot) == .shared(macs: ["노트북"], behind: 0))
-        #expect(snapshot.loginSync?.otherKeys == ["노트북"])
+        // A Mac with no key is named as one, not as one with another key.
+        #expect(snapshot.loginSync?.otherKeys == [])
+        #expect(snapshot.loginSync?.sameKey == 0)
+        #expect(snapshot.loginSync?.peers == [LoginSyncPeer(name: "노트북", hasKey: false)])
+        let block = SettingsModel(snapshot: snapshot, settings: SettingsStore(environment: source.machine.environment).load(), launchAtLogin: false,
+                                  version: "", homeDirectory: source.machine.home, now: source.machine.clock.now()).general.loginSync
+        #expect(block.stage == .inUse)
+        #expect(block.lines.map(\.text) == [
+            "아직 같은 키를 쓰는 다른 Mac이 없어요.",
+            "노트북에는 아직 키가 없어요. 그 Mac에서 \"붙여넣은 키 쓰기\"를 누를 때까지 미리 갱신하지 않아요.",
+        ])
     }
 
     // MARK: What a found copy changes
@@ -162,7 +172,7 @@ import Testing
         let sync = try #require(settingsRow(source, snapshot)?.loginSync)
         #expect(!sync.offersReceives)
         #expect(sync.isWarning)
-        #expect(sync.status == "노트북에도 이 로그인이 있어요. 설정의 \"Codex 로그인 공유\"를 켜 두지 않으면 한 Mac이 갱신할 때 다른 Mac의 로그인이 끊길 수 있어요.")
+        #expect(sync.status == "노트북에도 이 로그인이 있어요. 설정에서 같은 키를 넣어 두지 않으면 한 Mac이 갱신할 때 다른 Mac의 로그인이 끊길 수 있어요.")
     }
 
     /// The same account signed in on each Mac on its own: the logins never met,
@@ -201,16 +211,15 @@ import Testing
                              version: "", homeDirectory: "/h", now: .now, timeZone: Self.seoul).accounts.first?.loginSync
     }
 
-    @Test func theLinesWithoutAKeyNameTheSwitchAndTheDeadline() {
-        let title = "\"Codex 로그인 공유\""
+    @Test func theLinesWithoutAKeyPointToTheKeyAndTheDeadline() {
         #expect(row(.shared(macs: ["MacBook Air"], behind: 0), sharing: false, key: .off)?.status
-            == "MacBook Air에도 이 로그인이 있어요. 설정의 \(title)를 켜 두지 않으면 한 Mac이 갱신할 때 다른 Mac의 로그인이 끊길 수 있어요.")
+            == "MacBook Air에도 이 로그인이 있어요. 설정에서 같은 키를 넣어 두지 않으면 한 Mac이 갱신할 때 다른 Mac의 로그인이 끊길 수 있어요.")
         #expect(row(.shared(macs: ["MacBook Air", "Mac mini"], behind: 1), sharing: false, key: .off)?.status
-            == "다른 Mac 2대에도 이 로그인이 있어요. 설정의 \(title)를 켜 두지 않으면 한 Mac이 갱신할 때 다른 Mac의 로그인이 끊길 수 있어요.")
+            == "다른 Mac 2대에도 이 로그인이 있어요. 설정에서 같은 키를 넣어 두지 않으면 한 Mac이 갱신할 때 다른 Mac의 로그인이 끊길 수 있어요.")
         // 2026-12-20 05:10 UTC, 14:10 in Seoul: Codex renews five minutes before.
         let expiry = Date(timeIntervalSince1970: 1_797_743_400)
         #expect(row(.behind(macID: "m", macName: "MacBook Air"), sharing: false, key: .off, expiresAt: expiry)?.status
-            == "MacBook Air에서 이 로그인을 갱신했어요. 설정의 \(title)를 켜고 같은 키를 넣어야 받을 수 있어요. 12월 20일 14:05까지 받지 못하면 로그인이 끊길 수 있어요.")
+            == "MacBook Air에서 이 로그인을 갱신했어요. 설정에서 같은 키를 넣어야 받을 수 있어요. 12월 20일 14:05까지 받지 못하면 로그인이 끊길 수 있어요.")
         // On, but no key yet: the same words, and the receive switch stays.
         let noKey = row(.shared(macs: ["MacBook Air"], behind: 0), sharing: true, key: .missing)
         #expect(noKey?.status?.hasPrefix("MacBook Air에도 이 로그인이 있어요.") == true)
@@ -226,7 +235,7 @@ import Testing
     @Test func theICloudSyncCardNamesTheFingerprints() {
         #expect(SettingsMacTotals.confirmDetails == [
             "올리는 것: 토큰 수, Mac 이름·앱 버전·노트북 여부, Codex 로그인 지문(되돌릴 수 없는 해시)",
-            "올리지 않는 것: 로그인 정보(\"Codex 로그인 공유\"를 켠 Mac끼리 주고받는 암호화된 로그인 제외), 이메일, 프롬프트, 경로",
+            "올리지 않는 것: 로그인 정보(키를 넣은 Mac끼리 주고받는 암호화된 로그인 제외), 이메일, 프롬프트, 경로",
         ])
     }
 }

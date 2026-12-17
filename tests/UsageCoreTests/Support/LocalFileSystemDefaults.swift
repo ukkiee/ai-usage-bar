@@ -29,4 +29,8 @@ extension FileSystem {
     public func rename(atPath path: String, toPath destination: String) throws {
         try LocalFileSystem().rename(atPath: path, toPath: destination)
     }
+
+    public func removeFile(atPath path: String) throws {
+        try LocalFileSystem().removeFile(atPath: path)
+    }
 }

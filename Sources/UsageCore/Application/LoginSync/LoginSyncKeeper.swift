@@ -2,7 +2,7 @@ import Foundation
 
 /// What Login Sync knows from its passes. nil in the snapshot while Mac Totals
 /// is off: Login Sync writes and reads fingerprints whenever Mac Totals is on,
-/// and seals logins only with "Share Codex login" on and a key.
+/// and seals logins only with a key the user put in (ADR 0010).
 public struct LoginSyncState: Equatable, Sendable {
     public enum Status: Equatable, Sendable {
         /// No pass has ended yet.
@@ -17,11 +17,13 @@ public struct LoginSyncState: Equatable, Sendable {
 
     /// The key this Mac seals and takes logins with.
     public enum Key: Equatable, Sendable {
-        /// "Share Codex login" is off: no key is used, whatever the key file holds.
+        /// No key put in (`AppSettings.codexLoginSync` off) and no key file.
         case off
-        /// On, but this Mac has no Login Sync key yet.
+        /// No key put in, and a key file is there from before: not read, not used.
+        case unused
+        /// Put in, but the key file is gone.
         case missing
-        /// On, and the key file is there but does not read.
+        /// Put in, and the key file is there but does not read.
         case unreadable
         case ready
     }
@@ -30,24 +32,46 @@ public struct LoginSyncState: Equatable, Sendable {
     public var key: Key
     /// When the last pass that read the other Macs' files ended.
     public var readAt: Date?
-    /// Other Macs that seal with another key, by name: their logins do not open here.
+    /// Other Macs that seal with another key, by name: their logins do not open
+    /// here. A Mac that uses no key is not one of them.
     public var otherKeys: [String]
+    /// How many other Macs seal with this Mac's key.
+    public var sameKey: Int
+    /// The other Macs holding a Codex login this Mac holds, as the last pass
+    /// that read the files found them, by name.
+    public var peers: [LoginSyncPeer]
     /// This Mac's own file could not be written in the last pass.
     public var writeFailed: Bool
     /// The other Macs' files as last read in this run.
     var others: [LoginSyncRecord]
 
-    public init(status: Status, key: Key = .ready, readAt: Date? = nil, otherKeys: [String] = [], writeFailed: Bool = false) {
-        self.init(status: status, key: key, readAt: readAt, otherKeys: otherKeys, writeFailed: writeFailed, others: [])
+    public init(status: Status, key: Key = .ready, readAt: Date? = nil, otherKeys: [String] = [], sameKey: Int = 0, peers: [LoginSyncPeer] = [], writeFailed: Bool = false) {
+        self.init(status: status, key: key, readAt: readAt, otherKeys: otherKeys, sameKey: sameKey, peers: peers, writeFailed: writeFailed, others: [])
     }
 
-    init(status: Status, key: Key, readAt: Date? = nil, otherKeys: [String] = [], writeFailed: Bool = false, others: [LoginSyncRecord]) {
+    init(status: Status, key: Key, readAt: Date? = nil, otherKeys: [String] = [], sameKey: Int = 0, peers: [LoginSyncPeer] = [],
+         writeFailed: Bool = false, others: [LoginSyncRecord]) {
         self.status = status
         self.key = key
         self.readAt = readAt
         self.otherKeys = otherKeys
+        self.sameKey = sameKey
+        self.peers = peers
         self.writeFailed = writeFailed
         self.others = others
+    }
+}
+
+/// Another Mac holding a Codex login this Mac holds: the same login, or one
+/// of its lineage, ahead of this Mac or behind it.
+public struct LoginSyncPeer: Equatable, Sendable {
+    public var name: String
+    /// Its file carries a key check: it seals with a key, this Mac's or another.
+    public var hasKey: Bool
+
+    public init(name: String, hasKey: Bool) {
+        self.name = name
+        self.hasKey = hasKey
     }
 }
 
@@ -66,18 +90,21 @@ struct LoginSyncInput: Sendable {
 /// The key this Mac may seal and take logins with, from the setting and the key file.
 enum LoginSyncKeyUse: Equatable, Sendable {
     case off
+    case unused
     case missing
     case unreadable
     case key(LoginSyncKey)
 
-    /// "Share Codex login" off: the key file is not even read, so a key left
-    /// there from before is never used.
+    /// `sharing`: the user put a key in (`AppSettings.loginSyncShares`). Without
+    /// it the key file is not even read, so a key left there from before is
+    /// never used; only whether one is there is looked at.
     init(sharing: Bool, environment: Environment) {
+        let store = LoginSyncKeyStore(environment: environment)
         guard sharing else {
-            self = .off
+            self = store.mayExist ? .unused : .off
             return
         }
-        switch LoginSyncKeyStore(environment: environment).load() {
+        switch store.load() {
         case .missing: self = .missing
         case .unreadable: self = .unreadable
         case .key(let key): self = .key(key)
@@ -92,6 +119,7 @@ enum LoginSyncKeyUse: Equatable, Sendable {
     var state: LoginSyncState.Key {
         switch self {
         case .off: .off
+        case .unused: .unused
         case .missing: .missing
         case .unreadable: .unreadable
         case .key: .ready
@@ -160,9 +188,16 @@ final class LoginSyncKeeper: @unchecked Sendable {
             try drive.createFolder(atPath: folder)
             try readOthers(in: folder, except: mac.id, now: now, environment: environment)
             let records = Array(others.values)
-            let writeFailed = try write(record(input, mac: mac, now: now, others: records, environment: environment), folder: folder, now: now, environment: environment)
-            let otherKeys = input.key.key.map { mine in records.filter { $0.keyCheck != mine.check }.map(\.macName).sorted() } ?? []
-            return LoginSyncState(status: .ready, key: key, readAt: environment.clock.now(), otherKeys: otherKeys, writeFailed: writeFailed, others: records)
+            let (mine, peerIDs) = record(input, mac: mac, now: now, others: records, environment: environment)
+            let writeFailed = try write(mine, folder: folder, now: now, environment: environment)
+            let check = input.key.key?.check
+            let otherKeys = check.map { mine in records.filter { $0.keyCheck != nil && $0.keyCheck != mine }.map(\.macName).sorted() } ?? []
+            let sameKey = check.map { mine in records.filter { $0.keyCheck == mine }.count } ?? 0
+            let peers = records.filter { peerIDs.contains($0.macID) }
+                .sorted { ($0.macName, $0.macID) < ($1.macName, $1.macID) }
+                .map { LoginSyncPeer(name: $0.macName, hasKey: $0.keyCheck != nil) }
+            return LoginSyncState(status: .ready, key: key, readAt: environment.clock.now(), otherKeys: otherKeys, sameKey: sameKey, peers: peers,
+                                  writeFailed: writeFailed, others: records)
         } catch .denied {
             return LoginSyncState(status: .accessDenied, key: key, others: kept)
         } catch .absent {
@@ -173,11 +208,13 @@ final class LoginSyncKeeper: @unchecked Sendable {
         }
     }
 
-    /// This Mac's file as it should be now. A login goes in sealed only with a
-    /// key, while another Mac is behind on it, and only when `auth.json` still
-    /// holds the head the lineage names.
-    private func record(_ input: LoginSyncInput, mac: MacTotalsMac, now: Date, others: [LoginSyncRecord], environment: Environment) -> LoginSyncRecord {
+    /// This Mac's file as it should be now, and the ids of the other Macs
+    /// holding one of its logins. A login goes in sealed only with a key, while
+    /// another Mac is behind on it, and only when `auth.json` still holds the
+    /// head the lineage names.
+    private func record(_ input: LoginSyncInput, mac: MacTotalsMac, now: Date, others: [LoginSyncRecord], environment: Environment) -> (LoginSyncRecord, Set<String>) {
         let lineage = LoginLineage(environment: environment)
+        var peers: Set<String> = []
         let logins = input.logins.compactMap { login -> LoginSyncEntry? in
             guard let tokens = CodexAuthFile.tokens(home: login.home, files: environment.files),
                   let sealed = SealedLogin(tokens: tokens),
@@ -185,8 +222,10 @@ final class LoginSyncKeeper: @unchecked Sendable {
                   let line = lineage.observe(home: login.home, identity: identity, head: LoginCopies.fingerprint(sealed.refreshToken)) else { return nil }
             var entry = LoginSyncEntry(identity: identity, receives: login.receives, head: line.head, lineage: line.lineage,
                                        accessExpiresAt: CodexTokenRefresh.expiry(of: sealed.accessToken))
-            guard let key = input.key.key,
-                  case .shared(_, let behind) = LoginSyncPlan.standing(of: line, among: others).standing, behind > 0 else { return entry }
+            let survey = LoginSyncPlan.survey(of: line, among: others)
+            peers.formUnion(survey.holderKeys.keys)
+            if let source = survey.source { peers.insert(source.record.macID) }
+            guard let key = input.key.key, case .shared(_, let behind) = survey.standing, behind > 0 else { return entry }
             do {
                 entry.sealed = try LoginSeal.seal(sealed, key: key, macID: mac.id, identity: entry.identity, head: entry.head)
             } catch {
@@ -194,7 +233,7 @@ final class LoginSyncKeeper: @unchecked Sendable {
             }
             return entry
         }
-        return LoginSyncRecord(macID: mac.id, macName: mac.name, writtenAt: now, keyCheck: input.key.key?.check, logins: logins)
+        return (LoginSyncRecord(macID: mac.id, macName: mac.name, writtenAt: now, keyCheck: input.key.key?.check, logins: logins), peers)
     }
 
     /// Whether the write failed; a denial is thrown, since nothing else will work either.

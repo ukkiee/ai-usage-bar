@@ -388,6 +388,16 @@ final class RecordingFileSystem: FileSystem, @unchecked Sendable {
     /// Makes every rename fail from now on, as a folder the app may not change would.
     func refuseRenames() { lock.withLock { refusingRenames = true } }
 
+    private var refusingRemovals = false
+
+    /// Makes every file removal fail from now on, as a file the app may not delete would.
+    func refuseRemovals() { lock.withLock { refusingRemovals = true } }
+
+    func removeFile(atPath path: String) throws {
+        if lock.withLock({ refusingRemovals }) { throw POSIXError(.EACCES) }
+        try base.removeFile(atPath: path)
+    }
+
     func rename(atPath path: String, toPath destination: String) throws {
         let refused = lock.withLock {
             renamed.append([path, destination])

@@ -76,4 +76,12 @@ public struct LoginSyncKeyStore: Sendable {
         try environment.files.createDirectory(atPath: environment.stateDirectory)
         try environment.files.writeOwnerOnly(Data((key.text + "\n").utf8), toPath: path)
     }
+
+    /// Whether a key file may be there, told without reading it: a key the
+    /// user did not consent to use is never read.
+    public var mayExist: Bool { environment.files.mayExist(atPath: path) }
+
+    public func remove() throws {
+        try environment.files.removeFile(atPath: path)
+    }
 }
