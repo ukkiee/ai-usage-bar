@@ -3,6 +3,33 @@ import Testing
 @testable import UsageCore
 import UsageAdapters
 
+/// The fake machines' folders still on disk. A machine a test never lets go of
+/// (a closure it handed out captures it, say) gets no deinit, so what is left
+/// here is removed as the test process exits.
+private final class MachineFolders: @unchecked Sendable {
+    static let shared = MachineFolders()
+    private let lock = NSLock()
+    private var roots: Set<String> = []
+
+    private init() {
+        atexit { MachineFolders.shared.removeAll() }
+    }
+
+    func add(_ root: String) {
+        lock.withLock { _ = roots.insert(root) }
+    }
+
+    func remove(_ root: String) {
+        lock.withLock { _ = roots.remove(root) }
+        try? FileManager.default.removeItem(atPath: root)
+    }
+
+    private func removeAll() {
+        let left = lock.withLock { () -> Set<String> in defer { roots = [] }; return roots }
+        for root in left { try? FileManager.default.removeItem(atPath: root) }
+    }
+}
+
 /// A whole fake machine: a temporary home folder on disk, a clock that only moves
 /// when told to, and recording stand-ins for HTTP, the Keychain and processes.
 final class FakeMachine: @unchecked Sendable {
@@ -31,6 +58,7 @@ final class FakeMachine: @unchecked Sendable {
         home = base + "/home"
         state = base + "/state"
         try! FileManager.default.createDirectory(atPath: home, withIntermediateDirectories: true)
+        MachineFolders.shared.add(base)
         clock = FakeClock(now: now)
         terminal = FakeTerminal(clock: clock)
         files = RecordingFileSystem(systemRoot: base + "/system")
@@ -38,7 +66,7 @@ final class FakeMachine: @unchecked Sendable {
     }
 
     deinit {
-        try? FileManager.default.removeItem(atPath: root)
+        MachineFolders.shared.remove(root)
     }
 
     var environment: Environment {
